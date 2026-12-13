@@ -303,7 +303,9 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
         // The floor gives the nearest empty slot, and the item put down may be pushed from under the mouse at once:
         // without a step every mouse event would take one more slot in.
         if (floor && lastSpread != null && t.point().distanceTo(lastSpread) < SPREAD_STEP) p = new double[]{leftPos + 1, topPos + 1};
-        else if (floor) view.expectDrop(t.slot(), t.point().add(0, 0.06, 0));
+        // The first slot of a drag takes the item as it is held, where it is held: a click with a shake of the mouse is a
+        // drag over one slot, and the item put down so lay flat under the mouse all at once.
+        else if (floor) view.expectDrop(t.slot(), quickCraftSlots.isEmpty() && view.pile.held != null && !view.pile.parked ? null : t.point().add(0, 0.06, 0));
         int before = quickCraftSlots.size();
         boolean handled = super.mouseDragged(p[0], p[1], button, dragX, dragY);
         if (floor && quickCraftSlots.size() > before) lastSpread = t.point();

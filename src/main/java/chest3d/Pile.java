@@ -610,10 +610,11 @@ final class Pile {
             if (now < arriving[i]) continue;
             Spot spot = expected[i] != null && now - expected[i].when < EXPECT_MS ? expected[i] : null;
             expected[i] = null;
-            if (saved != null && i < saved.length && saved[i] != null && saved[i].item == s.getItem() && saved[i].size == Look.of(s).size()) {
+            // (what is put down in the chest's first moment is where it is put, not where its kind lay when the chest was left)
+            if (spot == null && saved != null && i < saved.length && saved[i] != null && saved[i].item == s.getItem() && saved[i].size == Look.of(s).size()) {
                 b = new Body(s, saved[i].pos, saved[i].rot);
                 b.rigid.asleep = physics && asLeft && saved[i].still; // as it lay: nothing moves until something comes to it
-            } else if (spot != null && spot.from != null && physics) {
+            } else if (spot != null && spot.from != null && physics && !java.util.Arrays.asList(bodies).contains(spot.from)) { // not one that lies in a slot by now
                 if (spot.from == held && !carried.isEmpty()) {
                     // one of the carried ones put down: a body like the held one, where that is; the two part as this one falls
                     b = new Body(s, held.pos, held.rigid.rot);

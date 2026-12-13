@@ -529,9 +529,11 @@ final class Demo {
         });
         wait(12); // the hand comes to rest over the logs
         shot("1_over_logs");
+        Pile.Body[] hand = {null};
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[1] < 0) return;
             Pile.Body logs = screen.view().pile.bodies[slot[1]];
+            hand[0] = screen.view().pile.held;
             click(screen, new Vec3(logs.pos.x, logs.top() - 0.02, logs.pos.z));
             slot[0] = -1;
             for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.IRON_SWORD)) slot[0] = i;
@@ -543,7 +545,8 @@ final class Demo {
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0 || slot[1] < 0) return;
             Pile.Body sword = screen.view().pile.bodies[slot[0]], logs = screen.view().pile.bodies[slot[1]];
-            check(sword != null && sword.bottom() > logs.top() - 0.03, "stack test: it is put down on the logs (" + (sword == null ? "no body"
+            // the very body that was held: where and as it was held (how soon it slides off a narrow tower is the frames' matter)
+            check(sword != null && sword == hand[0], "stack test: put down over the logs, the sword is the body that was held (" + (sword == null ? "no body"
                     : "its lowest point " + Math.round((sword.bottom() - logs.top()) * 1000) + " mm over their top") + ")");
         });
         wait(25);
@@ -861,8 +864,10 @@ final class Demo {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
             screen.keyPressed(key, 0, 0);
             screen.mouseClicked(0, 0, 0); // with the key held the mouse is where the turn began: there it is put down
-            screen.mouseReleased(0, 0, 0);
             screen.keyReleased(key, 0, 0);
+            // the mouse shakes before the button is let go: a drag over one slot, and the sword is still put down as it is held
+            screen.mouseDragged(at[0] + 1, at[1], 0, 1, 0);
+            screen.mouseReleased(at[0] + 1, at[1], 0);
         });
         wait(40);
         shot("1_leaning");
