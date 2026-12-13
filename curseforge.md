@@ -1,7 +1,7 @@
 # Страница на CurseForge
 
-Первая публикация — сразу текущая сборка `build/libs/hollowchests-1.1.2.jar`, одним проектом и одним файлом. 1.0.0 со
-старой физикой не выкладывать: история версий до публикации — дело репозитория, не страницы.
+Первая публикация — текущая сборка `build/libs/hollowchests-1.0.0.jar`, одним проектом и одним файлом. Публичная
+нумерация начинается с 1.0.0; внутренние 1.0.0–1.1.2 до публикации остались только в истории репозитория.
 
 Порядок: Create Project → поля формы (внизу) → Summary и Description → сохранить → Upload File (раздел «Файл»).
 Первый файл проходит проверку модераторов CurseForge, обычно от нескольких часов до пары дней; до неё проект не виден.
@@ -96,8 +96,8 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 
 ## Файл (Upload File)
 
-- File: `build/libs/hollowchests-1.1.2.jar`
-- Display Name: `Hollow Chests 1.1.2` (по умолчанию подставится имя файла — тоже годится)
+- File: `build/libs/hollowchests-1.0.0.jar`
+- Display Name: `Hollow Chests 1.0.0` (по умолчанию подставится имя файла — тоже годится)
 - Release Type: **Release**
 - Game Versions: **1.21.1**; Mod Loader: **NeoForge**; Environment: **Client**; Java: **21**
 - Related Projects: ничего (мод ни от чего не зависит)
