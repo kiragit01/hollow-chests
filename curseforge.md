@@ -18,7 +18,7 @@ Chests, barrels, shulker boxes and ender chests open right in the world: look in
 **No more chest window.** Right-click a chest and the camera leans in over it. The chest is really hollow, your items lie
 loose on its floor, lit by the world around, and your own arm reaches for them.
 
-*(гифка 1: подойти, открыть, взять, закрыть)*
+![Opening a chest](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/chest.gif)
 
 ### What you get
 
@@ -43,16 +43,12 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   without your hand flies to its place.
 - **Your inventory is a drawer** at the bottom: the hotbar stays in sight, the rest slides out when you point at it.
 
-*(гифка 2: физика; гифка 3: факел в темноте)*
-
 ### Storages
 
 - Chest, trapped chest, double chest (one long box)
 - Ender chest: its floor is the starry void of the End
 - Barrel: standing, it opens at the top; lying on its side, you look into it from its lid's end
 - Shulker box (lid up): the lid swings back
-
-*(гифка 4: все хранилища подряд)*
 
 ### Good to know
 
