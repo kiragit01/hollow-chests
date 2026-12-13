@@ -660,7 +660,8 @@ final class Pile {
             held = gone;
             restack(held, carried);
             held.rigid.passing = true; // out from under what lies on it
-            held.rigid.goalRot.set(held.rigid.rot);
+            // as it lay, or straightened: from an odd angle there is no telling which way to turn it
+            held.rigid.goalRot.set(Chest3DConfig.STRAIGHTEN.get() ? Rigid.straight(held.rigid.rot) : held.rigid.rot);
             held.rigid.wake();
             parked = false;
         }

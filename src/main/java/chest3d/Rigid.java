@@ -228,6 +228,38 @@ final class Rigid {
         }
     }
 
+    /**
+     * The nearest turn that leaves a body square to the world: each of its axes along one of the world's (flat, on a
+     * side or on an end, and not askew to the walls).
+     */
+    static Quaterniond straight(Quaterniond q) {
+        Matrix3d m = new Matrix3d().set(q);
+        // the body's axis that is nearest a world axis goes there, then the nearer of the two left; the third follows
+        int c0 = 0, r0 = 0, c1 = -1, r1 = -1;
+        for (int c = 0; c < 3; c++) {
+            for (int r = 0; r < 3; r++) {
+                if (Math.abs(m.get(c, r)) > Math.abs(m.get(c0, r0))) {
+                    c0 = c;
+                    r0 = r;
+                }
+            }
+        }
+        for (int c = 0; c < 3; c++) {
+            for (int r = 0; r < 3; r++) {
+                if (c != c0 && r != r0 && (c1 < 0 || Math.abs(m.get(c, r)) > Math.abs(m.get(c1, r1)))) {
+                    c1 = c;
+                    r1 = r;
+                }
+            }
+        }
+        Vector3d[] axes = new Vector3d[3];
+        axes[c0] = new Vector3d().setComponent(r0, Math.signum(m.get(c0, r0)));
+        axes[c1] = new Vector3d().setComponent(r1, Math.signum(m.get(c1, r1)));
+        int c2 = 3 - c0 - c1;
+        axes[c2] = axes[(c2 + 1) % 3].cross(axes[(c2 + 2) % 3], new Vector3d()); // right-handed: x = y cross z, and round
+        return new Quaterniond().setFromNormalized(new Matrix3d(axes[0], axes[1], axes[2]));
+    }
+
     /** How far a box reaches from its middle along a direction. */
     static double reach(Box b, double nx, double ny, double nz) {
         return b.h.x * Math.abs(b.ax[0].x * nx + b.ax[0].y * ny + b.ax[0].z * nz) + b.h.y * Math.abs(b.ax[1].x * nx + b.ax[1].y * ny + b.ax[1].z * nz)
@@ -693,6 +725,16 @@ final class Rigid {
         // (not Quaterniond.rotationX: in JOML 1.10.5 it is a half turn about another axis)
         double flat = plate.extent(new Quaterniond(), 0, -1, 0), edge = plate.extent(new Quaterniond().fromAxisAngleRad(1, 0, 0, Math.PI / 2), 0, -1, 0);
         must(Math.abs(flat - 0.01) < 1e-9 && Math.abs(edge - 0.1) < 1e-9, "a plate reaches " + flat + " down flat, " + edge + " on its edge");
+
+        // the nearest square pose: a little askew is flat, nearly on its end is on its end, past a half turn is a half turn
+        Quaterniond askew = new Quaterniond().fromAxisAngleRad(0, 1, 0, 0.2).mul(new Quaterniond().fromAxisAngleRad(1, 0, 0, 0.4));
+        double[][] cases = {{1, 0, 0, 80, 90}, {0, 1, 0, 200, 180}, {0, 0, 1, -50, -90}, {0, 1, 0, 40, 0}};
+        must(Math.abs(straight(askew).dot(new Quaterniond())) > 1 - 1e-9, "a pose a little askew straightens to " + straight(askew));
+        for (double[] c : cases) {
+            Quaterniond got = straight(new Quaterniond().fromAxisAngleRad(c[0], c[1], c[2], Math.toRadians(c[3])));
+            must(Math.abs(got.dot(new Quaterniond().fromAxisAngleRad(c[0], c[1], c[2], Math.toRadians(c[4])))) > 1 - 1e-9,
+                    "a turn by " + c[3] + " degrees straightens to " + got + ", not to " + c[4] + " degrees");
+        }
 
         // a cube dropped on the floor lies on it, asleep
         Rigid w = chest();

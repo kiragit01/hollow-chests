@@ -539,13 +539,24 @@ final class Demo {
                     "stack test: clicking the logs with the sword puts the sword into slot " + slot[0] + ", the logs stay");
             pointAtGui(4, 4);
         });
-        wait(20);
+        wait(1);
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0 || slot[1] < 0) return;
             Pile.Body sword = screen.view().pile.bodies[slot[0]], logs = screen.view().pile.bodies[slot[1]];
-            check(sword != null && sword.top() > logs.top() + 0.003,
-                    "stack test: the sword lies on the logs or leans on them (" + (sword == null ? "no body" : "it reaches "
-                            + Math.round((sword.top() - logs.top()) * 1000) + " mm over their top, from " + Math.round((sword.bottom() - logs.top()) * 1000)) + ")");
+            check(sword != null && sword.bottom() > logs.top() - 0.03, "stack test: it is put down on the logs (" + (sword == null ? "no body"
+                    : "its lowest point " + Math.round((sword.bottom() - logs.top()) * 1000) + " mm over their top") + ")");
+        });
+        wait(25);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0 || slot[1] < 0) return;
+            // On them, leaning on them or slid off them (the tower is narrow, and by a wall the sword has no room over its
+            // middle): wherever, at rest and in nothing.
+            Pile.Body sword = screen.view().pile.bodies[slot[0]], logs = screen.view().pile.bodies[slot[1]];
+            boolean still = sword != null && sword.rigid.vel.length() < 0.2;
+            double worst = deepest(screen.view().pile);
+            check(still && worst < 0.008, "stack test: the sword comes to rest, on the logs or off them (" + (sword == null ? "no body" : "it reaches "
+                    + Math.round((sword.top() - logs.top()) * 1000) + " mm over their top, from " + Math.round((sword.bottom() - logs.top()) * 1000)
+                    + "; deepest " + Math.round(worst * 1000) + " mm") + ")");
         });
         shot("1_stacked");
         closeChest();
@@ -691,6 +702,10 @@ final class Demo {
             check(view.carriedPos != null && view.carriedPos.y > lay[slot[0]].y + 0.03, "pull test: the item came up out of the heap ("
                     + (view.carriedPos == null ? "not held" : Math.round((view.carriedPos.y - lay[slot[0]].y) * 1000) + " mm up") + ")");
             check(fastest[0] < 2, "pull test: nothing was thrown (the fastest item went " + String.format("%.2f", fastest[0]) + " blocks a second)");
+            // taken out of a heap it lay in at some angle: straightened in the hand (the setting)
+            org.joml.Quaterniond rot = view.pile.held == null ? null : view.pile.held.rigid.rot;
+            double askew = rot == null ? 180 : Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(rot.dot(Rigid.straight(rot))))));
+            check(askew < 3, "pull test: in the hand the item is square to the chest (" + Math.round(askew) + " degrees off)");
             check(moved < 0.25 && inside, "pull test: the heap stayed a heap, in the box (an item moved " + Math.round(moved * 1000) + " mm at most)");
             screen.slotClicked(screen.getMenu().getSlot(slot[0]), slot[0], 0, net.minecraft.world.inventory.ClickType.PICKUP); // back
         });
@@ -813,11 +828,25 @@ final class Demo {
             double turned = net.minecraft.util.Mth.degreesDifference((float) was[0], held.yaw());
             check(Math.abs(turned - 90 * ChestView.TURN_STEP) < 6, "turn test: the key held, 90 pixels of the mouse turn the sword by " + Math.round(turned) + " degrees");
             check(held.pos.distanceTo(lay[1]) < 0.03, "turn test: it stays where it was held meanwhile (" + Math.round(held.pos.distanceTo(lay[1]) * 1000) + " mm off)");
+            screen.keyReleased(key, 0, 0);
+            screen.keyPressed(key, 0, 0); // a tap of the key: square to the chest again
+            screen.keyReleased(key, 0, 0);
+        });
+        wait(10);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
+            Pile.Body held = screen.view().pile.held;
+            float yaw = held.yaw();
+            check(Math.abs(net.minecraft.util.Mth.degreesDifference(yaw, Math.round(yaw / 90) * 90)) < 3 && held.top() - held.bottom() < 0.08,
+                    "turn test: a tap of the key straightens the sword (turned by " + Math.round(net.minecraft.util.Mth.degreesDifference((float) was[0], yaw))
+                            + " degrees now, " + Math.round((held.top() - held.bottom()) * 1000) + " mm high)");
             // its long side along the view (north and south), then its far end up: 70 degrees
             org.joml.Vector3d along = held.rigid.rot.transform(held.look.hx() > held.look.hz() ? new org.joml.Vector3d(1, 0, 0) : new org.joml.Vector3d(0, 0, 1));
             double off = Math.toDegrees(Math.atan2(along.x, along.z)); // a turn by -off about y takes it to z
-            screen.mouseMoved(at[0] + 90 - off / ChestView.TURN_STEP, at[1]);
-            screen.mouseMoved(at[0] + 90 - off / ChestView.TURN_STEP, at[1] + 70 / ChestView.TURN_STEP);
+            screen.mouseMoved(at[0], at[1]);
+            screen.keyPressed(key, 0, 0);
+            screen.mouseMoved(at[0] - off / ChestView.TURN_STEP, at[1]);
+            screen.mouseMoved(at[0] - off / ChestView.TURN_STEP, at[1] + 70 / ChestView.TURN_STEP);
         });
         wait(12);
         plan.add(() -> {
@@ -928,8 +957,11 @@ final class Demo {
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || to[0] < 0) return;
             Pile.Body b = screen.view().pile.bodies[to[0]];
-            check(b != null && Math.abs(net.minecraft.util.Mth.degreesDifference(b.yaw(), turn[0])) < 10,
-                    "click test: put down, the item is turned as it lay before (" + (b == null ? "no body" : Math.round(b.yaw()) + " and " + Math.round(turn[0])) + ")");
+            // taken into the hand it was straightened (the setting): square to the chest, the nearest way to how it lay
+            float square = Math.round(turn[0] / 90) * 90;
+            check(b != null && Math.abs(net.minecraft.util.Mth.degreesDifference(b.yaw(), square)) < 10,
+                    "click test: put down, the item lies square to the chest, nearest to how it lay (" + (b == null ? "no body" : Math.round(b.yaw()) + ", it lay at "
+                            + Math.round(turn[0])) + ")");
         });
         shot("1_drawer");
         closeChest();

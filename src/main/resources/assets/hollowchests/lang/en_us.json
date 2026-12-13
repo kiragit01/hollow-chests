@@ -6,6 +6,8 @@
   "hollowchests.configuration.physics.tooltip": "Items lie loose in an open chest: the carried item pushes them, a quick swing throws it. Off: each item lies in its slot's place.",
   "hollowchests.configuration.hand": "Player's arm",
   "hollowchests.configuration.hand.tooltip": "Show the player's arms in an open chest. Off: items and a held light move on their own.",
+  "hollowchests.configuration.straighten": "Straighten the carried item",
+  "hollowchests.configuration.straighten.tooltip": "An item taken into the hand turns to the nearest straight pose: flat, on its side or on its end, square to the chest. Turning it with the turn key starts from there. Off: it is held as it lay (a tap of the turn key straightens it).",
   "hollowchests.configuration.itemScale": "Item size",
   "hollowchests.configuration.itemScale.tooltip": "The size of the items in an open chest. Larger items find less room on the floor and pile up on each other: the chest looks fuller. Without physics items keep to their slots' places, and are no larger than 1 there.",
   "hollowchests.configuration.toolScale": "Tool and weapon size",
@@ -16,5 +18,5 @@
   "hollowchests.configuration.blockScale.tooltip": "The size of blocks, as a part of the item size.",
   "hollowchests.full": "%s / %s, full",
   "key.categories.hollowchests": "Hollow Chests",
-  "key.hollowchests.turn": "Turn the carried item (hold, move the mouse)"
+  "key.hollowchests.turn": "Turn the carried item (hold and move the mouse; tap: straighten)"
 }

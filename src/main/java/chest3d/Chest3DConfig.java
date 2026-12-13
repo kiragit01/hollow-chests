@@ -16,6 +16,10 @@ public final class Chest3DConfig {
     public static final ModConfigSpec.BooleanValue HAND = BUILDER
             .comment("Show the player's arms in an open chest. Off: items and a held light move on their own.")
             .define("hand", true);
+    public static final ModConfigSpec.BooleanValue STRAIGHTEN = BUILDER
+            .comment("An item taken into the hand turns to the nearest straight pose: flat, on its side or on its end, square to the chest.",
+                    "Turning it with the turn key starts from there. Off: it is held as it lay (a tap of the turn key straightens it).")
+            .define("straighten", true);
     public static final ModConfigSpec.DoubleValue ITEM_SCALE = BUILDER
             .comment("The size of the items in an open chest.",
                     "Larger items find less room on the floor and pile up on each other: the chest looks fuller.",

@@ -21,7 +21,8 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   a blade and a guard. They lie on each other and against the walls the way they fell. Pull one out from under a heap
   and the heap slumps instead of flying apart. A full chest looks full.
 - **Turn it in your hand.** Hold R (rebindable) and move the mouse: the carried item turns in place. Click, and it is
-  put down just as you hold it. Stand your swords and pickaxes against the wall, and take them out one by one.
+  put down just as you hold it. Stand your swords and pickaxes against the wall, and take them out one by one. An item
+  you take straightens in your hand, so you always turn it from a clean angle; a tap of R straightens it again.
 - **The chest remembers.** Close it, open it, restart the game: everything lies and stands where you left it.
 - **Lift it with the wheel.** The mouse wheel raises or lowers the item in your hand: lifted, it passes over the
   others instead of pushing them, and comes down right on top of the one you choose.
@@ -54,8 +55,8 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - Where the camera finds no way to look into the storage (a chest walled in, a shulker box on a wall or ceiling),
   the vanilla screen opens instead.
 - **Shaders:** works with Iris shader packs.
-- **Settings** (Mods → Hollow Chests → Config): physics on/off, show or hide the arm, item size, and separate sizes for
-  tools, armor and blocks.
+- **Settings** (Mods → Hollow Chests → Config): physics on/off, show or hide the arm, straighten the item you take or
+  hold it as it lay, item size, and separate sizes for tools, armor and blocks.
 
 ### About
 

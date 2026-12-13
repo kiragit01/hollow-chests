@@ -1,5 +1,6 @@
 package chest3d;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -47,9 +48,14 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
     /**
      * The turn key is held: the mouse turns the carried item, which stays where the mouse was then ({@link #turnX},
      * {@link #turnY}: the mouse for everything else meanwhile). {@link #lastX}, {@link #lastY}: where the mouse is.
+     * {@link #grabbed}: the mouse is hidden and the game's meanwhile, {@link #turnedBy}: how far it has gone.
+     * {@link #settleUntil}: the key is let go and the mouse sent back, but the game has not heard of it there yet.
      */
-    private boolean turning;
-    private double turnX, turnY, lastX, lastY;
+    private boolean turning, grabbed, skipMove;
+    private double turnX, turnY, lastX, lastY, turnedBy;
+    private long settleUntil;
+    private static final long SETTLE_MS = 200;
+    private static final double SETTLE_NEAR = 12, TAP = 3;
     /** For the demo: how many of the drawer's slots the last frame drew with a dragged stack's share. */
     int previewed;
 
@@ -158,8 +164,17 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
         if (!Chest3D.TURN.matches(keyCode, scanCode)) return super.keyPressed(keyCode, scanCode, modifiers);
         if (!turning && view.carriedPos != null) {
             turning = true;
+            turnedBy = 0;
+            settleUntil = 0;
             turnX = lastX;
             turnY = lastY;
+            // The mouse is the game's while it turns the item: hidden, and never at the screen's edge. (Not in a window
+            // without the focus: the demo's, with somebody else at the machine.)
+            if (grabbed = minecraft.isWindowActive()) {
+                InputConstants.grabOrReleaseMouse(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR_DISABLED, minecraft.mouseHandler.xpos(),
+                        minecraft.mouseHandler.ypos());
+                skipMove = true; // the hidden mouse is counted from where it is first heard of
+            }
         }
         return true;
     }
@@ -167,18 +182,45 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
         if (!turning || !Chest3D.TURN.matches(keyCode, scanCode)) return super.keyReleased(keyCode, scanCode, modifiers);
+        endTurn();
+        return true;
+    }
+
+    /** The turn key is let go (or the screen closed with it held, or its release went to another window). */
+    private void endTurn() {
         turning = false;
-        // the mouse back to where the item is held: that is not to jump to where the mouse went
-        Window window = minecraft.getWindow();
-        GLFW.glfwSetCursorPos(window.getWindow(), turnX * window.getScreenWidth() / width, turnY * window.getScreenHeight() / height);
+        if (turnedBy < TAP && !menu.getCarried().isEmpty()) view.straightenHeld(); // a tap of the key
+        view.steady();
         lastX = turnX;
         lastY = turnY;
-        return true;
+        if (!grabbed) return;
+        grabbed = skipMove = false;
+        // The mouse back to where the item is held. Until the game hears of it there, it counts as being there: where
+        // the hidden mouse went is nowhere for the item to jump to (the inventory, say), and no swing that throws it.
+        Window window = minecraft.getWindow();
+        InputConstants.grabOrReleaseMouse(window.getWindow(), GLFW.GLFW_CURSOR_NORMAL, turnX * window.getScreenWidth() / width,
+                turnY * window.getScreenHeight() / height);
+        settleUntil = Util.getMillis() + SETTLE_MS;
+    }
+
+    /** The mouse is not where it counts as being: the turn key is held, or was a moment ago. */
+    private boolean frozen() {
+        return turning || Util.getMillis() < settleUntil;
     }
 
     @Override
     public void mouseMoved(double mouseX, double mouseY) {
-        if (turning) view.turnHeld(mouseX - lastX, mouseY - lastY, 0);
+        if (turning) {
+            if (!skipMove) {
+                turnedBy += Math.abs(mouseX - lastX) + Math.abs(mouseY - lastY);
+                view.turnHeld(mouseX - lastX, mouseY - lastY, 0);
+            }
+            skipMove = false;
+        } else if (settleUntil != 0) {
+            // heard of where the item is held (or not in time): from here on the mouse is the mouse again
+            if (Math.hypot(mouseX - turnX, mouseY - turnY) < SETTLE_NEAR || Util.getMillis() >= settleUntil) settleUntil = 0;
+            else return;
+        }
         lastX = mouseX;
         lastY = mouseY;
     }
@@ -186,7 +228,7 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (view.pile.flying != null) return true; // a thrown item is still in the air
-        if (turning) {
+        if (frozen()) {
             mouseX = turnX;
             mouseY = turnY;
         }
@@ -230,7 +272,7 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (view.pile.flying != null) return true;
-        if (turning) {
+        if (frozen()) {
             mouseX = turnX;
             mouseY = turnY;
         }
@@ -253,7 +295,7 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (view.pile.flying != null || again || turning) return true; // a double click deals nothing out
+        if (view.pile.flying != null || again || frozen()) return true; // a double click deals nothing out
         double[] p = remap(mouseX, mouseY);
         ChestView.Target t = overPanel(mouseX, mouseY) || menu.getCarried().isEmpty() ? ChestView.Target.NONE
                 : view.target(mouseX, mouseY, width, height, true);
@@ -291,7 +333,11 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        if (turning) {
+        InputConstants.Key key = Chest3D.TURN.getKey();
+        if (turning && grabbed && key.getType() == InputConstants.Type.KEYSYM && !InputConstants.isKeyDown(minecraft.getWindow().getWindow(), key.getValue())) {
+            endTurn();
+        }
+        if (frozen()) {
             mouseX = (int) turnX;
             mouseY = (int) turnY;
         } else {
@@ -367,6 +413,7 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
 
     @Override
     public void removed() {
+        if (turning) endTurn(); // the mouse is not left hidden
         super.removed();
         view.close();
     }

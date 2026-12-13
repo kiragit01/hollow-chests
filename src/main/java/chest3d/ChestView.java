@@ -563,15 +563,26 @@ public final class ChestView {
         else if (at != null) pile.expect(slot, at, pile.held != null ? pile.held.yaw() : yaw + 180);
     }
 
-    /**
-     * Turns the carried item, as the mouse moves with the turn key held: sideways about the upright, up and down
-     * about the view's level axis, {@code roll} (the wheel's notches) about the view's own.
-     */
     /** {@code v} between the two; their middle, when there is no room between them. */
     private static double between(double v, double low, double high) {
         return low > high ? (low + high) / 2 : Mth.clamp(v, low, high);
     }
 
+    /** The carried item square to the chest again: the nearest pose in which it is flat, on its side or on its end. */
+    void straightenHeld() {
+        if (pile.held != null && !pile.parked && pile.flying == null) pile.held.rigid.goalRot.set(Rigid.straight(pile.held.rigid.goalRot));
+    }
+
+    /** The hand's swing starts anew: the mouse was elsewhere while it turned the item, and that was no swing. */
+    void steady() {
+        swing = null;
+        handVel = Vec3.ZERO;
+    }
+
+    /**
+     * Turns the carried item, as the mouse moves with the turn key held: sideways about the upright, up and down
+     * about the view's level axis, {@code roll} (the wheel's notches) about the view's own.
+     */
     void turnHeld(double dx, double dy, double roll) {
         if (pile.held == null || pile.parked || pile.flying != null) return;
         Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
