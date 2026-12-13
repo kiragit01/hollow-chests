@@ -1,5 +1,11 @@
 # Страница на CurseForge
 
+Первая публикация — сразу текущая сборка `build/libs/hollowchests-1.1.2.jar`, одним проектом и одним файлом. 1.0.0 со
+старой физикой не выкладывать: история версий до публикации — дело репозитория, не страницы.
+
+Порядок: Create Project → поля формы (внизу) → Summary и Description → сохранить → Upload File (раздел «Файл»).
+Первый файл проходит проверку модераторов CurseForge, обычно от нескольких часов до пары дней; до неё проект не виден.
+
 Название: **Hollow Chests: Cinematic Storage** · slug `hollow-chests` · mod id `hollowchests`
 Категории: Storage (основная), Cosmetic, Utility & QoL · Client · NeoForge 1.21.1
 
@@ -82,7 +88,21 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 - Additional categories: **Cosmetic**, **Utility & QoL**
 - Allow Comments: включить (другого места для отзывов и багов у проекта пока нет)
 - Unlisted project: не включать (иначе мода не будет в поиске); включить стоит только на время, пока страница не готова
-- Social Links: пропустить, если нет своего Discord или GitHub
+- Social Links: пропустить, если нет своего Discord; репозиторий `kiragit01/hollow-chests` приватный — ссылку на него
+  ставить, только если сделать его публичным
 - Иконка: `icon.png` в корне проекта (512×512); её копия 256×256 вшита в jar как логотип (`src/main/resources/hollowchests.png`). Пересобрать: `gradlew runDemo -Pchest3d_demo_exit=true -Pchest3d_icon=true`,
   затем `python tools/make_icon.py run-demo/screenshots/icon.png icon.png`
 - Лицензия: **MIT** (файл `LICENSE` в корне проекта, он же лежит в jar)
+
+## Файл (Upload File)
+
+- File: `build/libs/hollowchests-1.1.2.jar`
+- Display Name: `Hollow Chests 1.1.2` (по умолчанию подставится имя файла — тоже годится)
+- Release Type: **Release**
+- Game Versions: **1.21.1**; Mod Loader: **NeoForge**; Environment: **Client**; Java: **21**
+- Related Projects: ничего (мод ни от чего не зависит)
+- Changelog:
+
+```
+First release.
+```
