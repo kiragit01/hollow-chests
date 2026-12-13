@@ -1,0 +1,318 @@
+package chest3d;
+
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * The chest menu shown in the world: the chest's items lie in the chest, the player's inventory is a drawer at the
+ * bottom (the hotbar, the rest sliding up when the mouse comes near).
+ * All clicking (pick up, split, drag over slots, shift, number keys, throwing out) is the vanilla screen's, which runs
+ * unseen far off screen: it gets the mouse moved onto the hidden slot that is under the real mouse (see {@link #remap}).
+ * One click differs: an item put on top of another kind goes into a slot of its own and lies there, not swapped.
+ * With physics a quick swing while carrying throws the item instead ({@link ChestView#throwCarried}).
+ */
+final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMenu> {
+    private static final int HIDDEN = -10000, OFF_GUI = -20000;
+    private static final int SLOT = 18, PAD = 5, GAP = 4, MARGIN = 4;
+    static final int PANEL_W = 9 * SLOT + 2 * PAD, PANEL_SHUT = SLOT + 2 * PAD;
+    private static final int PANEL_OPEN = 4 * SLOT + GAP + 2 * PAD;
+    /** Dragging a stack over the floor deals it out to one more slot every so far (blocks). */
+    private static final double SPREAD_STEP = 0.08;
+
+    private final ChestView view;
+    private final int chestSlots;
+    /** 0: the hotbar only, 1: the whole inventory. */
+    private float drawer;
+    private long lastFrame = Util.getMillis();
+    private boolean pickedThisPress;
+    /** Where on the floor the drag in progress last took a slot in. */
+    private Vec3 lastSpread;
+    /** The last click that took an item out of the chest: its slot, when, where on the screen. For the double click. */
+    private int pickedSlot;
+    private long pickedAt;
+    private double pickedX, pickedY;
+    /** This press is the second click of a double click. */
+    private boolean again;
+    /** For the demo: how many of the drawer's slots the last frame drew with a dragged stack's share. */
+    int previewed;
+
+    /** {@code menu}: the storage's slots first, then the player's 27 and the hotbar's 9, as the vanilla chest and shulker box menus are. */
+    ChestViewScreen(AbstractContainerMenu menu, Inventory inventory, Component title, ChestView view) {
+        super(menu, inventory, title);
+        this.view = view;
+        this.chestSlots = menu.slots.size() - 36;
+        this.imageHeight = 114 + chestSlots / 9 * 18; // the vanilla box, for its "clicked outside" test
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        leftPos = HIDDEN;
+        topPos = HIDDEN;
+    }
+
+    // ---- the drawer
+
+    private int panelX() {
+        return (width - PANEL_W) / 2;
+    }
+
+    private int panelBottom() {
+        return height - MARGIN;
+    }
+
+    private int panelTop() {
+        return panelBottom() - Math.round(Mth.lerp(drawer, PANEL_SHUT, PANEL_OPEN));
+    }
+
+    /** Top left of a player inventory slot's box in the drawer (menu index past the chest's). */
+    int[] slotBox(int index) {
+        int k = index - chestSlots, hotbarY = panelBottom() - PAD - SLOT;
+        return new int[]{panelX() + PAD + k % 9 * SLOT, k < 27 ? hotbarY - GAP - (3 - k / 9) * SLOT : hotbarY};
+    }
+
+    private boolean overPanel(double mouseX, double mouseY) {
+        return mouseX >= panelX() && mouseX < panelX() + PANEL_W && mouseY >= panelTop() && mouseY < panelBottom();
+    }
+
+    // ---- the mouse, for the vanilla screen
+
+    private double[] hidden(int index) {
+        Slot s = menu.getSlot(index);
+        return new double[]{leftPos + s.x + 8, topPos + s.y + 8};
+    }
+
+    private double[] remap(double mouseX, double mouseY) {
+        for (int i = chestSlots; i < menu.slots.size(); i++) {
+            int[] b = slotBox(i);
+            if (b[1] >= panelTop() && mouseX >= b[0] && mouseX < b[0] + SLOT && mouseY >= b[1] && mouseY < b[1] + SLOT) return hidden(i);
+        }
+        double[] inside = {leftPos + 1, topPos + 1}; // on the vanilla GUI but on no slot: nothing happens
+        if (overPanel(mouseX, mouseY)) return inside;
+        ChestView.Target t = view.target(mouseX, mouseY, width, height, !menu.getCarried().isEmpty());
+        return switch (t.kind()) {
+            case BODY -> hidden(t.slot());
+            case ONTO, FLOOR -> t.slot() >= 0 ? hidden(t.slot()) : inside;
+            case CHEST, NONE -> inside;
+            case WORLD -> new double[]{OFF_GUI, OFF_GUI}; // off the vanilla GUI: a click throws the carried item out
+        };
+    }
+
+    /**
+     * What a slot shows: its stack, or while a stack is dragged over slots with the button held, what the slot would
+     * get (as the vanilla screen previews it; here a single slot too, the item lies down at once).
+     */
+    ItemStack shown(Slot slot) {
+        ItemStack carried = menu.getCarried();
+        if (!isQuickCrafting || carried.isEmpty() || !quickCraftSlots.contains(slot)) return slot.getItem();
+        int max = Math.min(carried.getMaxStackSize(), slot.getMaxStackSize(carried));
+        int dealt = AbstractContainerMenu.getQuickCraftPlaceCount(quickCraftSlots, quickCraftingType, carried);
+        return carried.copyWithCount(Math.min(dealt + slot.getItem().getCount(), max));
+    }
+
+    /** The carried stack as it shows: less what a drag in progress has dealt out. */
+    ItemStack shownCarried() {
+        ItemStack carried = menu.getCarried();
+        return isQuickCrafting && !quickCraftSlots.isEmpty() && !carried.isEmpty() ? carried.copyWithCount(quickCraftingRemainder) : carried;
+    }
+
+    /** How many of the chest's slots are taken, as shown: with what a drag in progress has dealt out. */
+    int used() {
+        int used = 0;
+        for (int i = 0; i < chestSlots; i++) if (!shown(menu.getSlot(i)).isEmpty()) used++;
+        return used;
+    }
+
+    private static boolean takes(ChestView.Target t) {
+        return (t.kind() == ChestView.Kind.FLOOR || t.kind() == ChestView.Kind.ONTO) && t.slot() >= 0;
+    }
+
+    /** A click on the floor or on top of an item puts the carried one into the nearest empty slot: it is to appear where it was put. */
+    private void noteDrop(double mouseX, double mouseY) {
+        if (overPanel(mouseX, mouseY) || menu.getCarried().isEmpty()) return;
+        ChestView.Target t = view.target(mouseX, mouseY, width, height, true);
+        if (takes(t)) view.expectDrop(t.slot(), view.dropPoint(t));
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (view.pile.flying != null) return true; // a thrown item is still in the air
+        boolean empty = menu.getCarried().isEmpty();
+        long now = Util.getMillis();
+        // The second click of a double click finds the item in the hand and the floor under the mouse. The vanilla
+        // screen gathers all of the kind only if it gets the slot of the first click again: the one the item came from.
+        again = !empty && button == 0 && now - pickedAt < 250 && Math.hypot(mouseX - pickedX, mouseY - pickedY) < 4;
+        if (!again) {
+            if (!empty && !overPanel(mouseX, mouseY) && view.handFast()) {
+                view.throwCarried();
+                return true;
+            }
+            noteDrop(mouseX, mouseY);
+        }
+        lastSpread = null;
+        ChestView.Target t = empty && button == 0 && !overPanel(mouseX, mouseY) ? view.target(mouseX, mouseY, width, height, false) : ChestView.Target.NONE;
+        double[] p = again ? hidden(pickedSlot) : remap(mouseX, mouseY);
+        boolean handled = super.mouseClicked(p[0], p[1], button);
+        pickedThisPress = empty && !menu.getCarried().isEmpty();
+        pickedAt = 0;
+        if (pickedThisPress && t.kind() == ChestView.Kind.BODY) {
+            pickedSlot = t.slot();
+            pickedAt = now;
+            pickedX = mouseX;
+            pickedY = mouseY;
+        }
+        return handled;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (!overPanel(mouseX, mouseY) && view.pile.flying == null && view.raise(scrollY)) return true;
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (view.pile.flying != null) return true;
+        if (again) {
+            again = false;
+            double[] p = hidden(pickedSlot);
+            return super.mouseReleased(p[0], p[1], button);
+        }
+        // picked up, swung, let go: thrown
+        if (pickedThisPress && !menu.getCarried().isEmpty() && !overPanel(mouseX, mouseY) && view.handFast()) {
+            pickedThisPress = false;
+            view.throwCarried();
+            return true;
+        }
+        pickedThisPress = false;
+        noteDrop(mouseX, mouseY);
+        double[] p = remap(mouseX, mouseY);
+        return super.mouseReleased(p[0], p[1], button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (view.pile.flying != null || again) return true; // a double click deals nothing out
+        double[] p = remap(mouseX, mouseY);
+        ChestView.Target t = overPanel(mouseX, mouseY) || menu.getCarried().isEmpty() ? ChestView.Target.NONE
+                : view.target(mouseX, mouseY, width, height, true);
+        boolean floor = takes(t);
+        // The floor gives the nearest empty slot, and the item put down may be pushed from under the mouse at once:
+        // without a step every mouse event would take one more slot in.
+        if (floor && lastSpread != null && t.point().distanceTo(lastSpread) < SPREAD_STEP) p = new double[]{leftPos + 1, topPos + 1};
+        else if (floor) view.expectDrop(t.slot(), t.point().add(0, 0.06, 0));
+        int before = quickCraftSlots.size();
+        boolean handled = super.mouseDragged(p[0], p[1], button, dragX, dragY);
+        if (floor && quickCraftSlots.size() > before) lastSpread = t.point();
+        return handled;
+    }
+
+    /** Every click goes through here: the pile shows what a click moved without the hand, see {@link Pile#moved}. */
+    @Override
+    protected void slotClicked(Slot slot, int slotId, int mouseButton, ClickType type) {
+        ItemStack[] before = new ItemStack[chestSlots];
+        for (int i = 0; i < chestSlots; i++) before[i] = menu.getSlot(i).getItem().copy();
+        super.slotClicked(slot, slotId, mouseButton, type);
+        view.pile.moved(view, type, before);
+    }
+
+    /** For the view: a thrown item landed, into this slot. */
+    void place(int slot) {
+        slotClicked(menu.getSlot(slot), slot, 0, ClickType.PICKUP);
+    }
+
+    /** For the view: a thrown item left the chest, into the world. */
+    void throwOut() {
+        slotClicked(null, -999, 0, ClickType.PICKUP);
+    }
+
+    // ---- drawing
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        long now = Util.getMillis();
+        float dt = Math.min(0.1f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        // opens from the strip it is now, and stays open while the mouse is on it: the chest above it stays reachable
+        boolean near = mouseX >= panelX() - 6 && mouseX < panelX() + PANEL_W + 6 && mouseY >= panelTop() - 6;
+        drawer += ((near ? 1 : 0) - drawer) * (1 - (float) Math.exp(-dt * 14));
+
+        view.frame(mouseX, mouseY, width, height, overPanel(mouseX, mouseY), this);
+        if (ChestView.iconShot) return;
+        double[] p = remap(mouseX, mouseY);
+        // The vanilla screen draws the carried stack at its mouse, which is far off screen. It is drawn in the world,
+        // or below as the cursor's sprite, over the inventory panel.
+        super.render(graphics, (int) p[0], (int) p[1], partialTick);
+        ItemStack carried = shownCarried();
+        if (hoveredSlot != null && hoveredSlot.index >= chestSlots) {
+            int[] b = slotBox(hoveredSlot.index);
+            graphics.fill(b[0] + 1, b[1] + 1, b[0] + SLOT - 1, b[1] + SLOT - 1, 0x50FFFFFF);
+        }
+        if (!carried.isEmpty() && view.carriedPos == null && view.pile.flying == null) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 232);
+            graphics.renderItem(carried, mouseX - 8, mouseY - 8);
+            graphics.renderItemDecorations(font, carried, mouseX - 8, mouseY - 8);
+            graphics.pose().popPose();
+        }
+        renderTooltip(graphics, mouseX, mouseY);
+        // The title, and how many of the slots are taken: lying loose, the items do not show how much room is left.
+        int alpha = (int) (view.blend() * 200) + 30, used = used();
+        graphics.drawString(font, title, 10, 10, alpha << 24 | 0xFFFFFF, true);
+        Component count = used < chestSlots ? Component.literal(used + " / " + chestSlots) : Component.translatable(Chest3D.MODID + ".full", used, chestSlots);
+        graphics.drawString(font, count, 10, 22, alpha << 24 | (used < chestSlots ? 0xB0B0B0 : 0xFF6050), true);
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        renderBg(graphics, partialTick, mouseX, mouseY); // no blur or dimming: the world is the GUI
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        int x = panelX(), top = panelTop(), bottom = panelBottom();
+        graphics.fill(x, top, x + PANEL_W, bottom, 0xB0101010);
+        graphics.renderOutline(x, top, PANEL_W, bottom - top, 0x30FFFFFF);
+        graphics.enableScissor(x, top + 1, x + PANEL_W, bottom);
+        previewed = 0;
+        for (int i = chestSlots; i < menu.slots.size(); i++) {
+            int[] b = slotBox(i);
+            graphics.fill(b[0] + 1, b[1] + 1, b[0] + SLOT - 1, b[1] + SLOT - 1, 0x22FFFFFF);
+            ItemStack s = shown(menu.getSlot(i));
+            if (s != menu.getSlot(i).getItem()) previewed++;
+            if (!s.isEmpty()) {
+                graphics.renderItem(s, b[0] + 1, b[1] + 1, i);
+                graphics.renderItemDecorations(font, s, b[0] + 1, b[1] + 1);
+            }
+        }
+        graphics.disableScissor();
+    }
+
+    @Override
+    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {}
+
+    @Override
+    protected void renderSlot(GuiGraphics graphics, Slot slot) {}
+
+    @Override
+    protected void renderSlotHighlight(GuiGraphics graphics, Slot slot, int mouseX, int mouseY, float partialTick) {}
+
+    @Override
+    public void removed() {
+        super.removed();
+        view.close();
+    }
+
+    ChestView view() {
+        return view;
+    }
+}

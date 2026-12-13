@@ -1,0 +1,18 @@
+{
+  "hollowchests.configuration.title": "Hollow Chests",
+  "hollowchests.configuration.enabled": "Сундуки в мире",
+  "hollowchests.configuration.enabled.tooltip": "Открывать сундуки прямо в мире вместо окна сундука.",
+  "hollowchests.configuration.physics": "Физика предметов",
+  "hollowchests.configuration.physics.tooltip": "Предметы лежат в сундуке свободно: взятый предмет их толкает, резкий взмах бросает. Выключено: каждый предмет лежит на месте своего слота.",
+  "hollowchests.configuration.hand": "Рука игрока",
+  "hollowchests.configuration.hand.tooltip": "Показывать руки игрока в открытом сундуке. Выключено: предметы и свет в руке двигаются сами.",
+  "hollowchests.configuration.itemScale": "Размер предметов",
+  "hollowchests.configuration.itemScale.tooltip": "Размер предметов в открытом сундуке. Крупным предметам не хватает места на дне, и они ложатся друг на друга: сундук выглядит полнее. Без физики предметы лежат на местах своих слотов и крупнее 1 не бывают.",
+  "hollowchests.configuration.toolScale": "Размер инструментов и оружия",
+  "hollowchests.configuration.toolScale.tooltip": "Размер инструментов и оружия относительно размера предметов.",
+  "hollowchests.configuration.armorScale": "Размер брони и щитов",
+  "hollowchests.configuration.armorScale.tooltip": "Размер брони и щитов относительно размера предметов.",
+  "hollowchests.configuration.blockScale": "Размер блоков",
+  "hollowchests.configuration.blockScale.tooltip": "Размер блоков относительно размера предметов.",
+  "hollowchests.full": "%s / %s, заполнен"
+}

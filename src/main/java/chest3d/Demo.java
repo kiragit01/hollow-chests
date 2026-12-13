@@ -1,0 +1,1096 @@
+package chest3d;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.NarratorStatus;
+import net.minecraft.client.Options;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.tutorial.TutorialSteps;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+/**
+ * Dev only ({@code gradlew runDemo}): a flat world with a few chest scenes, each opened by a real right click, a
+ * screenshot of each (run-demo/screenshots), and a click test on the 3D slots. Result lines start with "[demo]".
+ * With -Pchest3d_demo_exit=true the game quits at the end.
+ */
+final class Demo {
+    private static final String WORLD = "chest3d-demo";
+    private static final List<Runnable> plan = new ArrayList<>();
+    private static int next, wait;
+    private static boolean launched, optionsApplied;
+    private static int failures;
+
+    static void start() {
+        ChestView.selfCheck();
+        Chest3D.LOGGER.info("[demo] layout self-check passed");
+        build();
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> Minecraft.getInstance().setWindowActive(false));
+        NeoForge.EVENT_BUS.addListener(Demo::tick);
+    }
+
+    /** As Tremor's autotest: silent, no first-run screens or tutorial toast, no pause when the window loses focus. */
+    private static void applyOptions(Minecraft mc) {
+        Options options = mc.options;
+        options.pauseOnLostFocus = false;
+        options.onboardAccessibility = false;
+        options.joinedFirstServer = true;
+        options.tutorialStep = TutorialSteps.NONE;
+        options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0);
+        options.narrator().set(NarratorStatus.OFF);
+        options.save();
+    }
+
+    private static void tick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        // As Tremor's autotest: the game grabs the mouse only while it thinks its window has the focus, and every grab
+        // throws the cursor to the window's middle, into the hand of whoever works at the same machine.
+        mc.setWindowActive(false);
+        mc.getToasts().clear(); // advancement and recipe toasts of the demo's own /give
+        if (!optionsApplied) {
+            optionsApplied = true;
+            applyOptions(mc);
+            // The demo points and clicks by itself: the real mouse, passing over the window, would move its aim.
+            long window = mc.getWindow().getWindow();
+            org.lwjgl.glfw.GLFW.glfwSetCursorPosCallback(window, null);
+            org.lwjgl.glfw.GLFW.glfwSetMouseButtonCallback(window, null);
+            org.lwjgl.glfw.GLFW.glfwSetScrollCallback(window, null);
+        }
+        if (mc.level == null || mc.player == null) {
+            if (!launched && mc.getOverlay() == null && (mc.screen instanceof TitleScreen || mc.screen instanceof AccessibilityOnboardingScreen)) {
+                launched = true;
+                openWorld(mc);
+            }
+            return;
+        }
+        if (wait > 0) wait--;
+        else if (next < plan.size()) plan.get(next++).run();
+    }
+
+    private static void openWorld(Minecraft mc) {
+        if (mc.getLevelSource().levelExists(WORLD)) {
+            mc.createWorldOpenFlows().openWorld(WORLD, () -> mc.setScreen(new TitleScreen()));
+            return;
+        }
+        GameRules rules = new GameRules();
+        rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
+        rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
+        rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, null);
+        mc.createWorldOpenFlows().createFreshLevel(WORLD,
+                new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, rules, WorldDataConfiguration.DEFAULT),
+                new WorldOptions(0, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                new TitleScreen());
+    }
+
+    // ---- the plan (flat world: the ground's top is y = -61, blocks stand at y = -60)
+
+    private static final BlockPos SINGLE = new BlockPos(0, -60, 0);
+
+    private static void build() {
+        plan.add(Demo::defaultSizes); // not what an earlier run left in the config file
+        wait(60); // chunks and lighting
+        cmd("time set noon");
+        if (Boolean.getBoolean("chest3d.demo.icon")) {
+            icon();
+            return;
+        }
+        cmd("fill -4 -60 -4 64 -55 6 air");
+        cmd("clear @p");
+        cmd("kill @e[type=item]"); // what an earlier run threw out of a chest
+        cmd("give @p minecraft:oak_planks 32");
+        cmd("give @p minecraft:bread 5");
+        cmd("give @p minecraft:iron_pickaxe");
+        // 1: a single chest in the open
+        // (few stacks: the clicks tried in it need bare floor, and at the default item size eleven stacks leave little)
+        cmd("setblock 0 -60 0 chest[facing=south]" + items(0, Items.DIAMOND, 12, Items.IRON_SWORD, 1, Items.OAK_LOG, 64, Items.APPLE, 5,
+                Items.TORCH, 33, Items.REDSTONE, 20, Items.BOW, 1, Items.ARROW, 40));
+        // 2: a double chest between walls, a slab over its left half, glass over the right, a fence in front
+        cmd("fill 5 -60 -1 8 -58 -1 stone_bricks");
+        cmd("fill 5 -60 0 5 -58 0 stone_bricks");
+        cmd("fill 8 -60 0 8 -58 0 stone_bricks");
+        cmd("setblock 6 -60 0 chest[facing=south,type=right]" + items(0, Items.COBBLESTONE, 64, Items.COAL, 30, Items.RAW_IRON, 9, Items.EMERALD, 3));
+        cmd("setblock 7 -60 0 chest[facing=south,type=left]" + items(0, Items.WHEAT, 22, Items.CARROT, 14, Items.PUMPKIN, 2, Items.CAKE, 1));
+        cmd("setblock 6 -59 0 smooth_stone_slab[type=top]");
+        cmd("setblock 7 -59 0 glass");
+        cmd("setblock 6 -60 1 oak_fence");
+        // 3: a chest facing a wall, opened from its side
+        cmd("setblock 12 -60 0 chest[facing=east]" + items(4, Items.BOOK, 3, Items.FEATHER, 8, Items.INK_SAC, 2, Items.MAP, 1));
+        cmd("fill 13 -60 -1 13 -58 1 stone_bricks");
+        // 4: a trapped chest in a closed dark room at night, opened with a torch in hand
+        cmd("fill 15 -61 -3 21 -56 5 stone hollow");
+        cmd("setblock 18 -60 0 trapped_chest[facing=south]" + items(10, Items.GOLD_INGOT, 16, Items.LAPIS_LAZULI, 24, Items.ENDER_PEARL, 4,
+                Items.AMETHYST_SHARD, 7));
+
+        // 5: tools, weapons and armor; 6: every slot filled, mostly with blocks
+        cmd("setblock 26 -60 0 chest[facing=south]" + items(0, Items.IRON_SWORD, 1, Items.DIAMOND_PICKAXE, 1, Items.GOLDEN_AXE, 1, Items.BOW, 1,
+                Items.TRIDENT, 1, Items.SHIELD, 1, Items.IRON_HELMET, 1, Items.DIAMOND_CHESTPLATE, 1, Items.LEATHER_LEGGINGS, 1,
+                Items.GOLDEN_BOOTS, 1, Items.ELYTRA, 1, Items.TURTLE_HELMET, 1, Items.SHEARS, 1));
+        Object[] full = new Object[54];
+        Item[] kinds = {Items.STONE, Items.OAK_PLANKS, Items.COBBLESTONE, Items.SMOOTH_STONE_SLAB, Items.WHITE_CARPET, Items.OAK_STAIRS,
+                Items.GLASS, Items.GRANITE, Items.DIRT, Items.IRON_INGOT, Items.CHEST, Items.OAK_FENCE, Items.TNT};
+        for (int i = 0; i < 27; i++) {
+            full[2 * i] = kinds[i % kinds.length];
+            full[2 * i + 1] = i % 3 == 0 ? 64 : i % 3 == 1 ? 6 : 1;
+        }
+        cmd("setblock 32 -60 0 chest[facing=south]" + items(0, 1, full));
+        cmd("setblock 60 -60 0 barrel[facing=south]" + items(0, 1, full)); // 9: and a barrel on its side as full
+        // 7: every slot filled with what is large: more than the floor holds side by side
+        Item[] large = {Items.IRON_CHESTPLATE, Items.DIAMOND_SWORD, Items.GOLDEN_HELMET, Items.SHIELD, Items.IRON_LEGGINGS, Items.BOW,
+                Items.DIAMOND_BOOTS, Items.IRON_PICKAXE, Items.CHAINMAIL_CHESTPLATE};
+        for (int i = 0; i < 27; i++) {
+            full[2 * i] = large[i % large.length];
+            full[2 * i + 1] = 1;
+        }
+        cmd("setblock 38 -60 0 chest[facing=south]" + items(0, 1, full));
+
+        // 9: the other storages: an ender chest, a barrel with its lid up and one on its side, a shulker box
+        cmd("setblock 44 -60 0 ender_chest[facing=south]");
+        Item[] ender = {Items.ENDER_PEARL, Items.DIAMOND, Items.OBSIDIAN, Items.ENDER_EYE, Items.DIAMOND_SWORD, Items.GOLDEN_APPLE};
+        for (int i = 0; i < ender.length; i++) {
+            cmd("item replace entity @p enderchest." + (2 + 4 * i) + " with " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ender[i])
+                    + (ender[i] == Items.DIAMOND_SWORD ? "" : " 12"));
+        }
+        Object[] food = {Items.COD, 20, Items.SALMON, 12, Items.WHEAT, 40, Items.BREAD, 6, Items.APPLE, 9, Items.FISHING_ROD, 1, Items.BUCKET, 1,
+                Items.OAK_PLANKS, 64};
+        cmd("setblock 48 -60 0 barrel[facing=up]" + items(1, 3, food));
+        cmd("setblock 52 -60 0 barrel[facing=south]" + items(1, 3, food));
+        cmd("setblock 56 -60 0 purple_shulker_box[facing=up]" + items(0, 3, new Object[]{Items.SHULKER_SHELL, 2, Items.CHORUS_FRUIT, 30,
+                Items.END_ROD, 16, Items.ELYTRA, 1, Items.PURPUR_BLOCK, 64, Items.DIAMOND_PICKAXE, 1, Items.FIREWORK_ROCKET, 48, Items.ENDER_PEARL, 16}));
+
+        scene("1_single", "0.5 -60 2.5 180 40", SINGLE, 14);
+        raiseTest();
+        clickTest();
+        throwTest();
+        dragTest();
+        gatherTest();
+        keyTest();
+        stackTest();
+        drawerTest();
+        plan.add(() -> Chest3DConfig.HAND.set(false)); // nothing over the items: no arm, no tooltip
+        scene("5_gear", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
+        plan.add(() -> Chest3DConfig.HAND.set(true));
+        scene("6_full", "32.5 -60 2.5 180 40", new BlockPos(32, -60, 0), 13);
+        plan.add(() -> Chest3DConfig.HAND.set(false));
+        scene("6_full_clear", "32.5 -60 2.5 180 40", new BlockPos(32, -60, 0), -1);
+        scene("6_full_hover", "32.5 -60 2.5 180 40", new BlockPos(32, -60, 0), ON_TOP); // the light spot, on what lies under the hovered item
+        plan.add(() -> ChestView.showBoxes = true);
+        scene("5_gear_boxes", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
+        scene("7_heap", "38.5 -60 2.5 180 40", new BlockPos(38, -60, 0), -1);
+        plan.add(() -> ChestView.showBoxes = false);
+        scene("7_heap_clear", "38.5 -60 2.5 180 40", new BlockPos(38, -60, 0), -1);
+        scene("9_ender", "44.5 -60 2.5 180 40", new BlockPos(44, -60, 0), -1);
+        scene("9_barrel", "48.5 -60 2.5 180 40", new BlockPos(48, -60, 0), -1);
+        scene("9_barrel_side", "52.5 -60 2.5 180 40", new BlockPos(52, -60, 0), 13);
+        sideTest();
+        scene("9_barrel_side_full", "60.5 -60 2.5 180 40", new BlockPos(60, -60, 0), -1);
+        plan.add(Demo::scaleTest);
+        scene("9_shulker", "56.5 -60 2.5 180 40", new BlockPos(56, -60, 0), -1);
+        plan.add(() -> Chest3DConfig.ITEM_SCALE.set(2.2)); // everything larger than it is by default, in heaps
+        scene("8_big_single", "0.5 -60 2.5 180 40", SINGLE, -1);
+        scene("8_big_gear", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
+        scene("8_big_full", "32.5 -60 2.5 180 40", new BlockPos(32, -60, 0), -1);
+        plan.add(Demo::defaultSizes);
+        plan.add(() -> Chest3DConfig.HAND.set(true));
+        scene("2_double_cramped", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0), 2);
+        scene("3_front_walled", "12.5 -60 2.3 180 40", new BlockPos(12, -60, 0), 6);
+        cmd("time set midnight");
+        cmd("item replace entity @p weapon.offhand with minecraft:torch");
+        scene("4_dark_torch", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
+        plan.add(() -> Chest3DConfig.HAND.set(false));
+        scene("4_dark_torch_no_hand", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
+        plan.add(() -> Chest3DConfig.HAND.set(true));
+        cmd("item replace entity @p weapon.offhand with minecraft:air");
+        cmd("time set noon");
+        finish();
+    }
+
+    private static void finish() {
+        plan.add(() -> {
+            Chest3D.LOGGER.info("[demo] finished, {} failure(s)", failures);
+            if (Boolean.getBoolean("chest3d.demo.exit")) Minecraft.getInstance().stop();
+        });
+    }
+
+    /**
+     * gradlew runDemo -Pchest3d_icon=true: only the shot the project's icon is cut from (screenshots/icon.png): an open
+     * chest of bright things on a calm dark floor, away from the other scenes, seen from over its front right corner.
+     */
+    private static void icon() {
+        cmd("tp @p 80.5 -60 2.5 180 40");
+        wait(40); // the chunks there
+        cmd("fill 70 -61 -10 90 -61 12 black_concrete");
+        cmd("fill 70 -60 -10 90 -52 12 air");
+        cmd("setblock 80 -60 0 chest[facing=south]" + items(0, 1, new Object[]{Items.DIAMOND, 14, Items.GOLD_INGOT, 10, Items.EMERALD, 7,
+                Items.DIAMOND_SWORD, 1, Items.GOLDEN_APPLE, 3, Items.AMETHYST_SHARD, 8, Items.REDSTONE, 16, Items.ENDER_PEARL, 4, Items.LAPIS_LAZULI, 9,
+                Items.GOLD_BLOCK, 2, Items.DIAMOND_HELMET, 1, Items.IRON_INGOT, 9, Items.EMERALD, 5, Items.DIAMOND, 6, Items.GOLDEN_CARROT, 5,
+                Items.GOLD_INGOT, 6, Items.DIAMOND_BLOCK, 1, Items.GOLDEN_PICKAXE, 1}));
+        cmd("fill 81 -59 1 81 -59 2 barrier"); // to stand on, over the chest
+        plan.add(() -> {
+            Chest3DConfig.HAND.set(false);
+            Chest3DConfig.ITEM_SCALE.set(2.0); // a chest brimming over reads better when small
+            ChestView.iconShot = true;
+            Minecraft.getInstance().options.fov().set(37);
+        });
+        scene("icon", "81.36 -58 1.98 153 56", new BlockPos(80, -60, 0), -1);
+        plan.add(() -> {
+            Chest3DConfig.HAND.set(true);
+            defaultSizes();
+            ChestView.iconShot = false;
+            Minecraft.getInstance().options.fov().set(70);
+        });
+        // the logo in the game's list of mods (Mods, this mod)
+        closeChest();
+        plan.add(() -> Minecraft.getInstance().setScreen(new net.neoforged.neoforge.client.gui.ModListScreen(null)));
+        wait(5);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof net.neoforged.neoforge.client.gui.ModListScreen mods)) return;
+            try {
+                Field f = net.neoforged.neoforge.client.gui.ModListScreen.class.getDeclaredField("modList");
+                f.setAccessible(true);
+                var list = (net.neoforged.neoforge.client.gui.widget.ModListWidget) f.get(mods);
+                list.children().stream().filter(e -> e.getInfo().getModId().equals(Chest3D.MODID)).findFirst().ifPresentOrElse(
+                        mods::setSelected, () -> fail("mods list: this mod is not in it"));
+            } catch (ReflectiveOperationException e) {
+                fail("mods list: " + e);
+            }
+        });
+        wait(5);
+        shot("mods_list");
+        plan.add(() -> Minecraft.getInstance().setScreen(null));
+        finish();
+    }
+
+    private static void open(String tp, BlockPos chest) {
+        cmd("tp @p " + tp);
+        wait(10);
+        plan.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(chest), Direction.UP, chest, false));
+        });
+        wait(10);
+    }
+
+    private static void closeChest() {
+        plan.add(() -> {
+            if (Minecraft.getInstance().screen instanceof ChestViewScreen) Minecraft.getInstance().player.closeContainer();
+        });
+        wait(15);
+    }
+
+    /** Opens the chest, points at the item in {@code hover} (wherever the real cursor is), and takes a shot. */
+    private static void scene(String name, String tp, BlockPos chest, int hover) {
+        open(tp, chest);
+        plan.add(() -> pointAt(hover));
+        wait(25); // camera move, lid, items dropping in
+        plan.add(() -> pointAt(hover));
+        wait(3);
+        plan.add(() -> {
+            ChestView view = ChestView.current;
+            Chest3D.LOGGER.info("[demo] {}: {}", name, Minecraft.getInstance().screen instanceof ChestViewScreen && view != null
+                    ? String.format("3D view, camera yaw %.0f pitch %.0f at %s", view.yaw, view.pitch, view.camPos)
+                    : "plain GUI (" + Minecraft.getInstance().screen + ")");
+            if (view == null) return;
+            double worst = deepest(view.pile);
+            check(worst < 0.008, name + ": no two items in the same space (deepest " + Math.round(worst * 1000) + " mm)");
+            if (view.side) {
+                double highest = -Double.MAX_VALUE;
+                for (Pile.Body b : view.pile.bodies) if (b != null) highest = Math.max(highest, b.top());
+                check(highest <= view.interior().maxY + 0.001, name + ": nothing in its upper wall ("
+                        + Math.round((view.interior().maxY - highest) * 1000) + " mm under it)");
+            }
+        });
+        shot(name);
+        closeChest();
+    }
+
+    /** How far two of the bodies' boxes are into each other at most: the lesser of across and up, in blocks. */
+    private static double deepest(Pile pile) {
+        double worst = 0;
+        Pile.Body[] bodies = pile.bodies;
+        for (int a = 0; a < bodies.length; a++) {
+            for (int b = a + 1; b < bodies.length; b++) {
+                double[] out = bodies[a] == null || bodies[b] == null ? null : Pile.overlap(bodies[a], bodies[b]);
+                if (out == null) continue;
+                double up = Math.min(bodies[a].top() - bodies[b].bottom(), bodies[b].top() - bodies[a].bottom());
+                worst = Math.max(worst, Math.min(Math.hypot(out[0], out[1]), up));
+            }
+        }
+        return worst;
+    }
+
+    /**
+     * Clicks one of the three diamond stacks the drag test left, twice in place: all the diamonds must come to the hand,
+     * the two other stacks flying there.
+     */
+    private static void gatherTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        double[][] where = {null};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("gather test: the 3D screen did not open");
+                return;
+            }
+            Vec3 stack = null; // of one the mouse finds: nothing lies over it
+            for (int i = 0; i < 27 && stack == null; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.DIAMOND)) stack = seen(screen, i);
+            if (stack == null) {
+                fail("gather test: no stack of diamonds to click");
+                return;
+            }
+            pointAt(stack);
+            where[0] = screen.view().toGui(stack.add(0, 0.02, 0), screen.width, screen.height);
+        });
+        wait(8); // the hand comes to rest there: a click while it still swings would throw what it holds
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || where[0] == null) return;
+            int total = 0;
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.DIAMOND)) total += screen.getMenu().getSlot(i).getItem().getCount();
+            double[] at = where[0];
+            for (int click = 0; click < 2; click++) {
+                screen.mouseClicked(at[0], at[1], 0);
+                screen.mouseReleased(at[0], at[1], 0);
+            }
+            int left = 0;
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.DIAMOND)) left++;
+            check(screen.getMenu().getCarried().getCount() == total && left == 0 && screen.view().pile.flights.size() == 2,
+                    "gather test: a double click brings all " + total + " diamonds to the hand (" + screen.getMenu().getCarried().getCount()
+                            + " carried, " + left + " stacks left, " + screen.view().pile.flights.size() + " flying in)");
+        });
+        wait(1);
+        shot("1_gather");
+        plan.add(() -> {
+            // a third click puts the stack down while the others still fly in: they are to end there, not at the inventory
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || where[0] == null) return;
+            screen.mouseClicked(where[0][0], where[0][1], 0);
+            screen.mouseReleased(where[0][0], where[0][1], 0);
+            ChestView view = screen.view();
+            check(screen.getMenu().getCarried().isEmpty() && view.pile.flying == null && view.heldAt != null
+                            && view.interior().inflate(0.05, 0.3, 0.05).contains(view.heldAt),
+                    "gather test: put down by a third click, what still flies in ends in the chest (" + view.pile.flights.size() + " flying, "
+                            + screen.getMenu().getCarried().getCount() + " carried, " + (view.pile.flying != null ? "thrown, " : "") + "held at " + view.heldAt + ")");
+        });
+        wait(10);
+        closeChest();
+    }
+
+    /**
+     * The keys over an item: a number key swaps it with the hotbar, shift-click sends it to the inventory, the drop
+     * key throws one out; over the bare floor a number key brings the hotbar's item in. Each must show as a flight.
+     */
+    private static void keyTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        int[] slot = {-1, -1};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("key test: the 3D screen did not open");
+                return;
+            }
+            // an item the mouse finds (in a heap another may lie over it), a flat one: the planks that come for it are no larger
+            for (int i = 0; i < 27; i++) {
+                ItemStack s = screen.getMenu().getSlot(i).getItem();
+                if (s.is(Items.ARROW)) slot[1] = i;
+                else if (slot[0] < 0 && Pile.Look.of(s).shape() == Pile.Shape.SPRITE && seen(screen, i) != null) slot[0] = i;
+            }
+            if (slot[0] < 0 || slot[1] < 0) {
+                fail("key test: no item to point at, or no arrows");
+                slot[0] = -1;
+                return;
+            }
+            pointAt(seen(screen, slot[0]));
+        });
+        wait(4); // a frame: the key goes to the slot the screen has under the mouse
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0) return;
+            Pile pile = screen.view().pile;
+            ItemStack hotbar = Minecraft.getInstance().player.getInventory().getItem(0).copy(), lay = screen.getMenu().getSlot(slot[0]).getItem().copy();
+            screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_1, 0, 0);
+            check(ItemStack.isSameItemSameComponents(screen.getMenu().getSlot(slot[0]).getItem(), hotbar)
+                            && ItemStack.isSameItemSameComponents(Minecraft.getInstance().player.getInventory().getItem(0), lay) && pile.flights.size() == 2,
+                    "key test: key 1 over " + lay + " swaps it with the hotbar's " + hotbar + " (" + pile.flights.size() + " flying)");
+        });
+        wait(1);
+        shot("1_key_swap");
+        wait(10);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0) return;
+            Pile pile = screen.view().pile;
+            check(pile.bodies[slot[0]] != null && pile.bodies[slot[0]].stack.is(Items.OAK_PLANKS), "key test: the planks lie where that lay");
+            screen.slotClicked(screen.getMenu().getSlot(slot[1]), slot[1], 0, net.minecraft.world.inventory.ClickType.QUICK_MOVE);
+            check(screen.getMenu().getSlot(slot[1]).getItem().isEmpty() && pile.flights.size() == 1,
+                    "key test: shift-click sends the arrows to the inventory (" + pile.flights.size() + " flying)");
+            Vec3 planks = seen(screen, slot[0]);
+            pointAt(planks != null ? planks : screen.view().itemAt(slot[0]));
+        });
+        wait(8);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0) return;
+            Pile pile = screen.view().pile;
+            int before = screen.getMenu().getSlot(slot[0]).getItem().getCount();
+            screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_Q, 0, 0);
+            check(screen.getMenu().getSlot(slot[0]).getItem().getCount() == before - 1 && pile.flights.size() == 1,
+                    "key test: the drop key throws one of " + before + " planks out (" + pile.flights.size() + " flying)");
+            // a place the mouse finds the bare floor at: not behind a tall item
+            for (int cell = 26; cell >= 0; cell--) {
+                double[] at = screen.view().toGui(screen.view().cellCenter(cell).add(0, 0.02, 0), screen.width, screen.height);
+                if (screen.view().target(at[0], at[1], screen.width, screen.height, false).kind() != ChestView.Kind.FLOOR) continue;
+                pointAt(screen.view().cellCenter(cell));
+                return;
+            }
+            fail("key test: no bare floor to point at");
+        });
+        wait(8);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            int filled = 0;
+            for (int i = 0; i < 27; i++) if (!screen.getMenu().getSlot(i).getItem().isEmpty()) filled++;
+            screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_2, 0, 0);
+            int now = 0;
+            for (int i = 0; i < 27; i++) if (!screen.getMenu().getSlot(i).getItem().isEmpty()) now++;
+            check(now == filled + 1 && screen.view().pile.flights.size() == 1, "key test: key 2 over the bare floor brings the hotbar's item in");
+        });
+        wait(12);
+        closeChest();
+    }
+
+    /** Puts the sword on the tower of logs: it must go into a slot of its own, the logs stay, and it must lie on them. */
+    private static void stackTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        int[] slot = {-1, -1};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("stack test: the 3D screen did not open");
+                return;
+            }
+            for (int i = 0; i < 27; i++) {
+                if (screen.getMenu().getSlot(i).getItem().is(Items.IRON_SWORD)) slot[0] = i;
+                if (screen.getMenu().getSlot(i).getItem().is(Items.OAK_LOG)) slot[1] = i;
+            }
+            if (slot[0] < 0 || slot[1] < 0) {
+                fail("stack test: no sword or no logs in the chest");
+                slot[1] = -1;
+                return;
+            }
+            take(screen, Items.IRON_SWORD);
+            Pile.Body logs = screen.view().pile.bodies[slot[1]];
+            pointAt(new Vec3(logs.pos.x, logs.top() - 0.02, logs.pos.z));
+        });
+        wait(10); // the hand comes to rest over the logs
+        shot("1_over_logs");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[1] < 0) return;
+            Pile.Body logs = screen.view().pile.bodies[slot[1]];
+            click(screen, new Vec3(logs.pos.x, logs.top() - 0.02, logs.pos.z));
+            slot[0] = -1;
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.IRON_SWORD)) slot[0] = i;
+            check(screen.getMenu().getCarried().isEmpty() && slot[0] >= 0 && screen.getMenu().getSlot(slot[1]).getItem().is(Items.OAK_LOG),
+                    "stack test: clicking the logs with the sword puts the sword into slot " + slot[0] + ", the logs stay");
+            pointAtGui(4, 4);
+        });
+        wait(20);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0 || slot[1] < 0) return;
+            Pile.Body sword = screen.view().pile.bodies[slot[0]], logs = screen.view().pile.bodies[slot[1]];
+            check(sword != null && Pile.overlap(sword, logs) != null && Math.abs(sword.bottom() - logs.top()) < 0.005,
+                    "stack test: the sword lies on the logs (" + (sword == null ? "no body" : Math.round((sword.bottom() - logs.top()) * 1000) + " mm over their top") + ")");
+        });
+        shot("1_stacked");
+        closeChest();
+    }
+
+    /**
+     * The mouse wheel raises the carried item: raised, carried across the floor up to another flat item it pushes
+     * nothing, and put down over that item it lies on it.
+     */
+    private static void raiseTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        int[] slot = {-1, -1}; // the redstone carried, the apples it goes onto
+        Vec3[] path = new Vec3[2]; // from a bare place to the apples
+        double[] before = {0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("raise test: the 3D screen did not open");
+                return;
+            }
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.APPLE)) slot[1] = i;
+            int[] bare = bareCells(screen, 1, 0, java.util.stream.IntStream.range(0, 27).toArray());
+            if (slot[1] < 0 || bare == null || take(screen, Items.REDSTONE) < 0) {
+                fail("raise test: no apples, no redstone or no bare floor in the chest");
+                slot[1] = -1;
+                return;
+            }
+            path[0] = screen.view().cellCenter(bare[0]);
+            path[1] = screen.view().pile.bodies[slot[1]].pos;
+            pointAt(path[0]);
+        });
+        wait(12); // the hand comes to rest over the bare floor
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[1] < 0) return;
+            ChestView view = screen.view();
+            before[0] = view.carriedPos.y;
+            double[] at = view.toGui(path[0], screen.width, screen.height);
+            screen.mouseScrolled(at[0], at[1], 0, -5);
+            check(view.carriedRaise == 0, "raise test: the wheel lowers the carried item no lower than where it is held");
+            screen.mouseScrolled(at[0], at[1], 0, 100);
+            float top = view.carriedRaise;
+            screen.mouseScrolled(at[0], at[1], 0, -100);
+            screen.mouseScrolled(at[0], at[1], 0, 3);
+            check(top > 0.2 && top <= view.interior().getYsize() + 1e-6 && Math.abs(view.carriedRaise - 3 * ChestView.RAISE_STEP) < 1e-4,
+                    "raise test: the wheel raises it by notches, up to the chest's height (" + Math.round(top * 1000) + " mm at most)");
+        });
+        wait(12);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[1] < 0) return;
+            double up = screen.view().carriedPos.y - before[0];
+            check(Math.abs(up - 3 * ChestView.RAISE_STEP) < 0.01, "raise test: three notches up, it is held " + Math.round(up * 1000) + " mm higher");
+            path[1] = screen.view().pile.bodies[slot[1]].pos; // (where they lie now)
+        });
+        for (int step = 1; step <= 8; step++) {
+            double t = step / 8.0;
+            plan.add(() -> {
+                if (slot[1] >= 0) pointAt(path[0].lerp(path[1], t));
+            });
+            wait(3);
+        }
+        wait(8);
+        shot("1_raised");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[1] < 0) return;
+            Pile.Body apples = screen.view().pile.bodies[slot[1]];
+            double moved = apples.pos.subtract(path[1]).horizontalDistance();
+            check(moved < 0.005, "raise test: carried raised up to the apples, it pushes nothing (they moved " + Math.round(moved * 1000) + " mm)");
+            click(screen, apples.pos);
+            slot[0] = -1;
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.REDSTONE)) slot[0] = i;
+            pointAtGui(4, 4);
+        });
+        wait(25);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0 || slot[1] < 0) {
+                if (slot[1] >= 0) fail("raise test: the redstone was not put down");
+                return;
+            }
+            Pile.Body red = screen.view().pile.bodies[slot[0]], apples = screen.view().pile.bodies[slot[1]];
+            check(red != null && Pile.overlap(red, apples) != null && Math.abs(red.bottom() - apples.top()) < 0.005,
+                    "raise test: put down over the apples, the redstone lies on them (" + (red == null ? "no body"
+                            : Math.round((red.bottom() - apples.top()) * 1000) + " mm over their top") + ")");
+        });
+        shot("1_raised_stacked");
+        closeChest();
+    }
+
+    /** Picks the stack in slot 0 up by clicking it, puts it down on the floor where slot 13's cell is, opens the drawer. */
+    private static void clickTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        float[] turn = {0};
+        int[] to = {-1};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("click test: the 3D screen did not open");
+                return;
+            }
+            // an item the mouse finds at its place: in a heap another may lie over it
+            int from = -1;
+            Vec3 at = null;
+            for (int i = 0; i < 27 && at == null; i++) if ((at = seen(screen, i)) != null) from = i;
+            if (at == null) {
+                fail("click test: no item to be clicked");
+                return;
+            }
+            int slot = from;
+            ItemStack before = screen.getMenu().getSlot(slot).getItem().copy();
+            turn[0] = screen.view().pile.bodies[slot].yaw;
+            // Pointed at, an item is lifted: wherever the mouse finds it lying, it must find it lifted too.
+            Pile pile = screen.view().pile;
+            Pile.Body body = pile.bodies[slot];
+            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            int found = 0, lost = 0;
+            for (int gx = -12; gx <= 12; gx++) {
+                for (int gz = -12; gz <= 12; gz++) {
+                    Vec3 dir = body.pos.add(gx * 0.012, 0, gz * 0.012).subtract(eye).normalize();
+                    body.lift = 0;
+                    if (pile.pick(eye, dir) != slot) continue;
+                    found++;
+                    body.lift = 0.03f;
+                    if (pile.pick(eye, dir) != slot) lost++;
+                }
+            }
+            body.lift = 0;
+            check(found > 20 && lost == 0, "click test: an item pointed at stays pointed at when it lifts (" + lost + " of " + found + " rays lose it)");
+            click(screen, at);
+            check(ItemStack.isSameItemSameComponents(screen.getMenu().getCarried(), before) && screen.getMenu().getSlot(slot).getItem().isEmpty(),
+                    "click test: clicking the item of slot " + slot + " picks " + before + " up");
+            // the bare floor at the cell of an empty slot: what is put down there goes into that slot
+            int[] cells = bareCells(screen, 1, 0, java.util.stream.IntStream.range(0, 27).map(i -> 26 - i)
+                    .filter(i -> screen.getMenu().getSlot(i).getItem().isEmpty()).toArray());
+            if (cells == null) fail("click test: no bare floor at an empty slot's cell");
+            else pointAt(screen.view().cellCenter(to[0] = cells[0]));
+        });
+        wait(8);
+        shot("1_carrying");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || to[0] < 0) return;
+            ItemStack carried = screen.getMenu().getCarried().copy();
+            click(screen, screen.view().cellCenter(to[0]));
+            check(screen.getMenu().getCarried().isEmpty() && ItemStack.isSameItemSameComponents(screen.getMenu().getSlot(to[0]).getItem(), carried),
+                    "click test: clicking the floor at slot " + to[0] + "'s cell puts " + carried + " down there");
+            pointAtGui(screen.width / 2.0, screen.height - 12);
+        });
+        wait(12);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || to[0] < 0) return;
+            Pile.Body b = screen.view().pile.bodies[to[0]];
+            check(b != null && Math.abs(net.minecraft.util.Mth.degreesDifference(b.yaw, turn[0])) < 1,
+                    "click test: put down, the item is turned as it lay before (" + (b == null ? "no body" : Math.round(b.yaw) + " and " + Math.round(turn[0])) + ")");
+        });
+        shot("1_drawer");
+        closeChest();
+    }
+
+    /** Picks the sword up, swings the mouse across the chest and clicks mid-swing: thrown, it must land in some slot. */
+    private static void throwTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        Vec3[] swing = new Vec3[2];
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("throw test: the 3D screen did not open");
+                return;
+            }
+            // Between the two places of bare floor farthest apart: let go over a heap, above the rim, it would leave the chest.
+            List<Vec3> bare = new ArrayList<>();
+            for (int cell = 0; cell < 27; cell++) if (bareCells(screen, 1, 0, cell) != null) bare.add(screen.view().cellCenter(cell));
+            for (Vec3 a : bare) {
+                for (Vec3 b : bare) {
+                    if (swing[1] != null && a.distanceTo(b) <= swing[0].distanceTo(swing[1])) continue;
+                    swing[0] = a;
+                    swing[1] = b;
+                }
+            }
+            if (swing[1] == null || swing[0].distanceTo(swing[1]) < 0.3) {
+                fail("throw test: no two places of bare floor to swing between (" + bare.size() + " bare cells)");
+                swing[1] = null;
+                return;
+            }
+            take(screen, Items.IRON_SWORD);
+            pointAt(swing[0]);
+        });
+        wait(6); // the hand comes to rest over the start
+        for (int step = 0; step < 3; step++) { // one step a tick: across the chest in 0.15 s
+            int s = step;
+            plan.add(() -> {
+                if (swing[1] != null) pointAt(swing[0].lerp(swing[1], (s + 1) / 3.0));
+            });
+        }
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || swing[1] == null) return;
+            double[] at = screen.view().toGui(swing[1], screen.width, screen.height);
+            screen.mouseClicked(at[0], at[1], 0);
+            check(screen.view().pile.flying != null, "throw test: a click mid-swing throws the carried sword");
+        });
+        wait(2);
+        shot("1_throw");
+        wait(50);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            int at = -1;
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.IRON_SWORD)) at = i;
+            check(screen.getMenu().getCarried().isEmpty() && at >= 0, "throw test: the thrown sword landed, in slot " + at);
+            Pile.Body b = at < 0 ? null : screen.view().pile.bodies[at];
+            check(b != null && b.tumble % 180 == 0 && b.bottom() > screen.view().interior().minY - 0.002,
+                    "throw test: it lies flat, not in the floor (" + (b == null ? "no body" : "tumble " + b.tumble + ", "
+                            + Math.round((b.bottom() - screen.view().interior().minY) * 1000) + " mm over it") + ")");
+        });
+        shot("1_after_throw");
+        closeChest();
+    }
+
+    /**
+     * Picks the diamonds up, presses on the floor and drags over three cells with the button held: the stack must show
+     * dealt out to three slots while held (the menu still empty there), and be there once let go.
+     */
+    private static void dragTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        Vec3[][] found = {null};
+        int[] total = {0};
+        int cellCount = 3;
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("drag test: the 3D screen did not open");
+                return;
+            }
+            int from = take(screen, Items.DIAMOND);
+            total[0] = screen.getMenu().getCarried().getCount();
+            // apart by more than a stack is wide: over one just dealt the mouse finds it, not the floor
+            int[] cells = bareCells(screen, cellCount, 0.24, java.util.stream.IntStream.range(0, 27).map(i -> 26 - i).toArray());
+            if (cells == null) {
+                fail("drag test: no three bare places on the floor");
+                if (from >= 0) screen.slotClicked(screen.getMenu().getSlot(from), from, 0, net.minecraft.world.inventory.ClickType.PICKUP); // back, for the tests after this
+                return;
+            }
+            found[0] = new Vec3[cellCount];
+            for (int i = 0; i < cellCount; i++) found[0][i] = screen.view().cellCenter(cells[i]);
+            pointAt(found[0][0]);
+        });
+        wait(8); // the hand comes to rest: a press mid-swing would throw
+        for (int step = 0; step <= cellCount; step++) { // the press, then a drag event over each cell, a tick apart
+            int n = step;
+            plan.add(() -> {
+                if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || found[0] == null) return;
+                Vec3 cell = found[0][Math.max(0, n - 1)];
+                double[] at = screen.view().toGui(cell.add(0, 0.02, 0), screen.width, screen.height);
+                pointAt(cell);
+                if (n == 0) screen.mouseClicked(at[0], at[1], 0);
+                else screen.mouseDragged(at[0], at[1], 0, 1, 0);
+            });
+            wait(2);
+        }
+        wait(8);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            int shown = 0, inMenu = 0;
+            for (int i = 0; i < 27; i++) {
+                Pile.Body b = screen.view().pile.bodies[i];
+                if (b != null && b.stack.is(Items.DIAMOND)) shown++;
+                if (screen.getMenu().getSlot(i).getItem().is(Items.DIAMOND)) inMenu++;
+            }
+            check(shown == cellCount && inMenu == 0, "drag test: with the button held " + shown + " slots show the dragged diamonds ("
+                    + inMenu + " in the menu yet)");
+            int filled = 0;
+            for (int i = 0; i < 27; i++) if (!screen.getMenu().getSlot(i).getItem().isEmpty()) filled++;
+            check(screen.used() == filled + cellCount, "drag test: the counter counts them too (" + screen.used() + " taken, " + filled + " in the menu)");
+        });
+        shot("1_dragging");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || found[0] == null) return;
+            double[] at = screen.view().toGui(found[0][cellCount - 1].add(0, 0.02, 0), screen.width, screen.height);
+            screen.mouseReleased(at[0], at[1], 0);
+            int inMenu = 0, count = 0;
+            for (int i = 0; i < 27; i++) {
+                ItemStack s = screen.getMenu().getSlot(i).getItem();
+                if (s.is(Items.DIAMOND)) {
+                    inMenu++;
+                    count += s.getCount();
+                }
+            }
+            check(inMenu == cellCount && count + screen.getMenu().getCarried().getCount() == total[0],
+                    "drag test: let go, " + total[0] + " diamonds lie in " + inMenu + " slots (" + count + " of them, the rest carried)");
+            if (!screen.getMenu().getCarried().isEmpty()) click(screen, found[0][0]); // the rest, were there any
+        });
+        wait(10);
+        closeChest();
+    }
+
+    /**
+     * Carries the torches off the chest: they must stay an item in the world there, and be the cursor's sprite over the
+     * drawer only. Then drags them over three empty hotbar slots: while the button is held the slots must show their shares.
+     */
+    private static void drawerTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        int[] total = {0};
+        int[] slots = new int[3];
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("drawer test: the 3D screen did not open");
+                return;
+            }
+            for (int i = 0; i < 27; i++) { // by its slot, not by a click at it: something may lie on it
+                if (screen.getMenu().getSlot(i).getItem().is(Items.TORCH)) screen.slotClicked(screen.getMenu().getSlot(i), i, 0, net.minecraft.world.inventory.ClickType.PICKUP);
+            }
+            total[0] = screen.getMenu().getCarried().getCount();
+            pointAtGui(screen.width * 0.12, screen.height * 0.3);
+        });
+        wait(8);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            check(total[0] > 0 && screen.view().carriedPos != null, "drawer test: carried off the chest, the " + total[0] + " torches are an item in the world");
+        });
+        shot("1_outside");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            int found = 0;
+            for (int i = 54; i < 63 && found < 3; i++) if (screen.getMenu().getSlot(i).getItem().isEmpty()) slots[found++] = i;
+            if (found < 3) fail("drawer test: no three empty hotbar slots");
+            int[] box = screen.slotBox(slots[0]);
+            pointAtGui(box[0] + 9, box[1] + 9);
+        });
+        wait(6);
+        for (int step = 0; step <= 3; step++) { // the press, then a drag event over each slot, a tick apart
+            int n = step;
+            plan.add(() -> {
+                if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+                int[] box = screen.slotBox(slots[Math.max(0, n - 1)]);
+                pointAtGui(box[0] + 9, box[1] + 9);
+                if (n == 0) {
+                    check(screen.view().carriedPos == null, "drawer test: over the drawer they are the cursor's sprite");
+                    screen.mouseClicked(box[0] + 9, box[1] + 9, 0);
+                } else {
+                    screen.mouseDragged(box[0] + 9, box[1] + 9, 0, 1, 0);
+                }
+            });
+            wait(2);
+        }
+        wait(3);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            check(screen.previewed == 3 && screen.getMenu().getSlot(slots[0]).getItem().isEmpty(),
+                    "drawer test: with the button held " + screen.previewed + " hotbar slots show the dragged torches");
+        });
+        shot("1_drawer_drag");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            int[] box = screen.slotBox(slots[2]);
+            screen.mouseReleased(box[0] + 9, box[1] + 9, 0);
+            int count = 0;
+            for (int i : slots) if (screen.getMenu().getSlot(i).getItem().is(Items.TORCH)) count += screen.getMenu().getSlot(i).getItem().getCount();
+            check(count + screen.getMenu().getCarried().getCount() == total[0] && count >= 3,
+                    "drawer test: let go, " + count + " of " + total[0] + " torches lie in the three slots");
+        });
+        wait(5);
+        closeChest();
+    }
+
+    private static void defaultSizes() {
+        Chest3DConfig.ITEM_SCALE.set(Chest3DConfig.ITEM_SCALE.getDefault());
+        Chest3DConfig.TOOL_SCALE.set(1.0);
+        Chest3DConfig.ARMOR_SCALE.set(1.0);
+        Chest3DConfig.BLOCK_SCALE.set(1.0);
+    }
+
+    /** Each kind's size setting is to change the size of its kind only. */
+    private static void scaleTest() {
+        ItemStack[] kinds = {new ItemStack(Items.APPLE), new ItemStack(Items.IRON_SWORD), new ItemStack(Items.IRON_CHESTPLATE),
+                new ItemStack(Items.SHIELD), new ItemStack(Items.STONE)};
+        float[] plain = new float[kinds.length];
+        for (int i = 0; i < kinds.length; i++) plain[i] = Pile.Look.of(kinds[i]).size();
+        Chest3DConfig.TOOL_SCALE.set(1.5);
+        Chest3DConfig.ARMOR_SCALE.set(0.5);
+        Chest3DConfig.BLOCK_SCALE.set(2.0);
+        float[] want = {1, 1.5f, 0.5f, 0.5f, 2};
+        StringBuilder got = new StringBuilder();
+        boolean ok = true;
+        for (int i = 0; i < kinds.length; i++) {
+            float ratio = Pile.Look.of(kinds[i]).size() / plain[i];
+            got.append(i == 0 ? "" : ", ").append(ratio);
+            ok &= Math.abs(ratio - want[i]) < 1e-3;
+        }
+        defaultSizes();
+        check(ok, "size settings: item, tool, armor, shield, block change by " + got + " (tools 1.5, armor 0.5, blocks 2)");
+    }
+
+    /**
+     * The barrel on its side: looked into through its lid's side. An item thrown at its back wall and up stays in it,
+     * under its upper wall; one thrown out of its front leaves it.
+     */
+    private static void sideTest() {
+        open("52.5 -60 2.5 180 40", new BlockPos(52, -60, 0));
+        wait(25);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || !screen.view().side) {
+                fail("side barrel: no 3D view from its front");
+                return;
+            }
+            ChestView view = screen.view();
+            double[] at = view.toGui(view.cellCenter(8), screen.width, screen.height);
+            ChestView.Kind kind = view.target(at[0], at[1], screen.width, screen.height, false).kind();
+            check(view.pitch < 65 && (kind == ChestView.Kind.FLOOR || kind == ChestView.Kind.BODY),
+                    "side barrel: looked into from its lid's side (pitch " + Math.round(view.pitch) + "), the mouse finds its floor (" + kind + ")");
+            throwRod(screen, -2, 4);
+        });
+        wait(60);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            int at = rod(screen);
+            Pile.Body b = at < 0 ? null : screen.view().pile.bodies[at];
+            check(screen.getMenu().getCarried().isEmpty() && b != null && b.top() < screen.view().interior().maxY,
+                    "side barrel: thrown at its back wall and up, the rod stays in it (slot " + at + ")");
+            if (at >= 0) throwRod(screen, 3, 1);
+        });
+        wait(60);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            check(screen.getMenu().getCarried().isEmpty() && rod(screen) < 0, "side barrel: thrown out of its front, the rod has left it");
+        });
+        closeChest();
+    }
+
+    private static int rod(ChestViewScreen screen) {
+        for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.FISHING_ROD)) return i;
+        return -1;
+    }
+
+    /** Takes the rod and throws it from the middle of the inside: {@code forward} to the box's front, and {@code up}. */
+    private static void throwRod(ChestViewScreen screen, double forward, double up) {
+        ChestView view = screen.view();
+        int at = rod(screen);
+        screen.slotClicked(screen.getMenu().getSlot(at), at, 0, net.minecraft.world.inventory.ClickType.PICKUP);
+        Vec3 front = Vec3.atLowerCornerOf(view.facing.getNormal());
+        view.pile.throwItem(screen.getMenu().getCarried(), view.interior().getCenter(), front.scale(forward).add(0, up, 0), 0, 0);
+    }
+
+    /** At a slot's item; -1: off the chest, at the screen's corner. */
+    /** For {@link #pointAt(int)}: the item that lies highest, on the others. */
+    private static final int ON_TOP = -2;
+
+    private static void pointAt(int slot) {
+        if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+        if (slot == ON_TOP) {
+            Pile.Body[] bodies = screen.view().pile.bodies;
+            for (int i = 0; i < bodies.length; i++) {
+                if (bodies[i] != null && (slot < 0 || bodies[i].bottom() > bodies[slot].bottom())) slot = i;
+            }
+        }
+        if (slot < 0) pointAtGui(4, 4);
+        else pointAt(screen.view().itemAt(slot));
+    }
+
+    /**
+     * {@code n} of the cells at whose middles the mouse, carrying, finds the bare floor, those farthest from any item
+     * first, each at least {@code apart} from the others; null: there are fewer.
+     */
+    private static int[] bareCells(ChestViewScreen screen, int n, double apart, int... cells) {
+        ChestView view = screen.view();
+        List<Integer> found = new ArrayList<>();
+        // the clearest first: what is carried to a cell pushes the items around it, and one pushed onto the cell takes the click
+        int[] clearest = java.util.Arrays.stream(cells).boxed().sorted(java.util.Comparator.comparingDouble((Integer cell) -> {
+            double d = Double.MAX_VALUE;
+            for (Pile.Body b : view.pile.bodies) if (b != null) d = Math.min(d, b.pos.subtract(view.cellCenter(cell)).horizontalDistance());
+            return -d;
+        })).mapToInt(Integer::intValue).toArray();
+        for (int cell : clearest) {
+            Vec3 c = view.cellCenter(cell);
+            double[] at = view.toGui(c.add(0, 0.02, 0), screen.width, screen.height);
+            boolean bare = view.target(at[0], at[1], screen.width, screen.height, true).kind() == ChestView.Kind.FLOOR;
+            for (int f : found) bare &= view.cellCenter(f).distanceTo(c) >= apart;
+            if (bare) found.add(cell);
+            if (found.size() == n) return found.stream().mapToInt(Integer::intValue).toArray();
+        }
+        return null;
+    }
+
+    /** A point of the slot's item at which the mouse finds it, and not what lies over it; null: there is none, or no item. */
+    private static Vec3 seen(ChestViewScreen screen, int slot) {
+        ChestView view = screen.view();
+        Pile.Body b = view.pile.bodies[slot];
+        for (double[] off : new double[][]{{0, 0}, {0.04, 0}, {-0.04, 0}, {0, 0.04}, {0, -0.04}}) {
+            if (b == null) break;
+            Vec3 p = b.pos.add(off[0], 0, off[1]);
+            double[] at = view.toGui(p.add(0, 0.02, 0), screen.width, screen.height);
+            ChestView.Target t = view.target(at[0], at[1], screen.width, screen.height, false);
+            if (t.kind() == ChestView.Kind.BODY && t.slot() == slot) return p;
+        }
+        return null;
+    }
+
+    /** Takes the chest's first stack of the item into the hand, by its slot: at its place another item may lie over it. The slot, or -1. */
+    private static int take(ChestViewScreen screen, Item item) {
+        for (int i = 0; i < 27; i++) {
+            if (!screen.getMenu().getSlot(i).getItem().is(item)) continue;
+            screen.slotClicked(screen.getMenu().getSlot(i), i, 0, net.minecraft.world.inventory.ClickType.PICKUP);
+            return i;
+        }
+        return -1;
+    }
+
+    /** Puts the game's own idea of the mouse over a world point (the real cursor stays where it is). */
+    private static void pointAt(Vec3 p) {
+        if (Minecraft.getInstance().screen instanceof ChestViewScreen screen) {
+            double[] at = screen.view().toGui(p.add(0, 0.02, 0), screen.width, screen.height);
+            pointAtGui(at[0], at[1]);
+        }
+    }
+
+    private static void pointAtGui(double x, double y) {
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            for (String field : new String[]{"xpos", "ypos"}) {
+                Field f = MouseHandler.class.getDeclaredField(field);
+                f.setAccessible(true);
+                f.setDouble(mc.mouseHandler, field.equals("xpos") ? x * mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth()
+                        : y * mc.getWindow().getScreenHeight() / mc.getWindow().getGuiScaledHeight());
+            }
+        } catch (ReflectiveOperationException e) {
+            fail("cannot move the virtual mouse: " + e);
+        }
+    }
+
+    private static void click(ChestViewScreen screen, Vec3 p) {
+        double[] at = screen.view().toGui(p.add(0, 0.02, 0), screen.width, screen.height);
+        screen.mouseClicked(at[0], at[1], 0);
+        screen.mouseReleased(at[0], at[1], 0);
+    }
+
+    private static void check(boolean ok, String what) {
+        if (ok) Chest3D.LOGGER.info("[demo] PASS {}", what);
+        else fail(what);
+    }
+
+    private static void fail(String what) {
+        failures++;
+        Chest3D.LOGGER.error("[demo] FAIL {}", what);
+    }
+
+    private static void cmd(String command) {
+        plan.add(() -> {
+            MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+            server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
+        });
+        wait(2);
+    }
+
+    /** A screenshot; "s_" before the name under a shader mod, so that a run with shaders keeps the plain run's shots. */
+    private static void shot(String name) {
+        String file = (net.neoforged.fml.ModList.get().isLoaded("iris") ? "s_" : "") + name;
+        plan.add(() -> Screenshot.grab(Minecraft.getInstance().gameDirectory, file + ".png", Minecraft.getInstance().getMainRenderTarget(),
+                message -> Chest3D.LOGGER.info("[demo] screenshot {}", file)));
+    }
+
+    private static void wait(int ticks) {
+        plan.add(() -> wait = ticks);
+    }
+
+    /** Chest contents as block entity data: item/count pairs from slot {@code first} on, a slot apart. */
+    private static String items(int first, Object... pairs) {
+        return items(first, 2, pairs);
+    }
+
+    /** Item/count pairs from slot {@code first} on, every {@code step}th slot. */
+    private static String items(int first, int step, Object[] pairs) {
+        StringBuilder s = new StringBuilder("{Items:[");
+        for (int i = 0; i < pairs.length; i += 2) {
+            if (i > 0) s.append(',');
+            s.append("{Slot:").append(first + i / 2 * step).append("b,id:\"").append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey((Item) pairs[i]))
+                    .append("\",count:").append(pairs[i + 1]).append('}');
+        }
+        return s.append("]}").toString();
+    }
+}

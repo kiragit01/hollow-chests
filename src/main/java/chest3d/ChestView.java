@@ -1,0 +1,1026 @@
+package chest3d;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.Window;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import javax.annotation.Nullable;
+import net.minecraft.Util;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterial;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.armortrim.ArmorTrim;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.AbstractChestBlock;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.EnderChestBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.neoforged.neoforge.client.ClientHooks;
+import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * One chest open in the world: its inside, where the camera looks from, what the mouse points at, the hands, the light,
+ * and the drawing of all that ({@link #renderContents}).
+ * Positions in a chest block are given as (u, v): to the right and to the front of the block's middle, as seen from the
+ * chest's front. A double chest's slots 0..26 belong to {@code blocks[0]} (on the left), 27..53 to {@code blocks[1]}.
+ */
+public final class ChestView {
+    /** Narrow first: from farther off the floor (the items) shows larger against the rim. Wider where there is no room. */
+    private static final float[] FOVS = {45, 60, 75};
+    /**
+     * What is opened, and how its box is cut, in pixels (sixteenths of the block): half its outer width, how thick its
+     * walls are, the heights of the inside's floor and of the rim.
+     */
+    enum Storage {
+        CHEST(7, 1, 4, 10), ENDER(7, 1, 4, 10), BARREL(8, 2, 5, 16), SHULKER(8, 1, 2, 8);
+
+        final int half, walls, floorPx, rimPx;
+
+        Storage(int half, int walls, int floorPx, int rimPx) {
+            this.half = half;
+            this.walls = walls;
+            this.floorPx = floorPx;
+            this.rimPx = rimPx;
+        }
+    }
+
+    private static final int COLS = 6, ROWS = 5;
+    private static final float[] PITCHES = {70, 62, 78, 55, 85};
+    /** For a box open at its front: as steep as its upper wall lets the whole floor be seen, items lying flat show best so. */
+    private static final float[] SIDE_PITCHES = {50, 46, 42, 38, 34, 28};
+    private static final double NEAREST = 0.8, FARTHEST = 3.4, STEP = 0.05;
+    /** The arm's size against the player model's: a full-size arm hides a third of the chest. */
+    private static final float ARM_SCALE = 0.8f;
+    private static final long OPEN_MS = 350, CLOSE_MS = 450;
+    /** Hand speed (blocks a second) from which a click while carrying throws the item instead of putting it down. */
+    private static final double THROW_SPEED = 1.6;
+    /** Shoulder to fingertips, as the player model's arm. */
+    private static final double ARM = 10 / 16.0;
+    private static final ResourceLocation GLOW = ResourceLocation.fromNamespaceAndPath(Chest3D.MODID, "dynamic/glow");
+    private static boolean glowMade;
+    /** Dev (the demo's): the bodies' boxes drawn as lines. */
+    static boolean showBoxes;
+    /** Dev (the demo's, for the project's icon): the open chest alone, seen by the player's own eyes: no counts, no screen, no camera move. */
+    static boolean iconShot;
+    /** The models armor is worn with (outer: helmet, chestplate, boots; inner: leggings), baked by the chest renderer. */
+    @Nullable static HumanoidModel<LivingEntity> armorOuter, armorInner;
+
+    enum Kind { NONE, BODY, ONTO, FLOOR, CHEST, WORLD }
+
+    /**
+     * What the mouse points at: an item's body; the top of one the carried item is put on (ONTO) or the floor, with
+     * the empty slot a drop there goes to (-1: the chest is full); the chest; the world.
+     */
+    record Target(Kind kind, int slot, @Nullable Vec3 point) {
+        static final Target NONE = new Target(Kind.NONE, -1, null);
+    }
+
+    /** The chest shown now, or closing; null when the camera is the player's again. Read by the threads that build the level's sections too. */
+    @Nullable static volatile ChestView current;
+
+    final BlockPos[] blocks;
+    final Storage storage;
+    /** Which way the box's front is: a chest's own; for what has none, the side the player stands on. */
+    final Direction facing;
+    private final Direction right;
+    /**
+     * Opened at its front, not at its top: a barrel lying on its side, looked into from its lid's side. Its floor is
+     * the inside of its lower wall, and {@link #rim} that of the upper one.
+     */
+    final boolean side;
+    /** Heights of the inside's floor and of the rim; from a block's edge to the inside of the wall (all in the block). */
+    final double floor, rim;
+    private final double wall, vMin, vMax;
+    /** Where the open lids stand, see the constructor. */
+    private final List<AABB> lids = new ArrayList<>();
+    @Nullable final AbstractContainerMenu menu;
+    final int slots;
+    final Pile pile;
+
+    Vec3 camPos = Vec3.ZERO;
+    float yaw, pitch;
+    /** The FOV the view goes to, and the one the level was last drawn with (for the mouse ray). */
+    float fovTarget = FOVS[0], fov = FOVS[0];
+
+    private final long openedAt = Util.getMillis();
+    private long closedAt = -1;
+    private float closeFrom;
+    private long lastFrame = openedAt;
+
+    private Target target = Target.NONE;
+    /** Where the carried item is drawn in the world; null: it is the cursor's sprite, over the inventory panel. */
+    @Nullable Vec3 carriedPos;
+    /**
+     * Where the carried item is, in the world or behind the cursor's sprite; once it is put down, where it last was:
+     * what flies to the hand ends there.
+     */
+    @Nullable Vec3 heldAt;
+    /** How the carried item is turned: as it lay where it was picked up (about y; face up or down), else square to the view. */
+    private float carriedYaw, carriedFlip;
+    private boolean wasCarrying;
+    /** How far the mouse wheel has raised the carried item over where it is held (with physics): over what it would push, onto what it would not reach. */
+    float carriedRaise;
+    static final double RAISE_STEP = 0.035;
+    @Nullable private Vec3 glow, hand, handAnchor, lightHand, lightAnchor, lightPos;
+    /** Where the player's inventory is, for what flies there and from there: under the screen's panel, short of the chest. */
+    @Nullable Vec3 pocket;
+    /** The floor under the mouse takes no more: every slot is filled. */
+    private boolean noRoom;
+    private float glowRadius;
+    /** The carried stack as it shows (less what a drag over slots has dealt out), and how it is drawn. */
+    private ItemStack carriedShown = ItemStack.EMPTY;
+    @Nullable private Pile.Look carriedLook;
+    private Vec3 handVel = Vec3.ZERO;
+    private ItemStack lightItem = ItemStack.EMPTY;
+    private int lightEmission, chestLight;
+    private boolean armsSwapped;
+
+    ChestView(BlockPos[] blocks, Storage storage, Direction facing, boolean side, @Nullable AbstractContainerMenu menu) {
+        this.blocks = blocks;
+        this.storage = storage;
+        this.facing = facing;
+        this.right = facing.getCounterClockWise();
+        this.side = side;
+        this.floor = (side ? storage.walls : storage.floorPx) / 16.0;
+        this.rim = (side ? 16 - storage.walls : storage.rimPx) / 16.0;
+        this.wall = (8 - storage.half + storage.walls) / 16.0;
+        this.vMin = -0.5 + wall;
+        this.vMax = side ? 0.5 : 0.5 - wall;
+        this.menu = menu;
+        this.slots = blocks.length * 27;
+        this.pile = new Pile(slots);
+        for (BlockPos p : blocks) {
+            // A chest's open lid stands up from the back edge, 5 px thick behind it. A shulker box's is drawn swung back
+            // the same way (ShulkerViewRenderer): a shell as deep as it is high. A barrel has none.
+            if (storage == Storage.SHULKER) lids.add(new AABB(at(p, -0.5, -0.5 - 12 / 16.0, rim), at(p, 0.5, -0.5 + 1 / 16.0, rim + 1)));
+            else if (storage != Storage.BARREL) {
+                double w = blocks.length == 1 ? 7 / 16.0 : 0.5;
+                lids.add(new AABB(at(p, -w, -0.5 - 4 / 16.0, 9 / 16.0), at(p, w, -0.5 + 1 / 16.0, 23 / 16.0)));
+            }
+        }
+    }
+
+    /**
+     * The view of the storage block at {@code pos} that {@code menu} was opened from, or null where there is none: not
+     * a block shown this way, not the usual 27 slots a block, or no free place to look at it from.
+     */
+    @Nullable
+    static ChestView create(ClientLevel level, BlockPos pos, AbstractContainerMenu menu, Vec3 eye) {
+        BlockState state = level.getBlockState(pos);
+        Direction toPlayer = Direction.getNearest(eye.x - pos.getX() - 0.5, 0, eye.z - pos.getZ() - 0.5);
+        BlockPos[] blocks = {pos};
+        Storage storage;
+        Direction facing = toPlayer;
+        boolean side = false;
+        if (state.getBlock() instanceof AbstractChestBlock<?> chest && state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            storage = chest instanceof EnderChestBlock ? Storage.ENDER : Storage.CHEST;
+            facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+            if (state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
+                // The menu holds the RIGHT half first (ChestBlock.getBlockType), which is on the viewer's left.
+                blocks = state.getValue(ChestBlock.TYPE) == ChestType.RIGHT ? new BlockPos[]{pos, other} : new BlockPos[]{other, pos};
+            }
+        } else if (state.getBlock() instanceof BarrelBlock) {
+            // On its side it is opened at its lid, and looked into from there; with the lid up, from above.
+            // shortcut: with the lid down too, at its bottom then: nobody looks into a barrel from under it.
+            storage = Storage.BARREL;
+            Direction lid = state.getValue(BarrelBlock.FACING);
+            side = lid.getAxis().isHorizontal();
+            if (side) facing = lid;
+        } else if (state.getBlock() instanceof ShulkerBoxBlock && state.getValue(ShulkerBoxBlock.FACING) == Direction.UP) {
+            // shortcut: a shulker box on a wall or a ceiling opens sideways or down, and gets the plain GUI; open it at
+            // its front as a barrel on its side is (its lid drawn there) when such boxes matter.
+            storage = Storage.SHULKER;
+        } else {
+            return null;
+        }
+        // shortcut: only vanilla sizes, a modded size gets the plain GUI; lay out other grids when such chests matter.
+        if (menu.slots.size() - 36 != blocks.length * 27) return null;
+        ChestView view = new ChestView(blocks, storage, facing, side, menu);
+        return view.findViewpoint(level, eye) ? view : null;
+    }
+
+    /** Makes {@code view} the one shown. */
+    static void show(ChestView view) {
+        ChestView old = current;
+        current = view;
+        if (old != null) old.redraw();
+        view.redraw();
+    }
+
+    /**
+     * Whether the block at {@code pos} is drawn by the view in place of its block model: an open barrel, which unlike
+     * a chest is part of the level's drawing (see BarrelViewRenderer).
+     */
+    static boolean hides(BlockPos pos) {
+        ChestView view = current;
+        return view != null && view.storage == Storage.BARREL && view.shows(pos);
+    }
+
+    /** Has the level draw the view's blocks anew, now: with or without their block models, see {@link #hides}. */
+    private void redraw() {
+        Minecraft mc = Minecraft.getInstance();
+        if (storage != Storage.BARREL || mc.level == null) return;
+        for (BlockPos p : blocks) mc.levelRenderer.blockChanged(mc.level, p, mc.level.getBlockState(p), mc.level.getBlockState(p), Block.UPDATE_IMMEDIATE);
+    }
+
+    /** The side the box is open at: up, or its front. */
+    Direction open() {
+        return side ? facing : Direction.UP;
+    }
+
+    boolean shows(BlockPos pos) {
+        for (BlockPos b : blocks) if (b.equals(pos)) return true;
+        return false;
+    }
+
+    // ---- layout
+
+    private double uMin(int b) {
+        return blocks.length == 2 && b == 1 ? -0.5 : -0.5 + wall;
+    }
+
+    private double uMax(int b) {
+        return blocks.length == 2 && b == 0 ? 0.5 : 0.5 - wall;
+    }
+
+    /** World position of the point {@code u} to the right and {@code v} to the front of the block's middle. */
+    Vec3 at(BlockPos p, double u, double v, double y) {
+        return new Vec3(p.getX() + 0.5 + right.getStepX() * u + facing.getStepX() * v, p.getY() + y,
+                p.getZ() + 0.5 + right.getStepZ() * u + facing.getStepZ() * v);
+    }
+
+    private double u(int b, Vec3 p) {
+        return (p.x - blocks[b].getX() - 0.5) * right.getStepX() + (p.z - blocks[b].getZ() - 0.5) * right.getStepZ();
+    }
+
+    private double v(int b, Vec3 p) {
+        return (p.x - blocks[b].getX() - 0.5) * facing.getStepX() + (p.z - blocks[b].getZ() - 0.5) * facing.getStepZ();
+    }
+
+    /** The middle of a slot's cell on the floor: per block 6 columns by 5 rows, back to front, the last row of 3 centered. */
+    Vec3 cellCenter(int slot) {
+        int b = slot / 27, j = slot % 27, row = j / COLS, col = j % COLS;
+        double shift = row == ROWS - 1 ? (COLS - (27 - (ROWS - 1) * COLS)) / 2.0 : 0;
+        return at(blocks[b], uMin(b) + (col + shift + 0.5) * (uMax(b) - uMin(b)) / COLS,
+                vMin + (row + 0.5) * (vMax - vMin) / ROWS, floor);
+    }
+
+    private boolean inInterior(Vec3 p, double margin) {
+        for (int b = 0; b < blocks.length; b++) {
+            double u = u(b, p), v = v(b, p);
+            if (u >= uMin(b) + margin && u <= uMax(b) - margin && v >= vMin + margin && v <= vMax - margin) return true;
+        }
+        return false;
+    }
+
+    private boolean onFootprint(Vec3 p) {
+        for (int b = 0; b < blocks.length; b++) if (Math.abs(u(b, p)) <= 0.5 && Math.abs(v(b, p)) <= 0.5) return true;
+        return false;
+    }
+
+    /** Where the ray comes to the opening's plane on its way in; null: it does not go in. */
+    @Nullable
+    private Vec3 entry(Vec3 o, Vec3 d) {
+        if (!side) return onPlane(o, d, blocks[0].getY() + rim);
+        double along = d.x * facing.getStepX() + d.z * facing.getStepZ();
+        return along > -1e-4 ? null : o.add(d.scale((0.5 - v(0, o)) / along));
+    }
+
+    /** Whether a point of the opening's plane is in the opening, {@code margin} off the walls. */
+    private boolean inOpening(Vec3 p, double margin) {
+        if (!side) return inInterior(p, margin);
+        double u = u(0, p), y = p.y - blocks[0].getY();
+        return u >= uMin(0) + margin && u <= uMax(0) - margin && y >= floor + margin && y <= rim - margin;
+    }
+
+    /** Whether a point is in the box, past its opening: lit as the inside is. */
+    private boolean inBox(Vec3 p) {
+        return side ? v(0, p) < 0.5 : p.y < blocks[0].getY() + rim;
+    }
+
+    /** The inside of the box: floor to rim, wall to wall. */
+    AABB interior() {
+        int last = blocks.length - 1;
+        return new AABB(at(blocks[0], uMin(0), vMin, floor), at(blocks[last], uMax(last), vMax, rim));
+    }
+
+    // ---- camera
+
+    private record Direction2(float azimuth, float elevation, double penalty) {}
+
+    /**
+     * Looks for a camera place around the chest from which the floor's corners and middle are in sight: not inside a
+     * block, nothing (see-through blocks aside) and not the open lid in between, in through the chest's opening.
+     * Prefers the player's side, then the chest's front, then a 70 degree look down; for each such direction the
+     * nearest distance at which the whole chest fits in the screen above the inventory panel. Where none fits
+     * (cramped places), the nearest place in sight.
+     */
+    private boolean findViewpoint(ClientLevel level, Vec3 eye) {
+        int last = blocks.length - 1;
+        Vec3 c = interior().getCenter();
+        c = new Vec3(c.x, blocks[0].getY() + floor, c.z);
+        List<Vec3> targets = new ArrayList<>(List.of(c.add(0, 0.04, 0)));
+        List<Vec3> frame = new ArrayList<>();
+        for (double v : new double[]{vMin + 0.06, vMax - 0.06}) {
+            targets.add(at(blocks[0], uMin(0) + 0.06, v, floor + 0.04));
+            targets.add(at(blocks[last], uMax(last) - 0.06, v, floor + 0.04));
+        }
+        double half = storage.half / 16.0;
+        for (double v : new double[]{-half, half}) {
+            if (side) { // the face it is open at, and the floor's far edge
+                frame.add(at(blocks[0], v, 0.5, 0));
+                frame.add(at(blocks[0], v, 0.5, 1));
+                frame.add(at(blocks[0], v * 0.75, vMin, floor));
+                continue;
+            }
+            frame.add(at(blocks[0], -half, v, rim));
+            frame.add(at(blocks[last], half, v, rim));
+            frame.add(at(blocks[0], uMin(0), v * 0.85, floor));
+            frame.add(at(blocks[last], uMax(last), v * 0.85, floor));
+        }
+        float[] pitches = side ? SIDE_PITCHES : PITCHES;
+        Window window = Minecraft.getInstance().getWindow();
+        double aspect = (double) window.getWidth() / window.getHeight();
+        // the screen above the inventory panel, in NDC: the chest is framed there, the camera looks that much lower
+        double bottom = -1 + 2.0 * (ChestViewScreen.PANEL_SHUT + 8) / window.getGuiScaledHeight();
+
+        float front = facing.toYRot();
+        float toPlayer = (float) Math.toDegrees(Math.atan2(-(eye.x - c.x), eye.z - c.z));
+        List<Direction2> directions = new ArrayList<>();
+        for (int k = 0; k < 12; k++) {
+            float a = front + k * 30;
+            for (float p : pitches) {
+                // square to the chest first: a diagonal look at a box reads badly
+                directions.add(new Direction2(a, p, Math.abs(Mth.degreesDifference(a, toPlayer))
+                        + 0.5 * Math.abs(Mth.degreesDifference(a, front)) + 0.7 * Math.abs(p - pitches[0]) + (k % 3 == 0 ? 0 : 60)));
+            }
+        }
+        directions.sort(Comparator.comparingDouble(Direction2::penalty));
+        for (float f : FOVS) {
+            double tan = Math.tan(Math.toRadians(f / 2));
+            float lower = (float) Math.toDegrees(Math.atan((1 + bottom) / 2 * tan));
+            for (Direction2 dir : directions) {
+                float lookPitch = Math.min(89, dir.elevation + lower);
+                for (double d = NEAREST; d <= FARTHEST; d += STEP) {
+                    Vec3 pos = place(c, dir, d);
+                    if (!fits(pos, dir.azimuth + 180, lookPitch, frame, tan, aspect, bottom) || !inSight(level, pos, targets, lids)) continue;
+                    look(pos, dir.azimuth + 180, lookPitch, f);
+                    return true;
+                }
+            }
+        }
+        // nowhere the whole chest fits (cramped): the farthest place its inside is in sight from, wide
+        for (Direction2 dir : directions) {
+            for (double d = 2; d >= NEAREST; d -= STEP) {
+                Vec3 pos = place(c, dir, d);
+                if (!inSight(level, pos, targets, lids)) continue;
+                look(pos, dir.azimuth + 180, dir.elevation, FOVS[FOVS.length - 1]);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Vec3 place(Vec3 c, Direction2 dir, double d) {
+        double h = Math.cos(Math.toRadians(dir.elevation)) * d;
+        return c.add(-Math.sin(Math.toRadians(dir.azimuth)) * h, Math.sin(Math.toRadians(dir.elevation)) * d,
+                Math.cos(Math.toRadians(dir.azimuth)) * h);
+    }
+
+    private void look(Vec3 pos, float yaw, float pitch, float fov) {
+        camPos = pos;
+        this.yaw = Mth.wrapDegrees(yaw);
+        this.pitch = pitch;
+        fovTarget = fov;
+    }
+
+    /** Whether all the points are on screen, above {@code bottom} (NDC), seen from {@code pos} looking at yaw/pitch. */
+    private static boolean fits(Vec3 pos, float yaw, float pitch, List<Vec3> points, double tan, double aspect, double bottom) {
+        Vec3 f = Vec3.directionFromRotation(pitch, yaw);
+        Vec3 r = new Vec3(-Math.cos(Math.toRadians(yaw)), 0, -Math.sin(Math.toRadians(yaw)));
+        Vec3 u = r.cross(f);
+        for (Vec3 p : points) {
+            Vec3 rel = p.subtract(pos);
+            double z = rel.dot(f);
+            if (z < 0.1) return false;
+            double x = rel.dot(r) / z / (tan * aspect), y = rel.dot(u) / z / tan;
+            if (Math.abs(x) > 0.92 || y > 0.95 || y < bottom + 0.03) return false;
+        }
+        return true;
+    }
+
+    private boolean inSight(ClientLevel level, Vec3 cam, List<Vec3> targets, List<AABB> lids) {
+        // out before the opening: over the rim, or in front of a box open there
+        if ((side ? v(0, cam) <= 0.55 : cam.y <= blocks[0].getY() + rim + 0.05) || !level.noCollision(new AABB(cam, cam).inflate(0.15))) return false;
+        for (Vec3 t : targets) {
+            Vec3 in = entry(cam, t.subtract(cam).normalize());
+            if (in == null || !inOpening(in, 0.005)) return false; // in through the opening, not through a wall
+            BlockHitResult hit = level.clip(new ClipContext(cam, t, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty()));
+            if (hit.getType() != HitResult.Type.MISS && !shows(hit.getBlockPos())) return false;
+            for (AABB lid : lids) if (lid.clip(cam, t).isPresent()) return false;
+        }
+        return true;
+    }
+
+    /** 0 = the player's own camera, 1 = looking at the chest. Ends the view once it has closed. */
+    float blend() {
+        long now = Util.getMillis();
+        float k = closedAt < 0 ? Math.min(1, (now - openedAt) / (float) OPEN_MS) : closeFrom * (1 - Math.min(1, (now - closedAt) / (float) CLOSE_MS));
+        if (closedAt >= 0 && k <= 0 && current == this) {
+            current = null;
+            redraw();
+        }
+        return k * k * (3 - 2 * k);
+    }
+
+    void close() {
+        closeFrom = Math.min(1, (Util.getMillis() - openedAt) / (float) OPEN_MS);
+        closedAt = Util.getMillis();
+        target = Target.NONE;
+        carriedPos = glow = hand = lightHand = null;
+        pile.flying = null;
+        pile.remember(this);
+    }
+
+    // ---- mouse
+
+    private Vec3 rayDir(double mouseX, double mouseY, int guiWidth, int guiHeight) {
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Window window = Minecraft.getInstance().getWindow();
+        double t = Math.tan(Math.toRadians(fov) / 2), aspect = (double) window.getWidth() / window.getHeight();
+        double x = (2 * mouseX / guiWidth - 1) * t * aspect, y = (1 - 2 * mouseY / guiHeight) * t;
+        Vector3f f = camera.getLookVector(), up = camera.getUpVector(), left = camera.getLeftVector();
+        return new Vec3(f.x - left.x * x + up.x * y, f.y - left.y * x + up.y * y, f.z - left.z * x + up.z * y).normalize();
+    }
+
+    @Nullable
+    private static Vec3 onPlane(Vec3 o, Vec3 d, double y) {
+        return d.y > -1e-4 ? null : o.add(d.scale((y - o.y) / d.y));
+    }
+
+    Target target(double mouseX, double mouseY, int guiWidth, int guiHeight, boolean carrying) {
+        Vec3 o = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition(), d = rayDir(mouseX, mouseY, guiWidth, guiHeight);
+        int slot = pile.pick(o, d);
+        if (slot >= 0) {
+            Pile.Body b = pile.bodies[slot];
+            // Carrying what does not go into this stack: put down on top of it, into a slot of its own. With physics
+            // only, and while a slot is free: in a full chest the click swaps the two, as in the vanilla screen.
+            ItemStack carried = menu.getCarried();
+            if (carrying && Chest3DConfig.PHYSICS.get()
+                    && (!ItemStack.isSameItemSameComponents(carried, b.stack) || b.stack.getCount() >= b.stack.getMaxStackSize())) {
+                int free = pile.nearestEmpty(this, b.pos);
+                if (free >= 0) return new Target(Kind.ONTO, free, pile.pickedAt);
+            }
+            return new Target(Kind.BODY, slot, b.pos);
+        }
+        Vec3 r = entry(o, d);
+        if (r != null && inOpening(r, 0)) {
+            AABB in = interior();
+            Vec3 f = onPlane(o, d, in.minY);
+            if (f == null) f = r; // a level look into a box open at its front: the floor's near edge
+            f = new Vec3(Mth.clamp(f.x, in.minX + Pile.RADIUS, in.maxX - Pile.RADIUS), in.minY, Mth.clamp(f.z, in.minZ + Pile.RADIUS, in.maxZ - Pile.RADIUS));
+            return new Target(Kind.FLOOR, pile.nearestEmpty(this, f), f);
+        }
+        if (side) {
+            if (new AABB(blocks[0]).clip(o, o.add(d.scale(8))).isPresent()) return new Target(Kind.CHEST, -1, null);
+        } else if (r != null && onFootprint(r)) {
+            return new Target(Kind.CHEST, -1, r);
+        }
+        for (AABB lid : lids) if (lid.clip(o, o.add(d.scale(4))).isPresent()) return new Target(Kind.CHEST, -1, null);
+        return new Target(Kind.WORLD, -1, null);
+    }
+
+    /** GUI position of a world point: the mouse ray turned around. For the demo. */
+    double[] toGui(Vec3 p, int guiWidth, int guiHeight) {
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Window window = Minecraft.getInstance().getWindow();
+        double t = Math.tan(Math.toRadians(fov) / 2), aspect = (double) window.getWidth() / window.getHeight();
+        Vec3 r = p.subtract(camera.getPosition());
+        Vector3f f = camera.getLookVector(), up = camera.getUpVector(), left = camera.getLeftVector();
+        double z = r.x * f.x + r.y * f.y + r.z * f.z;
+        double x = -(r.x * left.x + r.y * left.y + r.z * left.z) / z / (t * aspect), y = (r.x * up.x + r.y * up.y + r.z * up.z) / z / t;
+        return new double[]{(x + 1) / 2 * guiWidth, (1 - y) / 2 * guiHeight};
+    }
+
+    /** Where an item put down by a click appears: where it is held. */
+    Vec3 dropPoint(Target t) {
+        return carriedPos != null ? carriedPos : t.point().add(0, 0.08, 0);
+    }
+
+    /** A click puts the carried item into this slot: it is to appear at {@code at}, turned as it is held. */
+    void expectDrop(int slot, Vec3 at) {
+        pile.expect(slot, at, carriedYaw, carriedTumble());
+    }
+
+    /** The carried item's tilt: the face it lay on (a stack lies on its bottom only), and a sway with the hand's speed. */
+    private float carriedTumble() {
+        boolean stack = carriedLook != null && carriedLook.copies(carriedShown.getCount()) > 1;
+        return (stack ? 0 : carriedFlip) + (float) Mth.clamp(handVel.length() * 12, 0, 25);
+    }
+
+    /**
+     * Where the carried item is held outside the chest: on the mouse's ray, level with the rim; nearer where the ray
+     * meets a block or the open lid first (clear of its face), or where the rim's level is far off (a flat look).
+     */
+    private Vec3 outside(Vec3 o, Vec3 d) {
+        double t = 1.5 * o.distanceTo(interior().getCenter());
+        Vec3 level = onPlane(o, d, blocks[0].getY() + rim + 0.1);
+        if (level != null) t = Math.min(t, o.distanceTo(level));
+        BlockHitResult hit = Minecraft.getInstance().level.clip(new ClipContext(o, o.add(d.scale(t)), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE,
+                CollisionContext.empty()));
+        if (hit.getType() != HitResult.Type.MISS) {
+            Direction n = hit.getDirection();
+            // back along the ray until it is 0.12 off the face: under the cursor still, and not in the block
+            t = o.distanceTo(hit.getLocation()) - 0.12 / Math.max(0.2, Math.abs(d.x * n.getStepX() + d.y * n.getStepY() + d.z * n.getStepZ()));
+        }
+        for (AABB lid : lids) { // the open lid is no block shape
+            var met = lid.clip(o, o.add(d.scale(Math.max(0.3, t))));
+            if (met.isPresent()) t = o.distanceTo(met.get()) - 0.3;
+        }
+        return o.add(d.scale(Math.max(0.3, t)));
+    }
+
+    /** Where an item that comes into an empty slot by itself (a number key) lies down: the floor pointed at, else over its cell. */
+    Vec3 pointed(int slot) {
+        return target.kind() == Kind.FLOOR && target.slot() == slot ? target.point().add(0, 0.1, 0) : cellCenter(slot).add(0, 0.2, 0);
+    }
+
+    /** Where a slot's item lies now (its cell when empty). For the demo. */
+    Vec3 itemAt(int slot) {
+        Pile.Body b = pile.bodies[slot];
+        return b != null ? b.pos : cellCenter(slot);
+    }
+
+    /**
+     * Whether the hand swings fast enough for a throw. Along the floor only, here and in the throw: the hand's rise and
+     * fall is the carried item going over what lies there, no move of the player's.
+     */
+    boolean handFast() {
+        return Chest3DConfig.PHYSICS.get() && handVel.horizontalDistance() > THROW_SPEED;
+    }
+
+    /**
+     * The mouse wheel: raises or lowers the carried item by {@code notches}, from where it is held up to the box's
+     * height (under the roof of a box open at its side). False: there is nothing to raise (no physics: items lie at their slots).
+     */
+    boolean raise(double notches) {
+        if (!Chest3DConfig.PHYSICS.get() || menu.getCarried().isEmpty() || carriedLook == null) return false;
+        AABB in = interior();
+        double max = side ? in.getYsize() - 2 * carriedLook.half() - 0.06 : in.getYsize();
+        carriedRaise = (float) Mth.clamp(carriedRaise + notches * RAISE_STEP, 0, Math.max(0, max));
+        return true;
+    }
+
+    /** Throws the carried item from where it is drawn, with the hand's swing. */
+    void throwCarried() {
+        Vec3 from = carriedPos != null ? carriedPos : hand != null ? hand : interior().getCenter();
+        double speed = handVel.horizontalDistance();
+        pile.throwItem(menu.getCarried(), from, new Vec3(handVel.x * 1.15, 0.4 + 0.5 * speed, handVel.z * 1.15), carriedYaw, carriedTumble());
+        carriedPos = null;
+    }
+
+    // ---- each frame
+
+    /** Once a frame while the screen is open: target, items, hands, light; a thrown item that landed is put in a slot. */
+    void frame(double mouseX, double mouseY, int guiWidth, int guiHeight, boolean overPanel, ChestViewScreen screen) {
+        Minecraft mc = Minecraft.getInstance();
+        long now = Util.getMillis();
+        float dt = Math.min(0.1f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        float k = 1 - (float) Math.exp(-dt * 14);
+        boolean physics = Chest3DConfig.PHYSICS.get();
+        ItemStack carried = menu.getCarried();
+        boolean carrying = !carried.isEmpty() && pile.flying == null;
+
+        pile.sync(this, screen); // first: the mouse is to find the bodies of this frame's slots
+        if (carrying && !wasCarrying) {
+            carriedRaise = 0;
+            Pile.Body from = pile.lastRemoved;
+            carriedYaw = from != null ? from.yaw : yaw + 180;
+            carriedFlip = from != null ? Math.round(from.tumble / 180) * 180f : 0;
+        }
+        wasCarrying = carrying;
+        target = overPanel ? Target.NONE : target(mouseX, mouseY, guiWidth, guiHeight, carrying);
+        ItemStack shown = screen.shownCarried();
+        if (carriedLook == null || shown.getItem() != carriedShown.getItem()) carriedLook = Pile.Look.of(shown);
+        carriedShown = shown;
+        // the light before its opening too: a barrel is a solid block, with no light of its own place
+        int here = LevelRenderer.getLightColor(mc.level, blocks[0]), front = LevelRenderer.getLightColor(mc.level, blocks[0].relative(open()));
+        chestLight = LightTexture.pack(Math.max(LightTexture.block(here), LightTexture.block(front)), Math.max(LightTexture.sky(here), LightTexture.sky(front)));
+
+        Camera camera = mc.gameRenderer.getMainCamera();
+        Vec3 cam = camera.getPosition(), look = new Vec3(camera.getLookVector()), up = new Vec3(camera.getUpVector()),
+                left = new Vec3(camera.getLeftVector());
+        AABB in = interior();
+
+        double near = 0.6 * cam.distanceTo(in.getCenter());
+        pocket = cam.add(rayDir(guiWidth / 2.0, guiHeight - ChestViewScreen.PANEL_SHUT / 2.0, guiWidth, guiHeight).scale(near));
+
+        // the carried item: over the hovered item, low over the floor (pushing what it meets), over the rim, off the
+        // chest on the mouse's ray; over the inventory panel it is the cursor's sprite
+        Vec3 ray = rayDir(mouseX, mouseY, guiWidth, guiHeight);
+        Vec3 carriedTarget = null;
+        if (carrying && !overPanel) {
+            Pile.Body over = target.kind() == Kind.BODY ? pile.bodies[target.slot()] : null;
+            carriedTarget = switch (target.kind()) {
+                case BODY -> target.point().add(0, over.look.top(over.stack.getCount()) + 0.07 + carriedLook.half(), 0);
+                case ONTO -> target.point().add(0, 0.07 + carriedLook.half(), 0);
+                case FLOOR -> target.point().add(0, physics ? Math.max(0.045, carriedLook.half() + 0.006) : 0.12, 0);
+                default -> target.point() != null ? target.point().add(0, 0.1, 0) : outside(cam, ray);
+            };
+            if (physics && (target.kind() == Kind.BODY || target.kind() == Kind.ONTO || target.kind() == Kind.FLOOR)) {
+                carriedTarget = carriedTarget.add(0, carriedRaise, 0);
+            }
+        }
+        if (carriedTarget == null) carriedPos = null;
+        else carriedPos = (carriedPos != null ? carriedPos : pile.lastRemoved != null ? pile.lastRemoved.pos : carriedTarget).lerp(carriedTarget, k);
+        pile.lastRemoved = null;
+        if (carrying) heldAt = carriedPos != null ? carriedPos : cam.add(ray.scale(near));
+        // the light spot: under the hovered item, or where the carried one would come down
+        glow = switch (target.kind()) {
+            case BODY -> new Vec3(target.point().x, pile.bodies[target.slot()].bottom(), target.point().z);
+            case ONTO -> target.point();
+            case FLOOR -> carrying ? target.point() : null;
+            default -> null;
+        };
+        noRoom = carrying && target.kind() == Kind.FLOOR && target.slot() < 0;
+        // as wide as what it is under: the hovered item, or the carried one that would come down there
+        Pile.Body lit = target.kind() == Kind.BODY ? pile.bodies[target.slot()] : null;
+        glowRadius = (float) Mth.clamp(1.8 * (lit != null ? Math.hypot(lit.hx(), lit.hz()) : carrying ? Math.hypot(carriedLook.hx(), carriedLook.hz()) : 0),
+                0.12, 0.35);
+
+        // The arms come from the screen's lower corners' side (the anchors are off screen, between camera and chest).
+        Window window = mc.getWindow();
+        double tan = Math.tan(Math.toRadians(fov) / 2), depth = 0.55 * cam.distanceTo(in.getCenter());
+        double side = tan * window.getWidth() / window.getHeight() * depth * 1.3, down = tan * depth * 1.35;
+        // The open lid stands at the chest's back: with that on the camera's right the arms swap sides, so that the
+        // busy one does not reach through the lid.
+        armsSwapped = left.x * facing.getStepX() + left.z * facing.getStepZ() > 0.5;
+        Vec3 l = new Vec3(left.x, 0, left.z).normalize().scale(armsSwapped ? -1 : 1);
+        Vec3 sideways = left.scale(armsSwapped ? -side : side);
+        handAnchor = cam.add(look.scale(depth)).subtract(sideways).subtract(up.scale(down));
+        lightAnchor = cam.add(look.scale(depth)).add(sideways).subtract(up.scale(down));
+        double ex = Math.abs(l.x) * in.getXsize() / 2 + Math.abs(l.z) * in.getZsize() / 2;
+
+        // the right hand: the carried item at its fingertips; beside what is pointed at, not over it; else resting
+        // on the rim's near right corner (before the lower right corner of a box open at its front)
+        Vec3 held = carriedPos != null ? carriedPos : target.kind() == Kind.BODY || target.kind() == Kind.FLOOR ? target.point() : null;
+        Vec3 away = new Vec3(up.x, 0, up.z).normalize();
+        double ez = Math.abs(away.x) * in.getXsize() / 2 + Math.abs(away.z) * in.getZsize() / 2;
+        Vec3 handTarget;
+        if (held == null) {
+            handTarget = new Vec3(in.getCenter().x, (this.side ? in.minY : in.maxY) + 0.1, in.getCenter().z).subtract(l.scale(ex)).subtract(away.scale(ez + 0.12));
+        } else {
+            Vec3 back = handAnchor.subtract(held).multiply(1, 0, 1).normalize();
+            handTarget = held.add(back.scale(carriedPos != null ? 0.1 : 0.15)).add(0, carriedPos != null ? 0.03 : 0.08, 0);
+        }
+        Vec3 before = hand;
+        hand = hand == null ? handTarget : hand.lerp(handTarget, 1 - (float) Math.exp(-dt * 16));
+        if (before != null && dt > 0) handVel = handVel.lerp(hand.subtract(before).scale(1 / dt), 1 - (float) Math.exp(-dt * 25));
+
+        // a light in either hand is held up over the chest in the left hand, and lights it
+        lightItem = ItemStack.EMPTY;
+        lightEmission = 0;
+        for (InteractionHand h : InteractionHand.values()) {
+            ItemStack s = mc.player.getItemInHand(h);
+            int e = Block.byItem(s.getItem()).defaultBlockState().getLightEmission();
+            if (e > lightEmission) {
+                lightEmission = e;
+                lightItem = s;
+            }
+        }
+        if (lightEmission > 0) {
+            // held over the chest's edge on the other hand's side, off the floor's view; before the upper corner of a box open at its front
+            Vec3 lightTarget = this.side ? new Vec3(in.getCenter().x, in.maxY - 0.1, in.getCenter().z).add(l.scale(ex)).subtract(away.scale(ez + 0.25))
+                    : new Vec3(in.getCenter().x, in.maxY + 0.2, in.getCenter().z).add(l.scale(ex + 0.1));
+            lightHand = lightHand == null ? lightTarget : lightHand.lerp(lightTarget, k);
+            lightPos = lightHand.add(0, 0.1, 0);
+        } else {
+            lightHand = lightPos = null;
+        }
+
+        for (int i = 0; i < slots; i++) {
+            Pile.Body b = pile.bodies[i];
+            if (b != null) b.lift += ((target.kind() == Kind.BODY && target.slot() == i ? 0.03f : 0) - b.lift) * k;
+        }
+        Pile.Body pusher = physics && carriedPos != null && !carriedShown.isEmpty() && target.kind() == Kind.FLOOR
+                ? new Pile.Body(carriedShown, carriedPos, carriedYaw) : null;
+        pile.step(this, dt, physics, pusher, handVel, target.slot());
+
+        if (pile.landed != null) {
+            Pile.Body landed = pile.landed;
+            pile.landed = null;
+            int slot = pile.nearestEmpty(this, landed.pos);
+            if (slot >= 0) {
+                pile.expect(slot, landed.pos, landed.yaw, landed.tumble); // appears where and as it lies
+                screen.place(slot);
+                pile.sync(this, screen); // now: there is to be no frame without it
+            } else {
+                pile.lastRemoved = landed; // a full chest: the item stays carried, and comes back to the hand from there
+            }
+        }
+        if (pile.wentOut) {
+            pile.wentOut = false;
+            screen.throwOut();
+        }
+    }
+
+    // ---- light
+
+    /**
+     * The light at a point of the chest: the world's light at the chest, dimmer down inside the box (sky light most),
+     * and a held light source's, falling off quickly and flickering a little.
+     */
+    int lightAt(Vec3 p, boolean inside) {
+        double block = LightTexture.block(chestLight), sky = LightTexture.sky(chestLight);
+        if (inside) { // by how far in from the opening
+            double depth = Mth.clamp(side ? (0.5 - v(0, p)) / (0.5 - vMin) : (blocks[0].getY() + rim - p.y) / (rim - floor), 0, 1);
+            block -= 1.5 * depth;
+            sky -= 5 * depth;
+        }
+        if (lightPos != null) {
+            double t = Util.getMillis() / 1000.0, flicker = (0.5 + 0.5 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1)) * 0.8;
+            block = Math.max(block, lightEmission - 1 - p.distanceTo(lightPos) * 5 - flicker);
+        }
+        // fractions of a level too: the lightmap is sampled smoothly
+        return (int) (Mth.clamp(block, 0, 15) * 16) | (int) (Mth.clamp(sky, 0, 15) * 16) << 16;
+    }
+
+    // ---- drawing, from the block entity renderer of blocks[0]
+
+    void renderContents(BlockPos pos, PoseStack ps, MultiBufferSource given) {
+        if (!pos.equals(blocks[0]) || menu == null) return;
+        MultiBufferSource buffers = ShaderCompat.asEntities(given); // all of this moves
+        Vec3 origin = Vec3.atLowerCornerOf(pos);
+        long t = Util.getMillis();
+        for (int i = 0; i < slots; i++) {
+            Pile.Body b = pile.bodies[i];
+            if (b == null) continue;
+            boolean hovered = target.kind() == Kind.BODY && target.slot() == i;
+            float wobble = hovered ? (float) Math.sin(t / 160.0) * 8 : 0;
+            // each a hair higher than the last: where two lie over each other their faces are not in one plane (flicker)
+            Vec3 c = b.pos.add(0, b.lift + i * 7 % 54 * 0.00025, 0);
+            drawItem(ps, buffers, lightAt(c, true), b.stack, b.look, c, origin, b.yaw + wobble, b.tumble, i, true);
+        }
+        if (pile.flying != null) {
+            Pile.Body f = pile.flying;
+            drawItem(ps, buffers, lightAt(f.pos, inBox(f.pos)), f.stack, f.look, f.pos, origin, f.yaw, f.tumble, -1, false);
+        }
+        for (Pile.Flight f : pile.flights) {
+            Vec3 at = f.at(t, heldAt != null ? heldAt : pocket);
+            drawItem(ps, buffers, lightAt(at, inBox(at)), f.stack(), f.look(), at, origin, f.yaw(), 0, -3, false);
+        }
+        if (showBoxes) {
+            for (Pile.Body b : pile.bodies) {
+                if (b == null) continue;
+                ps.pushPose();
+                ps.translate(b.pos.x - origin.x, b.pos.y - origin.y, b.pos.z - origin.z);
+                ps.mulPose(Axis.YP.rotationDegrees(b.yaw));
+                LevelRenderer.renderLineBox(ps, given.getBuffer(RenderType.lines()), -b.hx(), -b.look.half(), -b.hz(), b.hx(),
+                        b.look.top(b.stack.getCount()), b.hz(), 1, 1, 0, 1);
+                ps.popPose();
+            }
+        }
+        if (glow != null) {
+            // The spot lies on what is under the hovered item too: that has to be drawn first, now, and not at the
+            // frame's end, where the game draws items. (A shader pack's buffers draw see-through things last themselves.)
+            if (!ShaderCompat.packInUse() && given instanceof MultiBufferSource.BufferSource source) source.endBatch();
+            drawGlow(ps, buffers, glow.subtract(origin), glowRadius, noRoom);
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (carriedPos != null && !carriedShown.isEmpty() && carriedLook != null && pile.flying == null) {
+            drawItem(ps, buffers, lightAt(carriedPos, inBox(carriedPos)), carriedShown, carriedLook, carriedPos, origin,
+                    carriedYaw, carriedTumble(), -2, true);
+        }
+        boolean arms = Chest3DConfig.HAND.get();
+        if (arms && hand != null && handAnchor != null) drawArm(ps, buffers, origin, handAnchor, hand, !armsSwapped);
+        if (lightHand != null && lightAnchor != null) {
+            if (arms) drawArm(ps, buffers, origin, lightAnchor, lightHand, armsSwapped);
+            // the light itself, held up at the fingertips; turned to the camera, which looks down on it
+            boolean flat = !mc.getItemRenderer().getModel(lightItem, mc.level, null, 0).isGui3d();
+            float size = flat ? 0.3f : 0.2f;
+            ps.pushPose();
+            ps.translate(lightHand.x - origin.x, lightHand.y - origin.y, lightHand.z - origin.z);
+            ps.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+            ps.translate(0, size * 0.3, 0);
+            ps.scale(size, size, size);
+            mc.getItemRenderer().renderStatic(lightItem, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                    ps, buffers, mc.level, 0);
+            ps.popPose();
+        }
+    }
+
+    /** An item at {@code at} (the middle of its lowest piece), as its {@link Pile.Look} has it lie. */
+    private void drawItem(PoseStack ps, MultiBufferSource buffers, int light, ItemStack s, Pile.Look look, Vec3 at, Vec3 origin,
+                          float yawDeg, float tumble, int seed, boolean label) {
+        Minecraft mc = Minecraft.getInstance();
+        ItemRenderer items = mc.getItemRenderer();
+        int copies = look.copies(s.getCount());
+        ps.pushPose();
+        ps.translate(at.x - origin.x, at.y - origin.y, at.z - origin.z);
+        ps.mulPose(Axis.YP.rotationDegrees(yawDeg));
+        if (tumble != 0) ps.mulPose(Axis.XP.rotationDegrees(tumble));
+        float size = look.size();
+        if (look.shape() == Pile.Shape.ARMOR) drawArmor(ps, buffers, light, s, look.armor(), size);
+        else for (int n = 0; n < copies; n++) {
+            ps.pushPose();
+            if (look.shape() == Pile.Shape.BLOCK) {
+                // a stack of blocks: a tower, each turned a little on the one under it
+                ps.translate(0, n * (2 * look.half() + 0.0005), 0);
+                ps.mulPose(Axis.YP.rotationDegrees(n * 23));
+            } else {
+                // a stack of sprites: slid apart, one on another
+                ps.translate((n - (copies - 1) / 2f) * 0.127 * size, n * size / 16, (n % 2 - 0.5 * Math.min(1, copies - 1)) * 0.109 * size);
+                ps.mulPose(Axis.YP.rotationDegrees(n * 13));
+            }
+            // into its box, see Pile.Look
+            ps.translate(look.shift().x, look.shift().y, look.shift().z);
+            ps.mulPose(Axis.YP.rotationDegrees(look.turn()));
+            Pile.Look.lay(ps, look.shape(), size);
+            items.renderStatic(s, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, ps, buffers, mc.level, seed + n);
+            ps.popPose();
+        }
+        ps.popPose();
+
+        if (label && s.getCount() > 1 && !iconShot) {
+            Font font = mc.font;
+            String text = String.valueOf(s.getCount());
+            ps.pushPose();
+            ps.translate(at.x - origin.x, at.y - origin.y + look.top(s.getCount()) + 0.035, at.z - origin.z);
+            ps.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+            ps.scale(0.004f, -0.004f, 0.004f);
+            // a shadow, not a background: in this orientation the background lands in front of the text
+            font.drawInBatch(text, -font.width(text) / 2f, 0, 0xFFFFFFFF, true, ps.last().pose(), buffers, Font.DisplayMode.NORMAL,
+                    0, LightTexture.FULL_BRIGHT);
+            ps.popPose();
+        }
+    }
+
+    /**
+     * The model the armor is worn with, or null when it is not plain humanoid armor (an animal's, or with a model of
+     * the mod's own).
+     */
+    @Nullable
+    static HumanoidModel<LivingEntity> wornModel(ItemStack s, EquipmentSlot slot) {
+        Minecraft mc = Minecraft.getInstance();
+        if (slot.getType() != EquipmentSlot.Type.HUMANOID_ARMOR || armorOuter == null || armorInner == null || mc.player == null) return null;
+        HumanoidModel<LivingEntity> model = slot == EquipmentSlot.LEGS ? armorInner : armorOuter;
+        // shortcut: armor with a model of its mod's own (posed by its wearer) lies as its item sprite; pose such models when they matter.
+        return ClientHooks.getArmorModel(mc.player, s, slot, model) == model ? model : null;
+    }
+
+    /** Armor as it is worn (material layers, dye, trim, glint), lying on its back, the piece's middle at the origin. */
+    private static void drawArmor(PoseStack ps, MultiBufferSource buffers, int light, ItemStack s, EquipmentSlot slot, float size) {
+        Minecraft mc = Minecraft.getInstance();
+        HumanoidModel<LivingEntity> model = wornModel(s, slot);
+        if (model == null || !(s.getItem() instanceof ArmorItem armor)) return;
+        model.setAllVisible(false);
+        float middle; // of the piece, in model pixels down from the neck
+        switch (slot) {
+            case HEAD -> {
+                model.head.visible = model.hat.visible = true;
+                middle = -4;
+            }
+            case CHEST -> {
+                model.body.visible = model.rightArm.visible = model.leftArm.visible = true;
+                middle = 6;
+            }
+            case LEGS -> {
+                model.body.visible = model.rightLeg.visible = model.leftLeg.visible = true;
+                middle = 16;
+            }
+            default -> {
+                model.rightLeg.visible = model.leftLeg.visible = true;
+                middle = 21;
+            }
+        }
+        ps.mulPose(Axis.XP.rotationDegrees(90)); // the model's front (-z) up
+        ps.scale(-size, -size, size); // model space is y down
+        ps.translate(0, -middle / 16, 0);
+        boolean inner = slot == EquipmentSlot.LEGS;
+        IClientItemExtensions extensions = IClientItemExtensions.of(s);
+        int dye = extensions.getDefaultDyeColor(s);
+        List<ArmorMaterial.Layer> layers = armor.getMaterial().value().layers();
+        for (int i = 0; i < layers.size(); i++) {
+            int color = extensions.getArmorLayerTintColor(s, mc.player, layers.get(i), i, dye);
+            if (color == 0) continue;
+            ResourceLocation texture = ClientHooks.getArmorTexture(mc.player, s, layers.get(i), inner, slot);
+            model.renderToBuffer(ps, buffers.getBuffer(RenderType.armorCutoutNoCull(texture)), light, OverlayTexture.NO_OVERLAY, color);
+        }
+        ArmorTrim trim = s.get(DataComponents.TRIM);
+        if (trim != null) {
+            TextureAtlasSprite sprite = mc.getModelManager().getAtlas(Sheets.ARMOR_TRIMS_SHEET)
+                    .getSprite(inner ? trim.innerTexture(armor.getMaterial()) : trim.outerTexture(armor.getMaterial()));
+            model.renderToBuffer(ps, sprite.wrap(buffers.getBuffer(Sheets.armorTrimsSheet(trim.pattern().value().decal()))), light,
+                    OverlayTexture.NO_OVERLAY);
+        }
+        if (s.hasFoil()) model.renderToBuffer(ps, buffers.getBuffer(RenderType.armorEntityGlint()), light, OverlayTexture.NO_OVERLAY);
+    }
+
+    /**
+     * The player's arm with its own skin and proportions, its fingertips at {@code tip}, coming from {@code anchor}'s
+     * side (a screen corner): an arm of its own in the air, not stretched to the screen's edge. The model's arm hangs
+     * from its shoulder joint along +y, 10 px down to the hand.
+     */
+    private void drawArm(PoseStack ps, MultiBufferSource buffers, Vec3 origin, Vec3 anchor, Vec3 tip, boolean rightArm) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!(mc.getEntityRenderDispatcher().getRenderer(mc.player) instanceof PlayerRenderer renderer)) return;
+        Vec3 dir = tip.subtract(anchor).normalize();
+        Vec3 shoulder = tip.subtract(dir.scale(ARM * ARM_SCALE));
+        ps.pushPose();
+        ps.translate(shoulder.x - origin.x, shoulder.y - origin.y, shoulder.z - origin.z);
+        ps.mulPose(new Quaternionf().rotationTo(0, 1, 0, (float) dir.x, (float) dir.y, (float) dir.z));
+        ps.scale(ARM_SCALE, ARM_SCALE, ARM_SCALE);
+        // the arm part's shoulder joint to the origin, and its box (off the joint by a pixel) onto the line
+        ps.translate((rightArm ? 6 : -6) / 16f, -2 / 16f, 0);
+        int light = lightAt(tip, false);
+        if (rightArm) renderer.renderRightHand(ps, buffers, light, mc.player);
+        else renderer.renderLeftHand(ps, buffers, light, mc.player);
+        ps.popPose();
+    }
+
+    /**
+     * A soft light spot, on the floor and on what lies there: under the hovered item, or where the carried one would
+     * go (red: nowhere, the chest is full). It leaves the depth alone: what is drawn after it and under it is not cut out.
+     */
+    private static void drawGlow(PoseStack ps, MultiBufferSource buffers, Vec3 at, float r, boolean noRoom) {
+        if (!glowMade) {
+            NativeImage img = new NativeImage(32, 32, false);
+            for (int x = 0; x < 32; x++) {
+                for (int y = 0; y < 32; y++) {
+                    double d = Math.min(1, Math.hypot(x - 15.5, y - 15.5) / 15.5);
+                    img.setPixelRGBA(x, y, (int) (Math.pow(1 - d, 2) * 255) << 24 | 0xFFFFFF);
+                }
+            }
+            Minecraft.getInstance().getTextureManager().register(GLOW, new DynamicTexture(img));
+            glowMade = true;
+        }
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucentEmissive(GLOW));
+        PoseStack.Pose pose = ps.last();
+        float y = (float) at.y + 0.004f;
+        float[][] corners = {{-r, -r, 0, 0}, {-r, r, 0, 1}, {r, r, 1, 1}, {r, -r, 1, 0}};
+        for (float[] c : corners) {
+            vc.addVertex(pose, (float) at.x + c[0], y, (float) at.z + c[1]).setColor(255, noRoom ? 70 : 236, noRoom ? 50 : 190, noRoom ? 210 : 170).setUv(c[2], c[3])
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+        }
+    }
+
+    /** Self-check of the layout: every cell inside the box and apart from the others, for every facing and both sizes. */
+    static void selfCheck() {
+        for (Direction f : Direction.Plane.HORIZONTAL) {
+            for (int n = 1; n <= 2; n++) {
+                BlockPos a = new BlockPos(3, 5, -7);
+                ChestView v = new ChestView(n == 1 ? new BlockPos[]{a} : new BlockPos[]{a, a.relative(f.getCounterClockWise())}, Storage.CHEST, f, false, null);
+                for (int i = 0; i < v.slots; i++) {
+                    Vec3 c = v.cellCenter(i);
+                    if (!v.inInterior(c, Pile.RADIUS * 0.9)) throw new IllegalStateException("layout: cell " + i + " off the floor, " + f + " size " + n);
+                    for (int j = 0; j < i; j++) {
+                        if (c.distanceTo(v.cellCenter(j)) < 0.09) throw new IllegalStateException("layout: cells " + j + ", " + i + " overlap, " + f);
+                    }
+                }
+            }
+        }
+    }
+}
