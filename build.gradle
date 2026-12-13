@@ -67,6 +67,8 @@ neoForge {
             programArguments.addAll '--width', '1280', '--height', '720'
             systemProperty 'chest3d.demo', 'true'
             systemProperty 'chest3d.demo.exit', providers.gradleProperty('chest3d_demo_exit').getOrElse('false')
+            // -Pchest3d_demo_quick=true: the single chest's tests only
+            systemProperty 'chest3d.demo.quick', providers.gradleProperty('chest3d_demo_quick').getOrElse('false')
             // -Pchest3d_icon=true: only the scene the project's icon is cut from
             systemProperty 'chest3d.demo.icon', providers.gradleProperty('chest3d_icon').getOrElse('false')
         }

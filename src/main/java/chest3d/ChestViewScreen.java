@@ -1,5 +1,6 @@
 package chest3d;
 
+import com.mojang.blaze3d.platform.Window;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -11,6 +12,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The chest menu shown in the world: the chest's items lie in the chest, the player's inventory is a drawer at the
@@ -42,6 +44,12 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
     private double pickedX, pickedY;
     /** This press is the second click of a double click. */
     private boolean again;
+    /**
+     * The turn key is held: the mouse turns the carried item, which stays where the mouse was then ({@link #turnX},
+     * {@link #turnY}: the mouse for everything else meanwhile). {@link #lastX}, {@link #lastY}: where the mouse is.
+     */
+    private boolean turning;
+    private double turnX, turnY, lastX, lastY;
     /** For the demo: how many of the drawer's slots the last frame drew with a dragged stack's share. */
     int previewed;
 
@@ -140,12 +148,48 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
     private void noteDrop(double mouseX, double mouseY) {
         if (overPanel(mouseX, mouseY) || menu.getCarried().isEmpty()) return;
         ChestView.Target t = view.target(mouseX, mouseY, width, height, true);
-        if (takes(t)) view.expectDrop(t.slot(), view.dropPoint(t));
+        if (takes(t)) view.expectDrop(t.slot(), null);
+    }
+
+    // ---- turning the carried item
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (!Chest3D.TURN.matches(keyCode, scanCode)) return super.keyPressed(keyCode, scanCode, modifiers);
+        if (!turning && view.carriedPos != null) {
+            turning = true;
+            turnX = lastX;
+            turnY = lastY;
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (!turning || !Chest3D.TURN.matches(keyCode, scanCode)) return super.keyReleased(keyCode, scanCode, modifiers);
+        turning = false;
+        // the mouse back to where the item is held: that is not to jump to where the mouse went
+        Window window = minecraft.getWindow();
+        GLFW.glfwSetCursorPos(window.getWindow(), turnX * window.getScreenWidth() / width, turnY * window.getScreenHeight() / height);
+        lastX = turnX;
+        lastY = turnY;
+        return true;
+    }
+
+    @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        if (turning) view.turnHeld(mouseX - lastX, mouseY - lastY, 0);
+        lastX = mouseX;
+        lastY = mouseY;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (view.pile.flying != null) return true; // a thrown item is still in the air
+        if (turning) {
+            mouseX = turnX;
+            mouseY = turnY;
+        }
         boolean empty = menu.getCarried().isEmpty();
         long now = Util.getMillis();
         // The second click of a double click finds the item in the hand and the floor under the mouse. The vanilla
@@ -175,6 +219,10 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (turning) {
+            view.turnHeld(0, 0, scrollY);
+            return true;
+        }
         if (!overPanel(mouseX, mouseY) && view.pile.flying == null && view.raise(scrollY)) return true;
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
@@ -182,6 +230,10 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (view.pile.flying != null) return true;
+        if (turning) {
+            mouseX = turnX;
+            mouseY = turnY;
+        }
         if (again) {
             again = false;
             double[] p = hidden(pickedSlot);
@@ -201,7 +253,7 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (view.pile.flying != null || again) return true; // a double click deals nothing out
+        if (view.pile.flying != null || again || turning) return true; // a double click deals nothing out
         double[] p = remap(mouseX, mouseY);
         ChestView.Target t = overPanel(mouseX, mouseY) || menu.getCarried().isEmpty() ? ChestView.Target.NONE
                 : view.target(mouseX, mouseY, width, height, true);
@@ -239,6 +291,13 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (turning) {
+            mouseX = (int) turnX;
+            mouseY = (int) turnY;
+        } else {
+            lastX = mouseX;
+            lastY = mouseY;
+        }
         long now = Util.getMillis();
         float dt = Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;

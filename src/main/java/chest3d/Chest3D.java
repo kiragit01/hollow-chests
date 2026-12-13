@@ -2,7 +2,9 @@ package chest3d;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.Util;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
@@ -20,8 +22,10 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
@@ -29,6 +33,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
 /**
@@ -39,6 +44,9 @@ import org.slf4j.Logger;
 public final class Chest3D {
     public static final String MODID = "hollowchests";
     public static final Logger LOGGER = LogUtils.getLogger();
+    /** Held in an open chest, the mouse turns the carried item. */
+    static final KeyMapping TURN = new KeyMapping("key." + MODID + ".turn", KeyConflictContext.GUI, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R,
+            "key.categories." + MODID);
 
     /** The block the local player last used: the menu that opens next belongs to it. */
     private static BlockPos lastUsed;
@@ -49,6 +57,7 @@ public final class Chest3D {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modBus.addListener(Chest3D::registerRenderers);
         modBus.addListener(Chest3D::wrapModels);
+        modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(TURN));
         NeoForge.EVENT_BUS.addListener(Chest3D::onUseBlock);
         NeoForge.EVENT_BUS.addListener(Chest3D::onScreenOpening);
         NeoForge.EVENT_BUS.addListener(Chest3D::onCameraAngles);

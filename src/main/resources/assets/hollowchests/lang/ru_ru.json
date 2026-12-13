@@ -14,5 +14,7 @@
   "hollowchests.configuration.armorScale.tooltip": "Размер брони и щитов относительно размера предметов.",
   "hollowchests.configuration.blockScale": "Размер блоков",
   "hollowchests.configuration.blockScale.tooltip": "Размер блоков относительно размера предметов.",
-  "hollowchests.full": "%s / %s, заполнен"
+  "hollowchests.full": "%s / %s, заполнен",
+  "key.categories.hollowchests": "Hollow Chests",
+  "key.hollowchests.turn": "Вращать взятый предмет (удерживать и двигать мышь)"
 }

@@ -14,5 +14,7 @@
   "hollowchests.configuration.armorScale.tooltip": "The size of armor and shields, as a part of the item size.",
   "hollowchests.configuration.blockScale": "Block size",
   "hollowchests.configuration.blockScale.tooltip": "The size of blocks, as a part of the item size.",
-  "hollowchests.full": "%s / %s, full"
+  "hollowchests.full": "%s / %s, full",
+  "key.categories.hollowchests": "Hollow Chests",
+  "key.hollowchests.turn": "Turn the carried item (hold, move the mouse)"
 }

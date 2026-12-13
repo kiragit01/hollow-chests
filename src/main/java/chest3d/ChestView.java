@@ -56,6 +56,8 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+import org.joml.Matrix3d;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -156,12 +158,12 @@ public final class ChestView {
      * what flies to the hand ends there.
      */
     @Nullable Vec3 heldAt;
-    /** How the carried item is turned: as it lay where it was picked up (about y; face up or down), else square to the view. */
-    private float carriedYaw, carriedFlip;
     private boolean wasCarrying;
     /** How far the mouse wheel has raised the carried item over where it is held (with physics): over what it would push, onto what it would not reach. */
     float carriedRaise;
     static final double RAISE_STEP = 0.035;
+    /** Degrees the carried item turns for a GUI pixel of the mouse's way, with the turn key held. */
+    static final double TURN_STEP = 0.7;
     @Nullable private Vec3 glow, hand, handAnchor, lightHand, lightAnchor, lightPos;
     /** Where the player's inventory is, for what flies there and from there: under the screen's panel, short of the chest. */
     @Nullable Vec3 pocket;
@@ -171,6 +173,8 @@ public final class ChestView {
     /** The carried stack as it shows (less what a drag over slots has dealt out), and how it is drawn. */
     private ItemStack carriedShown = ItemStack.EMPTY;
     @Nullable private Pile.Look carriedLook;
+    /** Where the carried item is wanted, followed with a lag; and how fast that goes: the swing of a throw. */
+    @Nullable private Vec3 swing;
     private Vec3 handVel = Vec3.ZERO;
     private ItemStack lightItem = ItemStack.EMPTY;
     private int lightEmission, chestLight;
@@ -189,7 +193,7 @@ public final class ChestView {
         this.vMax = side ? 0.5 : 0.5 - wall;
         this.menu = menu;
         this.slots = blocks.length * 27;
-        this.pile = new Pile(slots);
+        this.pile = new Pile(slots, blocks[0].asLong());
         for (BlockPos p : blocks) {
             // A chest's open lid stands up from the back edge, 5 px thick behind it. A shulker box's is drawn swung back
             // the same way (ShulkerViewRenderer): a shell as deep as it is high. A barrel has none.
@@ -511,7 +515,8 @@ public final class ChestView {
             if (carrying && Chest3DConfig.PHYSICS.get()
                     && (!ItemStack.isSameItemSameComponents(carried, b.stack) || b.stack.getCount() >= b.stack.getMaxStackSize())) {
                 int free = pile.nearestEmpty(this, b.pos);
-                if (free >= 0) return new Target(Kind.ONTO, free, pile.pickedAt);
+                // found by its side: onto the middle of its top, from there it would only fall off
+                if (free >= 0) return new Target(Kind.ONTO, free, pile.pickedAt.y < b.top() - 0.02 ? new Vec3(b.rigid.pos.x, b.top(), b.rigid.pos.z) : pile.pickedAt);
             }
             return new Target(Kind.BODY, slot, b.pos);
         }
@@ -549,15 +554,30 @@ public final class ChestView {
         return carriedPos != null ? carriedPos : t.point().add(0, 0.08, 0);
     }
 
-    /** A click puts the carried item into this slot: it is to appear at {@code at}, turned as it is held. */
-    void expectDrop(int slot, Vec3 at) {
-        pile.expect(slot, at, carriedYaw, carriedTumble());
+    /**
+     * A click puts the carried item into this slot: it stays where and as it is held. {@code at}: one of the stack
+     * dealt out there instead (a drag over the floor).
+     */
+    void expectDrop(int slot, @Nullable Vec3 at) {
+        if (at == null && pile.held != null && !pile.parked) pile.expect(slot, pile.held);
+        else if (at != null) pile.expect(slot, at, pile.held != null ? pile.held.yaw() : yaw + 180);
     }
 
-    /** The carried item's tilt: the face it lay on (a stack lies on its bottom only), and a sway with the hand's speed. */
-    private float carriedTumble() {
-        boolean stack = carriedLook != null && carriedLook.copies(carriedShown.getCount()) > 1;
-        return (stack ? 0 : carriedFlip) + (float) Mth.clamp(handVel.length() * 12, 0, 25);
+    /**
+     * Turns the carried item, as the mouse moves with the turn key held: sideways about the upright, up and down
+     * about the view's level axis, {@code roll} (the wheel's notches) about the view's own.
+     */
+    /** {@code v} between the two; their middle, when there is no room between them. */
+    private static double between(double v, double low, double high) {
+        return low > high ? (low + high) / 2 : Mth.clamp(v, low, high);
+    }
+
+    void turnHeld(double dx, double dy, double roll) {
+        if (pile.held == null || pile.parked || pile.flying != null) return;
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vector3f left = camera.getLeftVector(), look = camera.getLookVector();
+        pile.held.rigid.goalRot.premul(new Quaterniond().rotateAxis(Math.toRadians(dx * TURN_STEP), 0, 1, 0)
+                .rotateAxis(Math.toRadians(dy * TURN_STEP), -left.x, -left.y, -left.z).rotateAxis(Math.toRadians(roll * 15), look.x, look.y, look.z)).normalize();
     }
 
     /**
@@ -617,7 +637,7 @@ public final class ChestView {
     void throwCarried() {
         Vec3 from = carriedPos != null ? carriedPos : hand != null ? hand : interior().getCenter();
         double speed = handVel.horizontalDistance();
-        pile.throwItem(menu.getCarried(), from, new Vec3(handVel.x * 1.15, 0.4 + 0.5 * speed, handVel.z * 1.15), carriedYaw, carriedTumble());
+        pile.throwItem(menu.getCarried(), from, new Vec3(handVel.x * 1.15, 0.4 + 0.5 * speed, handVel.z * 1.15));
         carriedPos = null;
     }
 
@@ -635,12 +655,7 @@ public final class ChestView {
         boolean carrying = !carried.isEmpty() && pile.flying == null;
 
         pile.sync(this, screen); // first: the mouse is to find the bodies of this frame's slots
-        if (carrying && !wasCarrying) {
-            carriedRaise = 0;
-            Pile.Body from = pile.lastRemoved;
-            carriedYaw = from != null ? from.yaw : yaw + 180;
-            carriedFlip = from != null ? Math.round(from.tumble / 180) * 180f : 0;
-        }
+        if (carrying && !wasCarrying) carriedRaise = 0;
         wasCarrying = carrying;
         target = overPanel ? Target.NONE : target(mouseX, mouseY, guiWidth, guiHeight, carrying);
         ItemStack shown = screen.shownCarried();
@@ -662,22 +677,31 @@ public final class ChestView {
         // chest on the mouse's ray; over the inventory panel it is the cursor's sprite
         Vec3 ray = rayDir(mouseX, mouseY, guiWidth, guiHeight);
         Vec3 carriedTarget = null;
+        boolean inChest = target.kind() == Kind.BODY || target.kind() == Kind.ONTO || target.kind() == Kind.FLOOR;
         if (carrying && !overPanel) {
-            Pile.Body over = target.kind() == Kind.BODY ? pile.bodies[target.slot()] : null;
+            Pile.Body over = target.kind() == Kind.BODY ? pile.bodies[target.slot()] : null, held = pile.held;
+            // From its position down to its lowest point, as the hand turns it. (Not as it is turned just now: taken as it
+            // leaned, the floor it is held over would press it flat, and it would hang the lower for it.)
+            double under = held != null && !pile.parked ? held.reach(0, -1, 0) : carriedLook.half();
             carriedTarget = switch (target.kind()) {
-                case BODY -> target.point().add(0, over.look.top(over.stack.getCount()) + 0.07 + carriedLook.half(), 0);
-                case ONTO -> target.point().add(0, 0.07 + carriedLook.half(), 0);
-                case FLOOR -> target.point().add(0, physics ? Math.max(0.045, carriedLook.half() + 0.006) : 0.12, 0);
+                case BODY -> new Vec3(target.point().x, over.top() + 0.07 + under, target.point().z);
+                case ONTO -> target.point().add(0, 0.07 + under, 0);
+                case FLOOR -> target.point().add(0, physics ? Math.max(0.045, under + 0.006) : 0.12, 0);
                 default -> target.point() != null ? target.point().add(0, 0.1, 0) : outside(cam, ray);
             };
-            if (physics && (target.kind() == Kind.BODY || target.kind() == Kind.ONTO || target.kind() == Kind.FLOOR)) {
-                carriedTarget = carriedTarget.add(0, carriedRaise, 0);
+            if (physics && inChest) carriedTarget = carriedTarget.add(0, carriedRaise, 0);
+            // No higher than a heap can be: what lies on the carried item is under the mouse too, and would be gone over for ever.
+            if (physics && inChest && !side) carriedTarget = new Vec3(carriedTarget.x, Math.min(carriedTarget.y, in.maxY + 0.3 + under), carriedTarget.z);
+            // Between the walls, no nearer one than it has room as it is turned: held into a wall, it would be pressed out of it askew.
+            if (physics && inChest && held != null && !pile.parked && carriedTarget.y - under < in.maxY) {
+                carriedTarget = new Vec3(between(carriedTarget.x, in.minX + held.reach(-1, 0, 0), in.maxX - held.reach(1, 0, 0)),
+                        side ? between(carriedTarget.y, in.minY + under, in.maxY - held.reach(0, 1, 0)) : carriedTarget.y,
+                        between(carriedTarget.z, in.minZ + held.reach(0, 0, -1), in.maxZ - held.reach(0, 0, 1)));
             }
         }
-        if (carriedTarget == null) carriedPos = null;
-        else carriedPos = (carriedPos != null ? carriedPos : pile.lastRemoved != null ? pile.lastRemoved.pos : carriedTarget).lerp(carriedTarget, k);
-        pile.lastRemoved = null;
-        if (carrying) heldAt = carriedPos != null ? carriedPos : cam.add(ray.scale(near));
+        // its body: in the box among the others, outside through everything
+        if (carriedTarget == null) pile.park();
+        else pile.pull(shown, carriedTarget, physics && inChest, yaw + 180, in);
         // the light spot: under the hovered item, or where the carried one would come down
         glow = switch (target.kind()) {
             case BODY -> new Vec3(target.point().x, pile.bodies[target.slot()].bottom(), target.point().z);
@@ -706,7 +730,8 @@ public final class ChestView {
 
         // the right hand: the carried item at its fingertips; beside what is pointed at, not over it; else resting
         // on the rim's near right corner (before the lower right corner of a box open at its front)
-        Vec3 held = carriedPos != null ? carriedPos : target.kind() == Kind.BODY || target.kind() == Kind.FLOOR ? target.point() : null;
+        Vec3 held = carriedTarget != null && carriedPos != null ? carriedPos : carriedTarget != null ? carriedTarget
+                : target.kind() == Kind.BODY || target.kind() == Kind.FLOOR ? target.point() : null;
         Vec3 away = new Vec3(up.x, 0, up.z).normalize();
         double ez = Math.abs(away.x) * in.getXsize() / 2 + Math.abs(away.z) * in.getZsize() / 2;
         Vec3 handTarget;
@@ -714,11 +739,14 @@ public final class ChestView {
             handTarget = new Vec3(in.getCenter().x, (this.side ? in.minY : in.maxY) + 0.1, in.getCenter().z).subtract(l.scale(ex)).subtract(away.scale(ez + 0.12));
         } else {
             Vec3 back = handAnchor.subtract(held).multiply(1, 0, 1).normalize();
-            handTarget = held.add(back.scale(carriedPos != null ? 0.1 : 0.15)).add(0, carriedPos != null ? 0.03 : 0.08, 0);
+            handTarget = held.add(back.scale(carriedTarget != null ? 0.1 : 0.15)).add(0, carriedTarget != null ? 0.03 : 0.08, 0);
         }
         Vec3 before = hand;
         hand = hand == null ? handTarget : hand.lerp(handTarget, 1 - (float) Math.exp(-dt * 16));
-        if (before != null && dt > 0) handVel = handVel.lerp(hand.subtract(before).scale(1 / dt), 1 - (float) Math.exp(-dt * 25));
+        // The swing that throws is the mouse's, not the item's: among the others that one is slow to follow.
+        Vec3 swung = swing;
+        swing = carriedTarget == null ? null : swing == null ? carriedTarget : swing.lerp(carriedTarget, 1 - (float) Math.exp(-dt * 8));
+        handVel = swing == null || swung == null || dt <= 0 ? Vec3.ZERO : handVel.lerp(swing.subtract(swung).scale(1 / dt), 1 - (float) Math.exp(-dt * 25));
 
         // a light in either hand is held up over the chest in the left hand, and lights it
         lightItem = ItemStack.EMPTY;
@@ -745,20 +773,20 @@ public final class ChestView {
             Pile.Body b = pile.bodies[i];
             if (b != null) b.lift += ((target.kind() == Kind.BODY && target.slot() == i ? 0.03f : 0) - b.lift) * k;
         }
-        Pile.Body pusher = physics && carriedPos != null && !carriedShown.isEmpty() && target.kind() == Kind.FLOOR
-                ? new Pile.Body(carriedShown, carriedPos, carriedYaw) : null;
-        pile.step(this, dt, physics, pusher, handVel, target.slot());
+        pile.step(this, dt, physics);
+        carriedPos = pile.held != null && !pile.parked && pile.flying == null ? pile.held.pos : null;
+        if (carrying) heldAt = carriedPos != null ? carriedPos : cam.add(ray.scale(near));
 
         if (pile.landed != null) {
             Pile.Body landed = pile.landed;
             pile.landed = null;
             int slot = pile.nearestEmpty(this, landed.pos);
             if (slot >= 0) {
-                pile.expect(slot, landed.pos, landed.yaw, landed.tumble); // appears where and as it lies
+                pile.expect(slot, landed); // it stays where and as it lies
                 screen.place(slot);
                 pile.sync(this, screen); // now: there is to be no frame without it
             } else {
-                pile.lastRemoved = landed; // a full chest: the item stays carried, and comes back to the hand from there
+                pile.held = landed; // a full chest: the item stays carried, and comes back to the hand from there
             }
         }
         if (pile.wentOut) {
@@ -802,25 +830,27 @@ public final class ChestView {
             float wobble = hovered ? (float) Math.sin(t / 160.0) * 8 : 0;
             // each a hair higher than the last: where two lie over each other their faces are not in one plane (flicker)
             Vec3 c = b.pos.add(0, b.lift + i * 7 % 54 * 0.00025, 0);
-            drawItem(ps, buffers, lightAt(c, true), b.stack, b.look, c, origin, b.yaw + wobble, b.tumble, i, true);
+            Quaternionf rot = new Quaternionf().rotationY((float) Math.toRadians(wobble)).mul(new Quaternionf(b.rigid.rot));
+            drawItem(ps, buffers, lightAt(c, true), b.stack, b.look, c, origin, rot, i, b.top() - b.pos.y);
         }
         if (pile.flying != null) {
             Pile.Body f = pile.flying;
-            drawItem(ps, buffers, lightAt(f.pos, inBox(f.pos)), f.stack, f.look, f.pos, origin, f.yaw, f.tumble, -1, false);
+            drawItem(ps, buffers, lightAt(f.pos, inBox(f.pos)), f.stack, f.look, f.pos, origin, new Quaternionf(f.rigid.rot), -1, -1);
         }
         for (Pile.Flight f : pile.flights) {
             Vec3 at = f.at(t, heldAt != null ? heldAt : pocket);
-            drawItem(ps, buffers, lightAt(at, inBox(at)), f.stack(), f.look(), at, origin, f.yaw(), 0, -3, false);
+            drawItem(ps, buffers, lightAt(at, inBox(at)), f.stack(), f.look(), at, origin, new Quaternionf().rotationY((float) Math.toRadians(f.yaw())), -3, -1);
         }
         if (showBoxes) {
-            for (Pile.Body b : pile.bodies) {
-                if (b == null) continue;
-                ps.pushPose();
-                ps.translate(b.pos.x - origin.x, b.pos.y - origin.y, b.pos.z - origin.z);
-                ps.mulPose(Axis.YP.rotationDegrees(b.yaw));
-                LevelRenderer.renderLineBox(ps, given.getBuffer(RenderType.lines()), -b.hx(), -b.look.half(), -b.hz(), b.hx(),
-                        b.look.top(b.stack.getCount()), b.hz(), 1, 1, 0, 1);
-                ps.popPose();
+            for (Rigid.Body body : pile.world.bodies) {
+                if (body.fixed) continue;
+                for (Rigid.Box box : body.boxes) {
+                    ps.pushPose();
+                    ps.translate(box.wc.x - origin.x, box.wc.y - origin.y, box.wc.z - origin.z);
+                    ps.mulPose(new Quaternionf(new Quaterniond().setFromNormalized(new Matrix3d(box.ax[0], box.ax[1], box.ax[2]))));
+                    LevelRenderer.renderLineBox(ps, given.getBuffer(RenderType.lines()), -box.h.x, -box.h.y, -box.h.z, box.h.x, box.h.y, box.h.z, 1, 1, 0, 1);
+                    ps.popPose();
+                }
             }
         }
         if (glow != null) {
@@ -830,9 +860,10 @@ public final class ChestView {
             drawGlow(ps, buffers, glow.subtract(origin), glowRadius, noRoom);
         }
         Minecraft mc = Minecraft.getInstance();
-        if (carriedPos != null && !carriedShown.isEmpty() && carriedLook != null && pile.flying == null) {
-            drawItem(ps, buffers, lightAt(carriedPos, inBox(carriedPos)), carriedShown, carriedLook, carriedPos, origin,
-                    carriedYaw, carriedTumble(), -2, true);
+        if (carriedPos != null && !carriedShown.isEmpty() && pile.held != null && pile.flying == null) {
+            Pile.Body h = pile.held;
+            drawItem(ps, buffers, lightAt(carriedPos, inBox(carriedPos)), carriedShown, h.look, carriedPos, origin, new Quaternionf(h.rigid.rot), -2,
+                    h.top() - h.pos.y);
         }
         boolean arms = Chest3DConfig.HAND.get();
         if (arms && hand != null && handAnchor != null) drawArm(ps, buffers, origin, handAnchor, hand, !armsSwapped);
@@ -852,16 +883,18 @@ public final class ChestView {
         }
     }
 
-    /** An item at {@code at} (the middle of its lowest piece), as its {@link Pile.Look} has it lie. */
+    /**
+     * An item at {@code at} (the middle of its lowest piece), as its {@link Pile.Look} has it lie, turned by {@code rot}.
+     * {@code top}: how far over {@code at} its count is written; negative: no count.
+     */
     private void drawItem(PoseStack ps, MultiBufferSource buffers, int light, ItemStack s, Pile.Look look, Vec3 at, Vec3 origin,
-                          float yawDeg, float tumble, int seed, boolean label) {
+                          Quaternionf rot, int seed, double top) {
         Minecraft mc = Minecraft.getInstance();
         ItemRenderer items = mc.getItemRenderer();
         int copies = look.copies(s.getCount());
         ps.pushPose();
         ps.translate(at.x - origin.x, at.y - origin.y, at.z - origin.z);
-        ps.mulPose(Axis.YP.rotationDegrees(yawDeg));
-        if (tumble != 0) ps.mulPose(Axis.XP.rotationDegrees(tumble));
+        ps.mulPose(rot);
         float size = look.size();
         if (look.shape() == Pile.Shape.ARMOR) drawArmor(ps, buffers, light, s, look.armor(), size);
         else for (int n = 0; n < copies; n++) {
@@ -884,11 +917,11 @@ public final class ChestView {
         }
         ps.popPose();
 
-        if (label && s.getCount() > 1 && !iconShot) {
+        if (top >= 0 && s.getCount() > 1 && !iconShot) {
             Font font = mc.font;
             String text = String.valueOf(s.getCount());
             ps.pushPose();
-            ps.translate(at.x - origin.x, at.y - origin.y + look.top(s.getCount()) + 0.035, at.z - origin.z);
+            ps.translate(at.x - origin.x, at.y - origin.y + top + 0.035, at.z - origin.z);
             ps.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
             ps.scale(0.004f, -0.004f, 0.004f);
             // a shadow, not a background: in this orientation the background lands in front of the text

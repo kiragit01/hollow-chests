@@ -2,16 +2,26 @@ package chest3d;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -22,18 +32,23 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3d;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
  * The chest's items as bodies lying in it, one per filled slot. Which slot an item is in stays the menu's business: a
- * body only follows it (appears when the slot fills, goes when it empties). With physics the bodies lie where they
- * fall: each a box the shape of its item ({@link Look}), side by side or one on another, pushed by the carried item;
- * without, each slides to its slot's cell.
- * A thrown item flies as {@link #flying} while the menu still has it carried, and is put into a slot where it lands.
+ * body only follows it (appears when the slot fills, goes when it empties). With physics the bodies are rigid bodies
+ * ({@link Rigid}) in the box: each the shape of its item ({@link Look}), lying on and against each other and the walls
+ * as they come to; without, each slides to its slot's cell.
+ * The carried item is a body too, {@link #held}: pulled to where the hand has it, pushing what is in its way. Put
+ * down, it is the slot's body from then on, where and as it was held. Thrown, it flies as {@link #flying} while the
+ * menu still has it carried, and is put into a slot where it lands.
  * Items a click moves without the hand are shown on their way as {@link #flights}.
  */
 final class Pile {
@@ -46,26 +61,27 @@ final class Pile {
     private static final float SPRITE = 0.11f, GEAR = 0.16f, BLOCK = 0.16f;
     /** A worn armor model's size (16 of its pixels): about what it is on a player next to a sword; boots, small as they are, larger. */
     private static final float ARMOR = 0.22f, BOOTS = 0.26f, SHIELD = 0.3f;
-    /** A tool lies turned about its handle (the sprite's diagonal, as the item model lays it) by this, onto its edge. */
-    private static final Quaternionf GEAR_TILT = new Quaternionf().rotationAxis((float) Math.toRadians(16), -0.7071f, 0.7071f, 0);
     private static final float DIAGONAL = (float) Math.sqrt(0.5);
-    private static final double GRAVITY = 14;
-    /** How far under another's top a body's bottom may be and still lie on it. */
-    private static final double ON = 0.004;
     private static final long EXPECT_MS = 1500, REMEMBER_MS = 1000;
     static final long FLIGHT_MS = 220;
+    /** The carried item is slippery: pulled out from under others, it leaves them where they are. */
+    private static final double HELD_GRIP = 0.25;
+    /** The walls' and the floor's thickness for the bodies: whatever a crowd presses into them comes back out on the inside. */
+    private static final double WALL = 2;
 
     enum Shape { SPRITE, GEAR, BLOCK, ARMOR }
 
     /**
-     * How an item lies in the chest and the room it takes, a box: a sprite flat, a tool or weapon larger and on its
-     * edge, a block as a small block (a stack of them as a tower), armor as the model that is worn, on its back.
-     * {@code size}: the scale it is drawn with. {@code hx}, {@code hz}: half the box's sides, along the body's own
-     * axes. {@code half}: half the height of one piece; a body's position is the middle of its lowest piece.
-     * {@code turn} (degrees about y), {@code shift}: how the drawing is turned, then moved, to be in that box.
-     * {@code armor}: the armor's slot.
+     * How an item lies in the chest and the room it takes: a sprite flat, a tool or weapon larger, a block as a small
+     * block (a stack of them as a tower), armor as the model that is worn, on its back.
+     * {@code size}: the scale it is drawn with. {@code hx}, {@code hz}: half the sides of the box around it, along
+     * the body's own axes. {@code half}: half the height of one piece; a body's position is the middle of its lowest
+     * piece. {@code turn} (degrees about y), {@code shift}: how the drawing is turned, then moved, to be in that box.
+     * {@code armor}: the armor's slot. {@code parts}: a tool's or weapon's own boxes, by its sprite's pixels, in
+     * place of the one box (null: the one box).
      */
-    record Look(Shape shape, float size, double hx, double hz, double half, float turn, Vec3 shift, @Nullable EquipmentSlot armor) {
+    record Look(Shape shape, float size, double hx, double hz, double half, float turn, Vec3 shift, @Nullable EquipmentSlot armor,
+                @Nullable List<Rigid.Box> parts) {
         /** The boxes of items drawn by their models, by item, at the scales they were measured for. */
         // shortcut: kept for the session, a resource reload that reshapes a model keeps the old box; clear on reload if that shows.
         private static final Map<Item, Look> MEASURED = new HashMap<>();
@@ -97,15 +113,12 @@ final class Pile {
         }
 
         private static Look armor(EquipmentSlot slot, float size, double x, double z, double y) {
-            return new Look(Shape.ARMOR, size, x * size / 16, z * size / 16, y * size / 16, 0, Vec3.ZERO, slot);
+            return new Look(Shape.ARMOR, size, x * size / 16, z * size / 16, y * size / 16, 0, Vec3.ZERO, slot, null);
         }
 
-        /** How one piece is laid down, before the item model's own transform: a sprite on its back, a tool onto its edge. */
+        /** How one piece is laid down, before the item model's own transform: a sprite on its back. */
         static void lay(PoseStack ps, Shape shape, float size) {
-            if (shape != Shape.BLOCK) {
-                ps.mulPose(Axis.XP.rotationDegrees(90));
-                if (shape == Shape.GEAR) ps.mulPose(GEAR_TILT);
-            }
+            if (shape != Shape.BLOCK) ps.mulPose(Axis.XP.rotationDegrees(90));
             ps.scale(size, size, size);
         }
 
@@ -161,8 +174,107 @@ final class Pile {
             // the tighter of the two boxes; as tight, the diagonal one: a sword lies corner to corner in its sprite
             boolean diagonal = (hi[3] - lo[3]) * (hi[4] - lo[4]) < 1.05f * (hi[0] - lo[0]) * (hi[2] - lo[2]);
             int a = diagonal ? 3 : 0, b = diagonal ? 4 : 2;
-            return new Look(shape, size, (hi[a] - lo[a]) / 2, (hi[b] - lo[b]) / 2, Math.max(0.003, (hi[1] - lo[1]) / 2), diagonal ? 45 : 0,
-                    new Vec3(-(lo[a] + hi[a]) / 2, -(lo[1] + hi[1]) / 2, -(lo[b] + hi[b]) / 2), null);
+            float turn = diagonal ? 45 : 0;
+            Vec3 shift = new Vec3(-(lo[a] + hi[a]) / 2, -(lo[1] + hi[1]) / 2, -(lo[b] + hi[b]) / 2);
+            return new Look(shape, size, (hi[a] - lo[a]) / 2, (hi[b] - lo[b]) / 2, Math.max(0.003, (hi[1] - lo[1]) / 2), turn, shift, null,
+                    shape == Shape.GEAR ? parts(model, new Matrix4f().translate((float) shift.x, (float) shift.y, (float) shift.z)
+                            .rotateY((float) Math.toRadians(turn)).mul(m)) : null);
+        }
+
+        /**
+         * A tool's or weapon's boxes, in the frame the item is drawn in ({@code m}: from its model's): its sprite's
+         * pixels covered by a few boxes, see {@link #cover}. Null when its model is no plain sprite: the one box then.
+         */
+        @Nullable
+        private static List<Rigid.Box> parts(BakedModel model, Matrix4f m) {
+            boolean[][] mask = null;
+            for (BakedQuad quad : model.getQuads(null, null, RandomSource.create(42))) {
+                if (quad.getDirection() != Direction.SOUTH) continue; // a sprite's face, one per layer
+                SpriteContents c = quad.getSprite().contents();
+                if (mask == null) mask = new boolean[16][16];
+                for (int x = 0; x < 16; x++) {
+                    for (int y = 0; y < 16; y++) {
+                        if (!c.isTransparent(0, (2 * x + 1) * c.width() / 32, (31 - 2 * y) * c.height() / 32)) mask[x][y] = true;
+                    }
+                }
+            }
+            if (mask == null) return null;
+            List<Rigid.Box> boxes = new ArrayList<>();
+            for (double[] r : cover(mask)) {
+                Vector3f c = m.transformPosition(new Vector3f((float) r[0] / 16, (float) r[1] / 16, 0.5f));
+                Vector3f u = m.transformDirection(new Vector3f((float) r[2], (float) r[3], 0)), v = m.transformDirection(new Vector3f((float) -r[3], (float) r[2], 0)),
+                        w = m.transformDirection(new Vector3f(0, 0, 1));
+                double lu = u.length(), lv = v.length(), lw = w.length();
+                boxes.add(new Rigid.Box(new Vector3d(c), new Matrix3d(u.x / lu, u.y / lu, u.z / lu, v.x / lv, v.y / lv, v.z / lv, w.x / lw, w.y / lw, w.z / lw),
+                        new Vector3d(r[4] / 16 * lu, r[5] / 16 * lv, lw / 32)));
+            }
+            return boxes.isEmpty() ? null : boxes;
+        }
+
+        /**
+         * Up to three rectangles that cover a sprite's pixels ({@code mask[x][y]}, y up), each along the square's
+         * sides or along its diagonals: the one that takes in the most pixels still to cover, less the empty ones in
+         * it, then the next. Each: its middle x, y; its first side's direction x, y; half its sides, along that and
+         * across. In pixels.
+         */
+        static List<double[]> cover(boolean[][] mask) {
+            int total = 0;
+            for (boolean[] column : mask) for (boolean pixel : column) if (pixel) total++;
+            boolean[][] done = new boolean[16][16];
+            List<double[]> out = new ArrayList<>();
+            for (int n = 0; n < 3; n++) {
+                int best = 0;
+                int[] rect = null;
+                for (int d = 0; d < 2; d++) { // along the sides: by x, y; along the diagonals: by x + y, y - x
+                    int size = d == 0 ? 16 : 31;
+                    int[][] sum = new int[size + 1][size + 1];
+                    for (int x = 0; x < 16; x++) {
+                        for (int y = 0; y < 16; y++) sum[(d == 0 ? x : x + y) + 1][(d == 0 ? y : y - x + 15) + 1] = !mask[x][y] ? -1 : done[x][y] ? 0 : 1;
+                    }
+                    for (int i = 1; i <= size; i++) for (int j = 1; j <= size; j++) sum[i][j] += sum[i - 1][j] + sum[i][j - 1] - sum[i - 1][j - 1];
+                    for (int a0 = 0; a0 < size; a0++) {
+                        for (int a1 = a0; a1 < size; a1++) {
+                            for (int b0 = 0; b0 < size; b0++) {
+                                for (int b1 = b0; b1 < size; b1++) {
+                                    int gain = sum[a1 + 1][b1 + 1] - sum[a0][b1 + 1] - sum[a1 + 1][b0] + sum[a0][b0];
+                                    if (gain > best) {
+                                        best = gain;
+                                        rect = new int[]{d, a0, a1, b0, b1};
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (rect == null || n > 0 && best < Math.max(3, total / 10)) break; // what is left is not worth a box
+                boolean diagonal = rect[0] == 1;
+                for (int x = 0; x < 16; x++) {
+                    for (int y = 0; y < 16; y++) {
+                        int a = diagonal ? x + y : x, b = diagonal ? y - x + 15 : y;
+                        if (a >= rect[1] && a <= rect[2] && b >= rect[3] && b <= rect[4]) done[x][y] = true;
+                    }
+                }
+                if (diagonal) {
+                    // a pixel's middle along a diagonal, and half a pixel around it (its corners reach further, its sides less)
+                    double s0 = (rect[1] + 1) * DIAGONAL - 0.5, s1 = (rect[2] + 1) * DIAGONAL + 0.5, t0 = (rect[3] - 15) * DIAGONAL - 0.5,
+                            t1 = (rect[4] - 15) * DIAGONAL + 0.5, s = (s0 + s1) / 2, t = (t0 + t1) / 2;
+                    out.add(new double[]{(s - t) * DIAGONAL, (s + t) * DIAGONAL, DIAGONAL, DIAGONAL, (s1 - s0) / 2, (t1 - t0) / 2});
+                } else {
+                    out.add(new double[]{(rect[1] + rect[2] + 1) / 2.0, (rect[3] + rect[4] + 1) / 2.0, 1, 0, (rect[2] - rect[1] + 1) / 2.0, (rect[4] - rect[3] + 1) / 2.0});
+                }
+            }
+            return out;
+        }
+
+        /** Self-check of {@link #cover}: a sword's pixels are a long box corner to corner, and a short one across it for its guard. */
+        static void selfCheck() {
+            boolean[][] sword = new boolean[16][16];
+            for (int i = 1; i < 15; i++) sword[i][i] = sword[i + 1][i] = true;
+            for (int i = 0; i < 5; i++) sword[3 + i][8 - i] = sword[4 + i][8 - i] = true;
+            List<double[]> boxes = cover(sword);
+            if (boxes.size() != 2 || boxes.get(0)[4] < 9 || boxes.get(0)[5] > 1.5 || boxes.get(1)[5] < 2 || boxes.get(1)[4] > 1.5) {
+                throw new IllegalStateException("a sword's boxes: " + boxes.stream().map(java.util.Arrays::toString).toList());
+            }
         }
 
         /** How many of the item are drawn for a stack of {@code count}. */
@@ -182,43 +294,79 @@ final class Pile {
 
     static final class Body {
         ItemStack stack;
+        /** The stack's item: the stack itself is the slot's, and empty once it is taken out. */
+        Item item;
         Look look;
+        /** Its body among the others: about its middle of mass, which {@link #pos} is not. */
+        Rigid.Body rigid;
+        /** The middle of its lowest piece. */
         Vec3 pos;
-        Vec3 vel = Vec3.ZERO;
-        /**
-         * Its turn about y; head over heels about its own x axis (flat at 0, face down at 180); how fast it is turning
-         * about y, degrees a second.
-         */
-        float yaw, tumble, spin;
+        /** Drawn this much higher: pointed at. */
         float lift;
-        /** The turn of its box: in the world its x axis is (cos, -sin), its z axis (sin, cos). */
-        private double cos, sin;
-        /** What it rests on this step (the chest's floor or the top of a body under it), and where its bottom was before the step. */
-        private double floor, wasBottom;
-        /** No room beside the others: it is going up between them this step; and it has, so it stays on what it came to lie on. */
-        private boolean rising, squeezed;
-        /** Thrown, it has come down on something: it tumbles no more. */
-        private boolean touched;
+        private int copies;
 
-        Body(ItemStack stack, Vec3 pos, float yaw) {
-            this.pos = pos;
-            turn(yaw);
-            setStack(stack);
-            wasBottom = bottom();
+        Body(ItemStack stack, Vec3 pos, Quaterniond rot) {
+            this.stack = stack;
+            item = stack.getItem();
+            look = Look.of(stack);
+            copies = look.copies(stack.getCount());
+            build(pos, rot);
         }
 
-        void turn(float by) {
-            yaw = Mth.wrapDegrees(yaw + by);
-            cos = Math.cos(Math.toRadians(yaw));
-            sin = Math.sin(Math.toRadians(yaw));
+        /** Its boxes: a tool's own, else one around what is drawn (a stack's pieces lie one on another, sprites slid apart). */
+        private void build(Vec3 at, Quaterniond rot) {
+            List<Rigid.Box> boxes = new ArrayList<>();
+            if (look.parts() != null) {
+                for (Rigid.Box p : look.parts()) boxes.add(new Rigid.Box(p.c, p.r, p.h));
+            } else {
+                double top = look.top(stack.getCount());
+                boxes.add(new Rigid.Box(0, (top - look.half()) / 2, 0, hx(), (top + look.half()) / 2, hz()));
+            }
+            Rigid.Body was = rigid;
+            // shortcut: every item weighs the same, so a feather pushes an anvil; weigh by size if that shows.
+            rigid = new Rigid.Body(boxes, 1);
+            rigid.rot.set(rot);
+            if (was != null) {
+                rigid.vel.set(was.vel);
+                rigid.spin.set(was.spin);
+                rigid.goal = was.goal;
+                rigid.goalRot.set(was.goalRot);
+                rigid.ghost = was.ghost;
+                rigid.kept = was.kept;
+                rigid.friction = was.friction;
+                rigid.passing = was.passing;
+                rigid.ignore = was.ignore;
+            }
+            moveTo(at);
         }
 
-        void setStack(ItemStack s) {
+        /** Another stack in its place. True: its boxes are others now (another item, more or fewer pieces drawn). */
+        boolean setStack(ItemStack s) {
+            Look was = look;
+            int n = copies;
             stack = s;
+            item = s.getItem();
             look = Look.of(s);
+            copies = look.copies(s.getCount());
+            if (look.equals(was) && copies == n) return false;
+            build(pos, rigid.rot);
+            return true;
         }
 
-        /** Half the box's sides; a stack of sprites lies slid apart, a little wider. */
+        void moveTo(Vec3 at) {
+            Vector3d c = rigid.rot.transform(new Vector3d(rigid.com));
+            rigid.pos.set(at.x + c.x, at.y + c.y, at.z + c.z);
+            rigid.place();
+            pos = at;
+        }
+
+        /** After the bodies have moved. */
+        void update() {
+            Vector3d c = rigid.rot.transform(new Vector3d(rigid.com));
+            pos = new Vec3(rigid.pos.x - c.x, rigid.pos.y - c.y, rigid.pos.z - c.z);
+        }
+
+        /** Half the sides of the box around it; a stack of sprites lies slid apart, a little wider. */
         double hx() {
             return look.hx() + (look.shape() == Shape.SPRITE && stack.getCount() > 1 ? 0.109 * look.size() : 0);
         }
@@ -227,33 +375,25 @@ final class Pile {
             return look.hz() + (look.shape() == Shape.SPRITE && stack.getCount() > 1 ? 0.109 * look.size() : 0);
         }
 
-        /**
-         * From its position down to its lowest point: half a piece's height; more while it is not flat, on an edge, and
-         * for a stack that is heading down, its other pieces under the first.
-         */
-        double low() {
-            if (tumble % 180 == 0) return look.half();
-            double a = Math.toRadians(tumble), c = Math.cos(a);
-            return (c >= 0 ? look.half() : look.top(stack.getCount())) * Math.abs(c) + hz() * Math.abs(Math.sin(a));
+        /** How far from its position it reaches along a direction, when it is turned as the hand wants it. */
+        double reach(double nx, double ny, double nz) {
+            Vector3d c = rigid.goalRot.transform(new Vector3d(rigid.com));
+            return rigid.extent(rigid.goalRot, nx, ny, nz) + c.x * nx + c.y * ny + c.z * nz;
         }
 
+        /** Its lowest and its highest point, as it lies. */
         double bottom() {
-            return pos.y - low();
+            return rigid.low();
         }
 
         double top() {
-            return pos.y + look.top(stack.getCount());
+            return rigid.high();
         }
 
-        /** How far its box reaches from its middle along a direction of the floor. */
-        private double reach(double nx, double nz) {
-            return hx() * Math.abs(cos * nx - sin * nz) + hz() * Math.abs(sin * nx + cos * nz);
-        }
-
-        /** Whether the point is over (or under) its box. */
-        private boolean over(Vec3 p) {
-            double dx = p.x - pos.x, dz = p.z - pos.z;
-            return Math.abs(dx * cos - dz * sin) <= hx() && Math.abs(dx * sin + dz * cos) <= hz();
+        /** Its turn about y, degrees: which way its own x axis points along the floor. */
+        float yaw() {
+            Vector3d x = rigid.rot.transform(new Vector3d(1, 0, 0));
+            return (float) Math.toDegrees(Math.atan2(-x.z, x.x));
         }
     }
 
@@ -266,81 +406,302 @@ final class Pile {
         }
     }
 
-    private record Saved(Item item, Vec3 pos, float yaw, float tumble) {}
+    /** How a slot's item lay when the chest was closed. {@code size}: its look's, {@code still}: it was at rest. */
+    private record Saved(Item item, float size, Vec3 pos, Quaterniond rot, boolean still) {}
 
-    /** Where and how an item put into a slot is to appear. */
-    private record Spot(Vec3 at, float yaw, float tumble, long when) {}
+    /** Where and how an item put into a slot is to appear: at a place turned by {@code yaw}, or as {@code from} (its body itself, or one like it). */
+    private record Spot(Vec3 at, float yaw, @Nullable Body from, long when) {}
 
-    /** Where the items of chests lay when they were closed, this session (by the chest's first block). */
-    // shortcut: kept by position only, so another dimension's chest at the same spot may take them; key by level too if that shows.
-    private static final Map<BlockPos, Saved[]> REMEMBERED = new HashMap<>();
+    /**
+     * Where the items of chests lay when they were closed, by world, dimension and the chest's first block; the last
+     * closed last. Kept in a file in the game's folder: read at the first chest opened, written at every one closed.
+     */
+    private static final Map<String, Saved[]> REMEMBERED = new LinkedHashMap<>();
+    private static final int REMEMBERED_MOST = 2000;
+    private static boolean loaded;
 
     final Body[] bodies;
+    final Rigid world = new Rigid();
     final List<Flight> flights = new ArrayList<>();
+    /** The carried item's body; {@link #parked}: not in the chest's view now (the item is the cursor's sprite, over the inventory panel). */
+    @Nullable Body held;
+    boolean parked;
     @Nullable Body flying;
     private long flyingSince;
-    /** The last body to go (picked up): the carried item starts where and as it lay. */
-    @Nullable Body lastRemoved;
+    /** How long the thrown item has lain still; and whether it has been in the box (one open at its front). */
+    private float flyingCalm;
+    private boolean cameIn;
     /** Where {@link #pick}'s ray met the body it found. */
     @Nullable Vec3 pickedAt;
     /** Where an item put into a slot is to appear, and from when (it is still flying in before). */
     private final Spot[] expected;
     private final long[] arriving;
     private final long createdAt = Util.getMillis();
-    private final RandomSource random = RandomSource.create();
+    /** The chest holds just what it held when it was closed (null: not looked at yet). */
+    @Nullable private Boolean asLeft;
+    /** By the chest's place: opened afresh, a chest's items fall in the same way every time. */
+    private final RandomSource random;
     /** Set by {@link #step}: the thrown item as it came to rest, or that it left the chest. */
     @Nullable Body landed;
     boolean wentOut;
 
-    Pile(int slots) {
+    Pile(int slots, long seed) {
+        random = RandomSource.create(seed);
         bodies = new Body[slots];
         expected = new Spot[slots];
         arriving = new long[slots];
     }
 
-    void expect(int slot, Vec3 at, float yaw, float tumble) {
-        expected[slot] = new Spot(at, yaw, tumble, Util.getMillis());
+    void expect(int slot, Vec3 at, float yaw) {
+        expected[slot] = new Spot(at, yaw, null, Util.getMillis());
     }
 
-    /** Bodies for the slots as the screen shows them now (the menu's, and what a drag in progress would put in). */
+    /** The slot's item is to be this body (the held one, the thrown one), where and as it is. */
+    void expect(int slot, Body from) {
+        expected[slot] = new Spot(from.pos, from.yaw(), from, Util.getMillis());
+    }
+
+    private static String key(ChestView view) {
+        Minecraft mc = Minecraft.getInstance();
+        // a world of one's own by its folder, a server by its address
+        String world = mc.getSingleplayerServer() != null ? mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString()
+                : mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "";
+        return world + " " + mc.level.dimension().location() + " " + view.blocks[0].toShortString();
+    }
+
+    static Path file() {
+        return Minecraft.getInstance().gameDirectory.toPath().resolve(Chest3D.MODID + "-layouts.dat");
+    }
+
+    /** For the demo: as after the game's restart, what is remembered is what the file has. */
+    static void forget() {
+        REMEMBERED.clear();
+        loaded = false;
+    }
+
+    private static void load() {
+        loaded = true;
+        try {
+            CompoundTag root = NbtIo.readCompressed(file(), NbtAccounter.unlimitedHeap());
+            for (String key : root.getAllKeys()) {
+                CompoundTag chest = root.getCompound(key);
+                Saved[] saved = new Saved[Mth.clamp(chest.getInt("slots"), 0, 54)];
+                for (Tag tag : chest.getList("items", Tag.TAG_COMPOUND)) {
+                    CompoundTag t = (CompoundTag) tag;
+                    ResourceLocation id = ResourceLocation.tryParse(t.getString("item"));
+                    int slot = t.getInt("slot");
+                    if (id == null || slot < 0 || slot >= saved.length) continue;
+                    saved[slot] = new Saved(BuiltInRegistries.ITEM.get(id), t.getFloat("size"), new Vec3(t.getDouble("x"), t.getDouble("y"), t.getDouble("z")),
+                            new Quaterniond(t.getDouble("qx"), t.getDouble("qy"), t.getDouble("qz"), t.getDouble("qw")).normalize(), t.getBoolean("still"));
+                }
+                REMEMBERED.put(key, saved);
+            }
+        } catch (IOException | RuntimeException e) {
+            // no file yet, or not one of ours: chests start afresh
+        }
+    }
+
+    /** Writes what is remembered; the file itself off the game's thread. */
+    private static void save() {
+        CompoundTag root = new CompoundTag();
+        REMEMBERED.forEach((key, saved) -> {
+            ListTag items = new ListTag();
+            for (int i = 0; i < saved.length; i++) {
+                Saved s = saved[i];
+                if (s == null) continue;
+                CompoundTag t = new CompoundTag();
+                t.putInt("slot", i);
+                t.putString("item", BuiltInRegistries.ITEM.getKey(s.item).toString());
+                t.putFloat("size", s.size);
+                t.putDouble("x", s.pos.x);
+                t.putDouble("y", s.pos.y);
+                t.putDouble("z", s.pos.z);
+                t.putDouble("qx", s.rot.x);
+                t.putDouble("qy", s.rot.y);
+                t.putDouble("qz", s.rot.z);
+                t.putDouble("qw", s.rot.w);
+                t.putBoolean("still", s.still);
+                items.add(t);
+            }
+            CompoundTag chest = new CompoundTag();
+            chest.putInt("slots", saved.length);
+            chest.put("items", items);
+            root.put(key, chest);
+        });
+        Path file = file();
+        Util.ioPool().execute(() -> {
+            synchronized (REMEMBERED) { // one write at a time
+                try {
+                    NbtIo.writeCompressed(root, file);
+                } catch (IOException e) {
+                    Chest3D.LOGGER.warn("Could not write {}", file, e);
+                }
+            }
+        });
+    }
+
+    /**
+     * The box for the bodies: its floor and walls (a roof for one open at its front). Where it is open, and over
+     * the rim, walls that only what lies in it meets: a heap stays in, a thrown item gets out.
+     */
+    private void walls(ChestView view) {
+        AABB in = view.interior();
+        Direction open = view.open();
+        double cx = in.getCenter().x, cz = in.getCenter().z, hx = in.getXsize() / 2 + WALL, hy = in.getYsize() / 2, hz = in.getZsize() / 2 + WALL;
+        List<Rigid.Box> real = new ArrayList<>(), keeping = new ArrayList<>();
+        real.add(new Rigid.Box(cx, in.minY - WALL / 2, cz, hx, WALL / 2, hz));
+        if (open != Direction.UP) real.add(new Rigid.Box(cx, in.maxY + WALL / 2, cz, hx, WALL / 2, hz));
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            boolean alongX = d.getAxis() == Direction.Axis.X;
+            double x = cx + d.getStepX() * (hx - WALL / 2), z = cz + d.getStepZ() * (hz - WALL / 2), bx = alongX ? WALL / 2 : hx, bz = alongX ? hz : WALL / 2;
+            (d == open ? keeping : real).add(new Rigid.Box(x, in.minY + hy, z, bx, hy, bz));
+            if (open == Direction.UP) keeping.add(new Rigid.Box(x, in.maxY + 4, z, bx, 4, bz));
+        }
+        world.add(new Rigid.Body(real));
+        Rigid.Body keeper = new Rigid.Body(keeping);
+        keeper.keeper = true;
+        world.add(keeper);
+    }
+
+    /** Another stack for a body; its new boxes, if it has, in the old ones' place. */
+    private void restack(Body b, ItemStack s) {
+        Rigid.Body was = b.rigid;
+        if (!b.setStack(s)) return;
+        int at = world.bodies.indexOf(was);
+        if (at >= 0) world.bodies.set(at, b.rigid);
+        b.rigid.wake();
+    }
+
+    /** Bodies for the slots as the screen shows them now (the menu's, and what a drag in progress would put in), and for the carried item. */
     void sync(ChestView view, ChestViewScreen screen) {
+        if (world.bodies.isEmpty()) walls(view);
         long now = Util.getMillis();
         boolean physics = Chest3DConfig.PHYSICS.get();
         flights.removeIf(f -> now >= f.start + FLIGHT_MS);
-        Saved[] saved = now - createdAt < REMEMBER_MS ? REMEMBERED.get(view.blocks[0]) : null;
+        if (!loaded) load();
+        Saved[] saved = now - createdAt < REMEMBER_MS ? REMEMBERED.get(key(view)) : null;
+        if (asLeft == null) {
+            // Everything as it was left: what lay at rest sleeps on. Else something may be gone from under it.
+            asLeft = saved != null && saved.length == bodies.length;
+            for (int i = 0; asLeft && i < bodies.length; i++) {
+                ItemStack s = view.menu.getSlot(i).getItem();
+                asLeft = saved[i] == null ? s.isEmpty() : saved[i].item == s.getItem();
+            }
+        }
+        ItemStack carried = screen.shownCarried();
+        Body gone = null;
+        List<Body> dropped = new ArrayList<>();
         for (int i = 0; i < bodies.length; i++) {
             ItemStack s = screen.shown(view.menu.getSlot(i));
             Body b = bodies[i];
             if (s.isEmpty()) {
-                if (b != null) lastRemoved = b;
+                if (b != null) {
+                    // Picked up: the carried item's body from now on, as it lies. Anything else that goes, goes.
+                    if (gone == null && held == null && flying == null && carried.is(b.item)) gone = b;
+                    else world.remove(b.rigid);
+                }
                 bodies[i] = null;
                 continue;
             }
-            if (b == null) {
-                if (now < arriving[i]) continue;
-                Spot spot = expected[i] != null && now - expected[i].when < EXPECT_MS ? expected[i] : null;
-                expected[i] = null;
-                if (saved != null && i < saved.length && saved[i] != null && saved[i].item == s.getItem()) {
-                    b = new Body(s, saved[i].pos, saved[i].yaw);
-                    b.tumble = saved[i].tumble;
-                } else if (spot != null && physics) {
-                    b = new Body(s, spot.at, spot.yaw); // put down: where it was held, turned as it was
-                    b.tumble = spot.tumble;
-                } else {
-                    // Dropped in over its cell, each from a little higher than the last: what finds no room on the floor
-                    // comes down on what lies there. Without physics square to the chest, also when put down.
-                    Vec3 at = spot != null ? spot.at : view.cellCenter(i).add(0, 0.15 + 0.012 * (i % 27), 0);
-                    b = new Body(s, at, physics ? random.nextFloat() * 360 : 180 - view.facing.toYRot() + (random.nextFloat() - 0.5f) * 20);
-                }
-                bodies[i] = b;
-            } else if (b.stack.getItem() != s.getItem()) {
-                b.setStack(s);
-            } else {
-                b.stack = s;
+            if (b != null) {
+                restack(b, s);
+                continue;
             }
-            // face down, and now a stack: over at once (its other pieces would hang under it)
-            if (b.tumble != 0 && b.tumble % 180 == 0 && b.look.copies(s.getCount()) > 1) b.tumble = 0;
+            if (now < arriving[i]) continue;
+            Spot spot = expected[i] != null && now - expected[i].when < EXPECT_MS ? expected[i] : null;
+            expected[i] = null;
+            if (saved != null && i < saved.length && saved[i] != null && saved[i].item == s.getItem() && saved[i].size == Look.of(s).size()) {
+                b = new Body(s, saved[i].pos, saved[i].rot);
+                b.rigid.asleep = physics && asLeft && saved[i].still; // as it lay: nothing moves until something comes to it
+            } else if (spot != null && spot.from != null && physics) {
+                if (spot.from == held && !carried.isEmpty()) {
+                    // one of the carried ones put down: a body like the held one, where that is; the two part as this one falls
+                    b = new Body(s, held.pos, held.rigid.rot);
+                    b.rigid.ignore = held.rigid;
+                } else {
+                    b = spot.from; // put down, or landed: where and as it is
+                    if (b == held) held = null;
+                    restack(b, s);
+                    b.rigid.goal = null;
+                    b.rigid.ghost = b.rigid.passing = false;
+                    b.rigid.kept = true;
+                    b.rigid.friction = Rigid.FRICTION;
+                    b.rigid.wake();
+                }
+            } else {
+                // Dropped in over its cell, into the lowest room there that nothing dropped in before it is in: nothing is
+                // born in another, and what finds no room on the floor comes down on what lies there. Without physics
+                // square to the chest, also when put down.
+                Vec3 at = spot != null ? spot.at : view.cellCenter(i).add(0, 0.15, 0);
+                float yaw = spot != null && physics ? spot.yaw : physics ? random.nextFloat() * 360 : 180 - view.facing.toYRot() + (random.nextFloat() - 0.5f) * 20;
+                b = new Body(s, at, new Quaterniond().rotationY(Math.toRadians(yaw)));
+                if (spot == null && physics) {
+                    double bottom = b.bottom(), tall = b.top() - bottom + 0.01, reach = Math.hypot(b.hx(), b.hz());
+                    for (Body o : dropped) { // from the lowest up
+                        boolean over = o.pos.subtract(at).horizontalDistance() < reach + Math.hypot(o.hx(), o.hz());
+                        if (over && o.bottom() < bottom + tall && o.top() + 0.01 > bottom) bottom = o.top() + 0.01;
+                    }
+                    b.moveTo(at.add(0, bottom - b.bottom(), 0));
+                    int k = dropped.size();
+                    while (k > 0 && dropped.get(k - 1).bottom() > b.bottom()) k--;
+                    dropped.add(k, b);
+                }
+            }
+            bodies[i] = b;
+            world.add(b.rigid);
         }
+        if (carried.isEmpty() || flying != null) {
+            if (held != null) world.remove(held.rigid);
+            if (gone != null) world.remove(gone.rigid);
+            held = null;
+        } else if (held != null) {
+            restack(held, carried);
+        } else if (gone != null) {
+            held = gone;
+            restack(held, carried);
+            held.rigid.passing = true; // out from under what lies on it
+            held.rigid.goalRot.set(held.rigid.rot);
+            held.rigid.wake();
+            parked = false;
+        }
+    }
+
+    /**
+     * The carried item's body goes to {@code to} (the middle of its lowest piece): pushing what is in its way, or
+     * ({@code solid} false) through everything. A new one, when there is none, lies flat, turned by {@code yaw}.
+     * {@code in}: the box's inside.
+     */
+    void pull(ItemStack stack, Vec3 to, boolean solid, float yaw, AABB in) {
+        if (held == null) {
+            held = new Body(stack, to, new Quaterniond().rotationY(Math.toRadians(yaw)));
+            held.rigid.goalRot.set(held.rigid.rot);
+            held.rigid.ghost = true;
+        } else if (parked) {
+            held.rigid.vel.zero();
+            held.rigid.spin.zero();
+            held.rigid.rot.set(held.rigid.goalRot);
+            held.moveTo(to);
+        }
+        parked = false;
+        Rigid.Body r = held.rigid;
+        world.add(r);
+        // Into the box as it came out of it, through everything: it is among the others again once it is in the box
+        // and clear of them (coming down into a heap, it is not to burst it).
+        boolean was = r.ghost;
+        r.ghost = !solid || was && (r.pos.x < in.minX || r.pos.x > in.maxX || r.pos.z < in.minZ || r.pos.z > in.maxZ);
+        if (was && !r.ghost) r.passing = true;
+        r.kept = false;
+        r.friction = HELD_GRIP;
+        r.goal = r.goalRot.transform(new Vector3d(r.com)).add(to.x, to.y, to.z); // its middle of mass, when it is there and turned as wanted
+        r.wake();
+    }
+
+    /** The carried item leaves the chest's view (it is the cursor's sprite now): its body waits, out of everything's way. */
+    void park() {
+        if (held == null || parked) return;
+        parked = true;
+        held.rigid.ghost = held.rigid.asleep = true;
+        held.rigid.goal = null;
     }
 
     /**
@@ -357,7 +718,7 @@ final class Pile {
             if (same && was.getCount() == is.getCount()) continue;
             Body b = bodies[i];
             Vec3 at = b != null ? b.pos : view.pointed(i);
-            float yaw = b != null ? b.yaw : random.nextFloat() * 360;
+            float yaw = b != null ? b.yaw() : random.nextFloat() * 360;
             if (!was.isEmpty() && (!same || is.getCount() < was.getCount())) {
                 ItemStack gone = same ? was.copyWithCount(was.getCount() - is.getCount()) : was;
                 Vec3 to = type == ClickType.PICKUP_ALL ? null : type == ClickType.THROW ? at.lerp(view.camPos, 0.5) : view.pocket;
@@ -369,7 +730,7 @@ final class Pile {
                 flights.add(new Flight(come, Look.of(come), view.pocket, at, yaw, start));
                 if (!same) {
                     bodies[i] = null;
-                    expect(i, at, yaw, 0);
+                    expect(i, at, yaw);
                     arriving[i] = start + FLIGHT_MS;
                 }
                 start += 30;
@@ -378,51 +739,52 @@ final class Pile {
     }
 
     void remember(ChestView view) {
+        if (!Chest3DConfig.PHYSICS.get()) return; // laid out by their slots: not a layout of one's own, and the last one is kept
         Saved[] saved = new Saved[bodies.length];
         for (int i = 0; i < bodies.length; i++) {
-            if (bodies[i] != null) saved[i] = new Saved(bodies[i].stack.getItem(), bodies[i].pos, bodies[i].yaw, bodies[i].tumble);
+            if (bodies[i] != null) saved[i] = new Saved(bodies[i].item, bodies[i].look.size(), bodies[i].pos, new Quaterniond(bodies[i].rigid.rot), bodies[i].rigid.asleep);
         }
-        REMEMBERED.put(view.blocks[0], saved);
+        String key = key(view);
+        REMEMBERED.remove(key);
+        REMEMBERED.put(key, saved);
+        if (REMEMBERED.size() > REMEMBERED_MOST) REMEMBERED.remove(REMEMBERED.keySet().iterator().next());
+        save();
     }
 
-    /** Thrown from the hand, turned as it was held; it turns as it flies, faster the harder the throw. */
-    void throwItem(ItemStack stack, Vec3 from, Vec3 velocity, float yaw, float tumble) {
-        flying = new Body(stack.copy(), from, yaw);
-        flying.vel = velocity;
-        flying.tumble = tumble;
-        flying.spin = (random.nextBoolean() ? 1 : -1) * (float) Math.min(540, 90 + 150 * velocity.horizontalDistance());
+    /** The carried item thrown from the hand, as it is held; it turns as it flies, faster the harder the throw. */
+    void throwItem(ItemStack stack, Vec3 from, Vec3 velocity) {
+        if (held == null || parked) pull(stack, from, true, 0, new AABB(from, from));
+        flying = held;
+        held = null;
+        Rigid.Body r = flying.rigid;
+        r.goal = null;
+        r.ghost = r.passing = false;
+        r.friction = Rigid.FRICTION;
+        r.vel.set(velocity.x, velocity.y, velocity.z);
+        // head over heels the way it goes, and about the upright
+        double along = velocity.horizontalDistance(), turn = Math.min(12, 3 + 3 * along);
+        if (along > 1e-3) r.spin.set(velocity.z * turn / along, 0, -velocity.x * turn / along);
+        r.spin.y = (random.nextBoolean() ? 0.5 : -0.5) * turn;
+        r.wake();
         flyingSince = Util.getMillis();
+        flyingCalm = 0;
+        cameIn = false;
         landed = null;
         wentOut = false;
     }
 
-    /** The slot whose body's box the ray (unit direction) meets first, or -1; {@link #pickedAt} is where it meets it. */
+    /** The slot whose body the ray (unit direction) meets first, or -1; {@link #pickedAt} is where it meets it. */
     int pick(Vec3 origin, Vec3 dir) {
         int best = -1;
         double bestT = Double.MAX_VALUE;
+        Vector3d o = new Vector3d(origin.x, origin.y, origin.z), d = new Vector3d(dir.x, dir.y, dir.z);
         for (int i = 0; i < bodies.length; i++) {
-            Body b = bodies[i];
-            if (b == null) continue;
-            // The ray in the box's own frame, from the box's middle; the box a little larger: thin things are hard to
-            // hit. And from where it lies up to where it is lifted when pointed at: lifted, it is still under the mouse
-            // that found it (at its edge it would drop, be found, rise and drop again).
-            double up = b.look.top(b.stack.getCount()), half = b.look.half();
-            double ox = origin.x - b.pos.x, oy = origin.y - (b.pos.y + (up - half + b.lift) / 2), oz = origin.z - b.pos.z;
-            double[] o = {ox * b.cos - oz * b.sin, oy, ox * b.sin + oz * b.cos};
-            double[] d = {dir.x * b.cos - dir.z * b.sin, dir.y, dir.x * b.sin + dir.z * b.cos};
-            double[] r = {b.hx() * 1.1 + 0.005, (up + half + b.lift) / 2 + 0.005, b.hz() * 1.1 + 0.005};
-            double near = 0, far = Double.MAX_VALUE;
-            for (int k = 0; k < 3 && near <= far; k++) {
-                if (Math.abs(d[k]) < 1e-9) {
-                    if (Math.abs(o[k]) > r[k]) far = -1;
-                    continue;
-                }
-                double t1 = (-r[k] - o[k]) / d[k], t2 = (r[k] - o[k]) / d[k];
-                near = Math.max(near, Math.min(t1, t2));
-                far = Math.min(far, Math.max(t1, t2));
-            }
-            if (near <= far && near < bestT) {
-                bestT = near;
+            if (bodies[i] == null) continue;
+            // A little larger: thin things are hard to hit. And up to where it is lifted when pointed at: lifted, it
+            // is still under the mouse that found it (at its edge it would drop, be found, rise and drop again).
+            double t = Rigid.ray(bodies[i].rigid, o, d, 0.007, bodies[i].lift);
+            if (t >= 0 && t < bestT) {
+                bestT = t;
                 best = i;
             }
         }
@@ -446,231 +808,61 @@ final class Pile {
         return best;
     }
 
-    /**
-     * How two bodies' boxes overlap seen from above: the shortest move (x, z) that takes {@code b} out of {@code a},
-     * or null when they are apart.
-     */
-    @Nullable
-    static double[] overlap(Body a, Body b) {
-        double dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, far = a.hx() + a.hz() + b.hx() + b.hz();
-        if (Math.abs(dx) > far || Math.abs(dz) > far) return null;
-        double least = Double.MAX_VALUE, outX = 0, outZ = 0;
-        for (int k = 0; k < 4; k++) { // along the sides of both: apart along any one of them, apart
-            Body of = k < 2 ? a : b;
-            double nx = k % 2 == 0 ? of.cos : of.sin, nz = k % 2 == 0 ? -of.sin : of.cos;
-            double d = dx * nx + dz * nz, depth = a.reach(nx, nz) + b.reach(nx, nz) - Math.abs(d);
-            if (depth <= 0) return null;
-            if (depth < least) {
-                least = depth;
-                outX = (d < 0 ? -nx : nx) * depth;
-                outZ = (d < 0 ? -nz : nz) * depth;
-            }
-        }
-        return new double[]{outX, outZ};
-    }
-
-    /**
-     * Moves everything on by {@code dt} seconds. {@code pusher}: the carried item, pushing what it touches (not the
-     * hovered slot's body), null when it pushes nothing.
-     */
-    void step(ChestView view, float dt, boolean physics, @Nullable Body pusher, Vec3 pusherVel, int hovered) {
+    /** Moves everything on by {@code dt} seconds. */
+    void step(ChestView view, float dt, boolean physics) {
         AABB in = view.interior();
-        double roof = view.side ? in.maxY : Double.MAX_VALUE; // a box open at its front has an upper wall
-        int n = Math.max(1, Mth.ceil(dt * 120));
-        float h = dt / n;
-        for (int s = 0; s < n; s++) {
-            for (int i = 0; i < bodies.length; i++) {
-                Body b = bodies[i];
-                if (b == null) continue;
-                b.floor = in.minY;
-                b.wasBottom = b.bottom();
-                if (physics) {
-                    b.vel = b.vel.add(0, -GRAVITY * h, 0);
-                    b.pos = b.pos.add(b.vel.scale(h));
-                    if (b.spin != 0) b.turn(b.spin * h);
-                } else {
-                    settle(b, view.cellCenter(i), h, in);
-                }
-            }
-            if (physics) {
-                for (int pass = 0; pass < 3; pass++) { // a crowd takes more than one pass to make room
-                    collide(h, pass == 2);
-                    for (Body b : bodies) if (b != null) walls(b, in, Direction.UP);
-                }
-                if (pusher != null) push(pusher, pusherVel, hovered);
-                for (Body b : bodies) {
-                    if (b == null) continue;
-                    if (b.rising) { // a block a second, in place of this step's fall
-                        b.pos = new Vec3(b.pos.x, b.wasBottom + b.low() + h, b.pos.z);
-                        b.vel = new Vec3(b.vel.x, 0, b.vel.z);
-                        b.rising = false;
-                    }
-                    rest(b, h, in, Direction.UP);
-                    // Under the upper wall: a heap with no room left there stays in itself, not in the wall.
-                    if (b.top() > roof) {
-                        b.pos = new Vec3(b.pos.x, Math.max(b.floor + b.low(), b.pos.y - (b.top() - roof)), b.pos.z);
-                        b.vel = new Vec3(b.vel.x, Math.min(0, b.vel.y), b.vel.z);
-                    }
-                }
-            }
-            if (flying != null) fly(h, in, view.open());
+        if (!physics) for (int i = 0; i < bodies.length; i++) if (bodies[i] != null) settle(bodies[i], view.cellCenter(i), dt, in);
+        world.step(dt);
+        for (Body b : bodies) if (b != null) b.update();
+        if (held != null) held.update();
+        if (flying != null) {
+            flying.update();
+            fly(dt, in, view.open());
         }
     }
 
-    /** Down onto what it rests on, which slows it and lays it flat; and in from the walls, see {@link #walls}. */
-    private static void rest(Body b, float h, AABB in, Direction open) {
-        double rest = b.floor + b.low(), y = b.pos.y, vx = b.vel.x, vy = b.vel.y, vz = b.vel.z;
-        if (y <= rest) {
-            y = rest;
-            vy = vy < -0.6 ? -vy * 0.25 : 0;
-            double f = Math.exp(-9 * h); // sliding friction
-            vx *= f;
-            vz *= f;
-            b.spin = Math.abs(b.spin) < 3 ? 0 : b.spin * (float) f;
-            b.touched = true;
-            // Over onto the nearer face; a stack onto its bottom only: its other pieces lie on the first. As the edge
-            // it stands on comes in, it is left in the air a little, and falls: it goes over no faster than that.
-            float flat = b.look.copies(b.stack.getCount()) > 1 ? 360 : 180, to = Math.round(b.tumble / flat) * flat;
-            b.tumble = Math.abs(b.tumble - to) < 0.5f ? to : to + (b.tumble - to) * (float) Math.exp(-20 * h);
-        }
-        b.pos = new Vec3(b.pos.x, y, b.pos.z);
-        b.vel = vx * vx + vy * vy + vz * vz < 1e-4 ? Vec3.ZERO : new Vec3(vx, vy, vz);
-        walls(b, in, open);
-    }
-
-    /**
-     * The whole box inside the walls. {@code open}: the side without one. What lies in a box open at its front is kept
-     * in it there too (up is given): only a thrown item leaves that way.
-     */
-    private static void walls(Body b, AABB in, Direction open) {
-        double x = b.pos.x, z = b.pos.z, vx = b.vel.x, vz = b.vel.z;
-        double rx = Math.min(b.reach(1, 0), in.getXsize() / 2), rz = Math.min(b.reach(0, 1), in.getZsize() / 2);
-        if (x < in.minX + rx && open != Direction.WEST) { x = in.minX + rx; vx = Math.abs(vx) * 0.35; }
-        if (x > in.maxX - rx && open != Direction.EAST) { x = in.maxX - rx; vx = -Math.abs(vx) * 0.35; }
-        if (z < in.minZ + rz && open != Direction.NORTH) { z = in.minZ + rz; vz = Math.abs(vz) * 0.35; }
-        if (z > in.maxZ - rz && open != Direction.SOUTH) { z = in.maxZ - rz; vz = -Math.abs(vz) * 0.35; }
-        b.pos = new Vec3(x, b.pos.y, z);
-        b.vel = new Vec3(vx, b.vel.y, vz);
-    }
-
-    /** Without physics: slides to its cell, falls to the floor. */
+    /** Without physics: slides to its cell, falls to the floor, lies flat; in nothing's way. */
     private static void settle(Body b, Vec3 cell, float h, AABB in) {
+        Rigid.Body r = b.rigid;
+        r.ghost = r.asleep = true;
         double k = 1 - Math.exp(-12 * h), rest = in.minY + b.look.half();
-        double vy = b.vel.y - GRAVITY * h, y = b.pos.y + vy * h;
+        r.vel.set(0, r.vel.y - Rigid.GRAVITY * h, 0);
+        double y = b.pos.y + r.vel.y * h;
         if (y < rest) {
             y = rest;
-            vy = 0;
+            r.vel.y = 0;
         }
-        b.pos = new Vec3(Mth.lerp(k, b.pos.x, cell.x), y, Mth.lerp(k, b.pos.z, cell.z));
-        b.vel = new Vec3(0, vy, 0);
-        b.tumble = 0;
+        r.rot.rotationY(Math.toRadians(b.yaw()));
+        b.moveTo(new Vec3(Mth.lerp(k, b.pos.x, cell.x), y, Mth.lerp(k, b.pos.z, cell.z)));
     }
 
     /**
-     * Bodies keep out of each other. One that was over another lies on it: held up by it, and sliding off it the short
-     * way unless the middle of one is over the other. Side by side they are pushed apart, trading the speed along the
-     * push; where that makes no room ({@code last}: the passes before have not parted them), one is squeezed out
-     * upward, to lie on the other.
+     * The thrown item: whether it has left the box (over the rim and down outside; out through the front of a box
+     * open there, once it has been in it), or lies still, in the box (landed) or not (out as well).
      */
-    private void collide(float h, boolean last) {
-        for (int i = 0; i < bodies.length; i++) {
-            Body a = bodies[i];
-            if (a == null) continue;
-            for (int j = i + 1; j < bodies.length; j++) {
-                Body b = bodies[j];
-                double[] out = b == null ? null : overlap(a, b);
-                if (out == null) continue;
-                Body lo = a.wasBottom <= b.wasBottom ? a : b, hi = lo == a ? b : a;
-                double depth = Math.hypot(out[0], out[1]), nx = out[0] / depth, nz = out[1] / depth;
-                if (hi.wasBottom >= lo.top() - ON) {
-                    hi.floor = Math.max(hi.floor, lo.top());
-                    if (!hi.squeezed && hi.bottom() <= lo.top() + 0.01 && !lo.over(hi.pos) && !hi.over(lo.pos)) {
-                        double move = Math.min(depth, 0.25 * h) * (hi == b ? 1 : -1);
-                        hi.pos = hi.pos.add(nx * move, 0, nz * move);
-                    }
-                    continue;
-                }
-                if (last && depth > 0.008) hi.rising = hi.squeezed = true;
-                a.pos = a.pos.add(-out[0] / 2, 0, -out[1] / 2);
-                b.pos = b.pos.add(out[0] / 2, 0, out[1] / 2);
-                double rel = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
-                if (rel < 0) {
-                    double imp = -1.2 * rel / 2;
-                    a.vel = a.vel.add(-nx * imp, 0, -nz * imp);
-                    b.vel = b.vel.add(nx * imp, 0, nz * imp);
-                }
-            }
-        }
-    }
-
-    private void push(Body pusher, Vec3 pusherVel, int hovered) {
-        for (int i = 0; i < bodies.length; i++) {
-            Body b = bodies[i];
-            if (b == null || i == hovered || Math.abs(pusher.pos.y - b.pos.y) > 0.07) continue;
-            double[] out = overlap(pusher, b);
-            if (out == null) continue;
-            double depth = Math.hypot(out[0], out[1]), nx = out[0] / depth, nz = out[1] / depth;
-            b.pos = b.pos.add(out[0], 0, out[1]);
-            double along = b.vel.x * nx + b.vel.z * nz, wanted = pusherVel.x * nx + pusherVel.z * nz + 0.15;
-            if (along < wanted) b.vel = b.vel.add(nx * (wanted - along), 0, nz * (wanted - along));
-            // pushed off its middle it turns: by how far the pusher's middle is beside the line of the push through its own
-            double size = b.hx() + b.hz(), lever = Mth.clamp((pusher.pos.z - b.pos.z) * nx - (pusher.pos.x - b.pos.x) * nz, -size / 2, size / 2);
-            float turn = (float) Mth.clamp(Math.toDegrees(lever * Math.max(0, wanted) / (size * size)), -360, 360);
-            if (Math.abs(turn) > Math.abs(b.spin)) b.spin = turn;
-        }
-    }
-
-    /**
-     * The thrown item: bounces in the box below the rim, falls out past it, lands on the floor or on what lies there.
-     * In a box open at its front ({@code open}) it bounces under the upper wall too, and leaves through the front only;
-     * thrown at the box from outside, it comes in there or not at all.
-     */
-    private void fly(float h, AABB in, Direction open) {
+    private void fly(float dt, AABB in, Direction open) {
         Body f = flying;
-        Vec3 was = f.pos;
-        boolean wasInside = inside(f.pos, in) && f.pos.y < in.maxY;
-        f.wasBottom = f.bottom();
-        f.vel = f.vel.add(0, -GRAVITY * h, 0);
-        f.pos = f.pos.add(f.vel.scale(h));
-        f.turn(f.spin * h);
-        if (!f.touched) f.tumble += h * 540; // head over heels until it comes down on something, see rest
-        f.floor = in.minY;
-        for (Body b : bodies) {
-            if (b != null && f.wasBottom >= b.top() - ON && overlap(b, f) != null) f.floor = Math.max(f.floor, b.top());
-        }
-        boolean over = inside(f.pos, in), far = f.pos.distanceTo(in.getCenter()) > 2.5, out;
+        Vector3d p = f.rigid.pos;
+        Vec3 c = in.getCenter();
+        boolean over = p.x >= in.minX && p.x <= in.maxX && p.z >= in.minZ && p.z <= in.maxZ, inside = over && p.y >= in.minY && p.y <= in.maxY;
+        boolean far = p.distance(c.x, c.y, c.z) > 2.5, out;
         if (open == Direction.UP) {
-            out = !wasInside && !(over && f.pos.y < in.maxY) && (f.pos.y < in.maxY - 0.05 || far);
-            if (wasInside || (over && f.pos.y < in.maxY)) rest(f, h, in, open);
-        } else if (wasInside) {
-            out = false;
-            if (f.pos.y > in.maxY - f.low()) {
-                f.pos = new Vec3(f.pos.x, in.maxY - f.low(), f.pos.z);
-                f.vel = new Vec3(f.vel.x, -Math.abs(f.vel.y) * 0.35, f.vel.z);
-            }
-            rest(f, h, in, open); // past the open side it is outside from the next step on
+            inside = over;
+            out = !over && (f.bottom() < in.maxY + 0.02 || far);
         } else {
-            boolean cameIn = over && f.pos.y < in.maxY && f.pos.y >= in.minY, fromFront = switch (open) {
-                case EAST -> was.x > in.maxX;
-                case WEST -> was.x < in.minX;
-                case SOUTH -> was.z > in.maxZ;
-                default -> was.z < in.minZ;
-            };
-            out = (cameIn && !fromFront) || f.pos.y < in.minY || far;
+            cameIn |= inside;
+            double past = (p.x - c.x) * open.getStepX() + (p.z - c.z) * open.getStepZ() - (open.getAxis() == Direction.Axis.X ? in.getXsize() : in.getZsize()) / 2;
+            out = far || p.y < in.minY - 0.3 || cameIn && past > 0.05;
         }
-        if (out) {
+        flyingCalm = f.rigid.vel.lengthSquared() < 0.04 && f.rigid.spin.lengthSquared() < 4 ? flyingCalm + dt : 0;
+        boolean rested = flyingCalm > 0.12 || Util.getMillis() - flyingSince > 2500;
+        if (out || rested && !inside) {
             wentOut = true;
+            world.remove(f.rigid);
             flying = null;
-            return;
-        }
-        boolean resting = f.pos.y <= f.floor + f.low() + 1e-3 && f.vel.lengthSqr() < 0.004;
-        if (resting || Util.getMillis() - flyingSince > 2500) {
+        } else if (rested) {
             landed = f;
             flying = null;
         }
-    }
-
-    private static boolean inside(Vec3 p, AABB in) {
-        return p.x >= in.minX && p.x <= in.maxX && p.z >= in.minZ && p.z <= in.maxZ;
     }
 }

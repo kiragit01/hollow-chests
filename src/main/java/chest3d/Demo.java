@@ -46,7 +46,14 @@ final class Demo {
 
     static void start() {
         ChestView.selfCheck();
+        Rigid.selfCheck();
+        Pile.Look.selfCheck();
         Chest3D.LOGGER.info("[demo] layout self-check passed");
+        try {
+            java.nio.file.Files.deleteIfExists(Pile.file()); // every run from chests not opened yet, not from the last run's layouts
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
         build();
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> Minecraft.getInstance().setWindowActive(false));
         NeoForge.EVENT_BUS.addListener(Demo::tick);
@@ -190,6 +197,11 @@ final class Demo {
         keyTest();
         stackTest();
         drawerTest();
+        turnTest();
+        if (Boolean.getBoolean("chest3d.demo.quick")) { // -Pchest3d_demo_quick=true: the single chest's tests only
+            finish();
+            return;
+        }
         plan.add(() -> Chest3DConfig.HAND.set(false)); // nothing over the items: no arm, no tooltip
         scene("5_gear", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
         plan.add(() -> Chest3DConfig.HAND.set(true));
@@ -197,6 +209,8 @@ final class Demo {
         plan.add(() -> Chest3DConfig.HAND.set(false));
         scene("6_full_clear", "32.5 -60 2.5 180 40", new BlockPos(32, -60, 0), -1);
         scene("6_full_hover", "32.5 -60 2.5 180 40", new BlockPos(32, -60, 0), ON_TOP); // the light spot, on what lies under the hovered item
+        pullTest();
+        plainTest();
         plan.add(() -> ChestView.showBoxes = true);
         scene("5_gear_boxes", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
         scene("7_heap", "38.5 -60 2.5 180 40", new BlockPos(38, -60, 0), -1);
@@ -306,6 +320,7 @@ final class Demo {
         open(tp, chest);
         plan.add(() -> pointAt(hover));
         wait(25); // camera move, lid, items dropping in
+        rest();
         plan.add(() -> pointAt(hover));
         wait(3);
         plan.add(() -> {
@@ -327,19 +342,27 @@ final class Demo {
         closeChest();
     }
 
-    /** How far two of the bodies' boxes are into each other at most: the lesser of across and up, in blocks. */
-    private static double deepest(Pile pile) {
-        double worst = 0;
-        Pile.Body[] bodies = pile.bodies;
-        for (int a = 0; a < bodies.length; a++) {
-            for (int b = a + 1; b < bodies.length; b++) {
-                double[] out = bodies[a] == null || bodies[b] == null ? null : Pile.overlap(bodies[a], bodies[b]);
-                if (out == null) continue;
-                double up = Math.min(bodies[a].top() - bodies[b].bottom(), bodies[b].top() - bodies[a].bottom());
-                worst = Math.max(worst, Math.min(Math.hypot(out[0], out[1]), up));
+    /** Waits for the open chest's items to come to rest, three seconds more at most. */
+    private static void rest() {
+        int[] tries = {0};
+        plan.add(() -> {
+            ChestView view = ChestView.current;
+            if (view == null || tries[0]++ >= 12) return;
+            for (Pile.Body b : view.pile.bodies) {
+                if (b != null && !b.rigid.asleep && b.rigid.vel.lengthSquared() > 0.04) {
+                    wait = 5;
+                    next--; // this step again
+                    return;
+                }
             }
-        }
-        return worst;
+        });
+    }
+
+    /** How far two of the bodies are into each other at most, in blocks. Wakes them all: sleeping ones are not looked at. */
+    private static double deepest(Pile pile) {
+        pile.world.wakeAll();
+        pile.world.step(1 / 240.0);
+        return pile.world.deepest;
     }
 
     /**
@@ -500,7 +523,11 @@ final class Demo {
             Pile.Body logs = screen.view().pile.bodies[slot[1]];
             pointAt(new Vec3(logs.pos.x, logs.top() - 0.02, logs.pos.z));
         });
-        wait(10); // the hand comes to rest over the logs
+        wait(2);
+        plan.add(() -> { // flat in the hand: the throw before may have left it leaning on a wall, and it is held as it lay
+            if (Minecraft.getInstance().screen instanceof ChestViewScreen screen && screen.view().pile.held != null) screen.view().pile.held.rigid.goalRot.rotationY(0);
+        });
+        wait(12); // the hand comes to rest over the logs
         shot("1_over_logs");
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[1] < 0) return;
@@ -516,8 +543,9 @@ final class Demo {
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0 || slot[1] < 0) return;
             Pile.Body sword = screen.view().pile.bodies[slot[0]], logs = screen.view().pile.bodies[slot[1]];
-            check(sword != null && Pile.overlap(sword, logs) != null && Math.abs(sword.bottom() - logs.top()) < 0.005,
-                    "stack test: the sword lies on the logs (" + (sword == null ? "no body" : Math.round((sword.bottom() - logs.top()) * 1000) + " mm over their top") + ")");
+            check(sword != null && sword.top() > logs.top() + 0.003,
+                    "stack test: the sword lies on the logs or leans on them (" + (sword == null ? "no body" : "it reaches "
+                            + Math.round((sword.top() - logs.top()) * 1000) + " mm over their top, from " + Math.round((sword.bottom() - logs.top()) * 1000)) + ")");
         });
         shot("1_stacked");
         closeChest();
@@ -549,7 +577,7 @@ final class Demo {
             path[1] = screen.view().pile.bodies[slot[1]].pos;
             pointAt(path[0]);
         });
-        wait(12); // the hand comes to rest over the bare floor
+        wait(25); // the hand comes to rest over the bare floor (slowly past what it touches on its way)
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[1] < 0) return;
             ChestView view = screen.view();
@@ -597,15 +625,248 @@ final class Demo {
                 return;
             }
             Pile.Body red = screen.view().pile.bodies[slot[0]], apples = screen.view().pile.bodies[slot[1]];
-            check(red != null && Pile.overlap(red, apples) != null && Math.abs(red.bottom() - apples.top()) < 0.005,
+            check(red != null && red.bottom() > apples.bottom() + 0.004,
                     "raise test: put down over the apples, the redstone lies on them (" + (red == null ? "no body"
-                            : Math.round((red.bottom() - apples.top()) * 1000) + " mm over their top") + ")");
+                            : "its lowest point " + Math.round((red.bottom() - apples.top()) * 1000) + " mm over their top") + ")");
         });
         shot("1_raised_stacked");
         closeChest();
     }
 
     /** Picks the stack in slot 0 up by clicking it, puts it down on the floor where slot 13's cell is, opens the drawer. */
+    /** Taken out from under others, an item comes up through them slowly: what lay on it is not thrown about. */
+    private static void pullTest() {
+        open("32.5 -60 2.5 180 40", new BlockPos(32, -60, 0));
+        wait(60); // the heap comes to rest
+        int[] slot = {-1};
+        Vec3[] lay = new Vec3[27];
+        double[] fastest = {0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("pull test: the 3D screen did not open");
+                return;
+            }
+            Pile pile = screen.view().pile;
+            int most = 0; // the item with the most lying on it
+            for (int i = 0; i < 27; i++) {
+                Pile.Body b = pile.bodies[i];
+                if (b == null) continue;
+                lay[i] = b.pos;
+                int over = 0;
+                for (Pile.Body o : pile.bodies) {
+                    if (o != null && o != b && o.bottom() > b.bottom() + 0.004 && o.pos.subtract(b.pos).horizontalDistance() < 0.09) over++;
+                }
+                if (over > most) {
+                    most = over;
+                    slot[0] = i;
+                }
+            }
+            if (slot[0] < 0) {
+                fail("pull test: nothing lies on anything in the full chest");
+                return;
+            }
+            Chest3D.LOGGER.info("[demo] pull test: taking {} from under {} others", screen.getMenu().getSlot(slot[0]).getItem(), most);
+            pointAt(pile.bodies[slot[0]].pos);
+            screen.slotClicked(screen.getMenu().getSlot(slot[0]), slot[0], 0, net.minecraft.world.inventory.ClickType.PICKUP);
+        });
+        for (int t = 0; t < 30; t++) {
+            plan.add(() -> {
+                if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0) return;
+                for (Pile.Body b : screen.view().pile.bodies) if (b != null) fastest[0] = Math.max(fastest[0], b.rigid.vel.length());
+            });
+        }
+        shot("6_pulled");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0) return;
+            ChestView view = screen.view();
+            net.minecraft.world.phys.AABB in = view.interior();
+            double moved = 0;
+            boolean inside = true;
+            for (int i = 0; i < 27; i++) {
+                Pile.Body b = view.pile.bodies[i];
+                if (b == null || lay[i] == null) continue;
+                moved = Math.max(moved, b.pos.distanceTo(lay[i]));
+                inside &= b.bottom() > in.minY - 0.004 && in.inflate(0.001, 1, 0.001).contains(b.pos);
+            }
+            check(view.carriedPos != null && view.carriedPos.y > lay[slot[0]].y + 0.03, "pull test: the item came up out of the heap ("
+                    + (view.carriedPos == null ? "not held" : Math.round((view.carriedPos.y - lay[slot[0]].y) * 1000) + " mm up") + ")");
+            check(fastest[0] < 2, "pull test: nothing was thrown (the fastest item went " + String.format("%.2f", fastest[0]) + " blocks a second)");
+            check(moved < 0.25 && inside, "pull test: the heap stayed a heap, in the box (an item moved " + Math.round(moved * 1000) + " mm at most)");
+            screen.slotClicked(screen.getMenu().getSlot(slot[0]), slot[0], 0, net.minecraft.world.inventory.ClickType.PICKUP); // back
+        });
+        wait(20);
+        closeChest();
+    }
+
+    /** The physics setting off: the items lie flat on the floor, each at its slot's place; one is taken and put back there. */
+    private static void plainTest() {
+        plan.add(() -> Chest3DConfig.PHYSICS.set(false));
+        open("32.5 -60 2.5 180 40", new BlockPos(32, -60, 0));
+        wait(30);
+        int[] slot = {-1};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("no physics: the 3D screen did not open");
+                return;
+            }
+            ChestView view = screen.view();
+            double off = 0, over = 0;
+            int n = 0;
+            for (int i = 0; i < view.pile.bodies.length; i++) {
+                Pile.Body b = view.pile.bodies[i];
+                if (b == null) continue;
+                n++;
+                if (slot[0] < 0) slot[0] = i;
+                off = Math.max(off, b.pos.subtract(view.cellCenter(i)).horizontalDistance());
+                over = Math.max(over, Math.abs(b.bottom() - view.interior().minY));
+            }
+            check(n > 0 && off < 0.005 && over < 0.005, "no physics: " + n + " items lie on the floor at their slots' places (" + Math.round(off * 1000)
+                    + " mm off them, " + Math.round(over * 1000) + " mm off the floor)");
+            if (slot[0] < 0) return;
+            pointAt(view.pile.bodies[slot[0]].pos);
+            screen.slotClicked(screen.getMenu().getSlot(slot[0]), slot[0], 0, net.minecraft.world.inventory.ClickType.PICKUP);
+        });
+        wait(10);
+        shot("6_no_physics");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0) return;
+            check(screen.view().carriedPos != null && screen.view().pile.bodies[slot[0]] == null, "no physics: a clicked item is taken into the hand");
+            screen.slotClicked(screen.getMenu().getSlot(slot[0]), slot[0], 0, net.minecraft.world.inventory.ClickType.PICKUP);
+        });
+        wait(20);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || slot[0] < 0) return;
+            ChestView view = screen.view();
+            Pile.Body b = view.pile.bodies[slot[0]];
+            check(b != null && b.pos.subtract(view.cellCenter(slot[0])).horizontalDistance() < 0.005 && Math.abs(b.bottom() - view.interior().minY) < 0.005,
+                    "no physics: put back, it lies at its slot's place again");
+        });
+        closeChest();
+        plan.add(() -> Chest3DConfig.PHYSICS.set(true));
+    }
+
+    /**
+     * The turn key: held, the mouse turns the carried item where it is. Put down on its end by the back wall, a sword
+     * leans on it; and the chest opened again, it still does.
+     */
+    private static void turnTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(40);
+        int key = Chest3D.TURN.getKey().getValue();
+        double[] at = new double[2], was = new double[2];
+        Vec3[] lay = new Vec3[2];
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("turn test: the 3D screen did not open");
+                return;
+            }
+            ChestView view = screen.view();
+            net.minecraft.world.phys.AABB in = view.interior();
+            // the barest place by the back wall (the chest faces south, the view looks north)
+            Vec3 place = null;
+            double clear = 0;
+            for (double x = in.minX + 0.1; x <= in.maxX - 0.1; x += 0.04) {
+                Vec3 p = new Vec3(x, in.minY, in.minZ + 0.09);
+                double d = 1;
+                for (Pile.Body b : view.pile.bodies) if (b != null) d = Math.min(d, b.pos.subtract(p).horizontalDistance());
+                if (d > clear) {
+                    clear = d;
+                    place = p;
+                }
+            }
+            if (clear < 0.1 || take(screen, Items.IRON_SWORD) < 0) {
+                fail("turn test: no bare floor by the back wall, or no sword");
+                return;
+            }
+            lay[0] = place;
+            pointAt(place);
+            double[] gui = view.toGui(place.add(0, 0.02, 0), screen.width, screen.height);
+            at[0] = gui[0];
+            at[1] = gui[1];
+        });
+        wait(15);
+        plan.add(() -> { // up over the rim: by the wall there is no room to turn a sword lying flat
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
+            screen.mouseScrolled(at[0], at[1], 0, 100);
+            // flat in the hand: the stack test before left it leaning on the logs, and it is held as it lay
+            if (screen.view().pile.held != null) screen.view().pile.held.rigid.goalRot.rotationY(0);
+        });
+        wait(20);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
+            Pile.Body held = screen.view().pile.held;
+            if (held == null) {
+                fail("turn test: the sword is not held over the floor");
+                lay[0] = null;
+                return;
+            }
+            was[0] = held.yaw();
+            lay[1] = held.pos;
+            screen.mouseMoved(at[0], at[1]);
+            screen.keyPressed(key, 0, 0);
+            screen.mouseMoved(at[0] + 90, at[1]);
+        });
+        wait(10);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
+            Pile.Body held = screen.view().pile.held;
+            double turned = net.minecraft.util.Mth.degreesDifference((float) was[0], held.yaw());
+            check(Math.abs(turned - 90 * ChestView.TURN_STEP) < 6, "turn test: the key held, 90 pixels of the mouse turn the sword by " + Math.round(turned) + " degrees");
+            check(held.pos.distanceTo(lay[1]) < 0.03, "turn test: it stays where it was held meanwhile (" + Math.round(held.pos.distanceTo(lay[1]) * 1000) + " mm off)");
+            // its long side along the view (north and south), then its far end up: 70 degrees
+            org.joml.Vector3d along = held.rigid.rot.transform(held.look.hx() > held.look.hz() ? new org.joml.Vector3d(1, 0, 0) : new org.joml.Vector3d(0, 0, 1));
+            double off = Math.toDegrees(Math.atan2(along.x, along.z)); // a turn by -off about y takes it to z
+            screen.mouseMoved(at[0] + 90 - off / ChestView.TURN_STEP, at[1]);
+            screen.mouseMoved(at[0] + 90 - off / ChestView.TURN_STEP, at[1] + 70 / ChestView.TURN_STEP);
+        });
+        wait(12);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
+            Pile.Body held = screen.view().pile.held;
+            check(held.top() - held.bottom() > 0.2, "turn test: turned up, the sword is held on its end (" + Math.round((held.top() - held.bottom()) * 1000) + " mm high)");
+            screen.keyReleased(key, 0, 0);
+            screen.mouseScrolled(at[0], at[1], 0, -100); // down to the floor again
+        });
+        wait(15);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
+            screen.keyPressed(key, 0, 0);
+            screen.mouseClicked(0, 0, 0); // with the key held the mouse is where the turn began: there it is put down
+            screen.mouseReleased(0, 0, 0);
+            screen.keyReleased(key, 0, 0);
+        });
+        wait(40);
+        shot("1_leaning");
+        int[] slot = {-1};
+        double[] high = {0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.IRON_SWORD)) slot[0] = i;
+            Pile.Body b = slot[0] < 0 ? null : screen.view().pile.bodies[slot[0]];
+            check(screen.getMenu().getCarried().isEmpty() && b != null, "turn test: clicked with the key held, the sword is put down");
+            if (b == null) {
+                lay[0] = null;
+                return;
+            }
+            high[0] = b.top() - b.bottom();
+            lay[1] = b.pos;
+            check(high[0] > 0.15 && b.rigid.vel.length() < 0.05 && b.bottom() > screen.view().interior().minY - 0.004,
+                    "turn test: put down on its end by the back wall, the sword leans there (" + Math.round(high[0] * 1000) + " mm high, at rest)");
+        });
+        closeChest();
+        plan.add(Pile::forget); // as after the game's restart: from the file
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(30);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || lay[0] == null) return;
+            Pile.Body b = screen.view().pile.bodies[slot[0]];
+            check(b != null && b.pos.distanceTo(lay[1]) < 0.01 && Math.abs(b.top() - b.bottom() - high[0]) < 0.01, "turn test: the chest opened again, its layout read from the file, the sword leans as it was left ("
+                    + (b == null ? "no body" : Math.round(b.pos.distanceTo(lay[1]) * 1000) + " mm off, " + Math.round((b.top() - b.bottom()) * 1000) + " mm high") + ")");
+        });
+        shot("1_remembered");
+        closeChest();
+    }
+
     private static void clickTest() {
         open("0.5 -60 2.5 180 40", SINGLE);
         wait(25);
@@ -626,7 +887,7 @@ final class Demo {
             }
             int slot = from;
             ItemStack before = screen.getMenu().getSlot(slot).getItem().copy();
-            turn[0] = screen.view().pile.bodies[slot].yaw;
+            turn[0] = screen.view().pile.bodies[slot].yaw();
             // Pointed at, an item is lifted: wherever the mouse finds it lying, it must find it lifted too.
             Pile pile = screen.view().pile;
             Pile.Body body = pile.bodies[slot];
@@ -653,7 +914,7 @@ final class Demo {
             if (cells == null) fail("click test: no bare floor at an empty slot's cell");
             else pointAt(screen.view().cellCenter(to[0] = cells[0]));
         });
-        wait(8);
+        wait(20); // the hand comes to rest over the bare floor
         shot("1_carrying");
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || to[0] < 0) return;
@@ -667,8 +928,8 @@ final class Demo {
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || to[0] < 0) return;
             Pile.Body b = screen.view().pile.bodies[to[0]];
-            check(b != null && Math.abs(net.minecraft.util.Mth.degreesDifference(b.yaw, turn[0])) < 1,
-                    "click test: put down, the item is turned as it lay before (" + (b == null ? "no body" : Math.round(b.yaw) + " and " + Math.round(turn[0])) + ")");
+            check(b != null && Math.abs(net.minecraft.util.Mth.degreesDifference(b.yaw(), turn[0])) < 10,
+                    "click test: put down, the item is turned as it lay before (" + (b == null ? "no body" : Math.round(b.yaw()) + " and " + Math.round(turn[0])) + ")");
         });
         shot("1_drawer");
         closeChest();
@@ -724,8 +985,8 @@ final class Demo {
             for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.IRON_SWORD)) at = i;
             check(screen.getMenu().getCarried().isEmpty() && at >= 0, "throw test: the thrown sword landed, in slot " + at);
             Pile.Body b = at < 0 ? null : screen.view().pile.bodies[at];
-            check(b != null && b.tumble % 180 == 0 && b.bottom() > screen.view().interior().minY - 0.002,
-                    "throw test: it lies flat, not in the floor (" + (b == null ? "no body" : "tumble " + b.tumble + ", "
+            check(b != null && b.rigid.vel.length() < 0.3 && b.bottom() > screen.view().interior().minY - 0.004,
+                    "throw test: it lies still, not in the floor (" + (b == null ? "no body" : Math.round((b.top() - b.bottom()) * 1000) + " mm high, "
                             + Math.round((b.bottom() - screen.view().interior().minY) * 1000) + " mm over it") + ")");
         });
         shot("1_after_throw");
@@ -954,7 +1215,7 @@ final class Demo {
         int at = rod(screen);
         screen.slotClicked(screen.getMenu().getSlot(at), at, 0, net.minecraft.world.inventory.ClickType.PICKUP);
         Vec3 front = Vec3.atLowerCornerOf(view.facing.getNormal());
-        view.pile.throwItem(screen.getMenu().getCarried(), view.interior().getCenter(), front.scale(forward).add(0, up, 0), 0, 0);
+        view.pile.throwItem(screen.getMenu().getCarried(), view.interior().getCenter(), front.scale(forward).add(0, up, 0));
     }
 
     /** At a slot's item; -1: off the chest, at the screen's corner. */
