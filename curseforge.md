@@ -102,6 +102,9 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 
 ## Файл (Upload File)
 
+Файлы загружает `python tools/publish.py`: берёт собранные jar, ченчлог из `CHANGELOG.md`, показывает, что и куда пойдёт, и ждёт
+«да». `--check` только показывает. Ниже те же поля для загрузки руками. Текст страницы через API не меняется.
+
 - File: `build/libs/hollowchests-1.0.0.jar`
 - Display Name: `Hollow Chests 1.0.0` (по умолчанию подставится имя файла — тоже годится)
 - Release Type: **Release**
@@ -121,26 +124,4 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 
 NeoForge для 26.4 сам ещё бета, поэтому этому файлу лучше поставить Release Type **Beta**.
 
-- Changelog:
-
-1.1.1 (файлы в таблице выше, Display Name `Hollow Chests 1.1.1 (NeoForge 1.21.1)` и так далее):
-
-```
-- Fixed: the game crashed at a chest with Entity Model Features and a resource pack that changes the chest model (Fresh Animations extensions).
-- Fixed: with Punchy! its hands were drawn over the open chest next to the mod's own.
-- Fixed: with Punchy! Moves a chest opened in third person was out of view.
-- Fixed: the light spot under an item was cut off at the middle of a double chest.
-```
-
-1.1.0 (файл `build/libs/hollowchests-1.1.1.jar`, Display Name `Hollow Chests 1.1.0 (NeoForge 1.21.1)`):
-
-```
-- Players see each other rummage in their chests: the open chest with its items, the arm reaching in, the item being moved. Needs the mod on the server too; without it everything works as before.
-- An item you take is held just as it lies now. It used to snap back to a straight pose, often the one it was put down in. A tap of the turn key (R) straightens it; the old way is a setting.
-```
-
-1.0.0:
-
-```
-First release.
-```
+- Changelog: раздел версии в `CHANGELOG.md`

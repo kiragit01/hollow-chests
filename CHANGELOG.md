@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.1.1
+
+- Now for Forge 1.20.1, Fabric 1.20.1, 1.21.1 and 26.4, and NeoForge 26.4 as well.
+- Fixed: the game crashed at a chest with Entity Model Features and a resource pack that changes the chest model (Fresh Animations extensions).
+- Fixed: with Punchy! its hands were drawn over the open chest next to the mod's own.
+- Fixed: with Punchy! Moves a chest opened in third person was out of view.
+- Fixed: the light spot under an item was cut off at the middle of a double chest.
+
+## 1.1.0
+
+- Players see each other rummage in their chests: the open chest with its items, the arm reaching in, the item being moved. Needs the mod on the server too; without it everything works as before.
+- An item you take is held just as it lies now. It used to snap back to a straight pose, often the one it was put down in. A tap of the turn key (R) straightens it; the old way is a setting.
+
+## 1.0.0
+
+First release.
