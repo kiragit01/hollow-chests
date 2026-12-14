@@ -76,7 +76,8 @@ def settings():
     s = {"project": input("Project ID: ").strip(), "token": getpass.getpass("Токен (при вводе не виден): ").strip()}
     if not s["project"].isdigit() or not s["token"]:
         sys.exit("Нужны номер проекта цифрами и токен.")
-    SETTINGS.write_text(json.dumps(s), encoding="utf-8")
+    with os.fdopen(os.open(SETTINGS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # its owner's alone
+        json.dump(s, f)
     return s
 
 
