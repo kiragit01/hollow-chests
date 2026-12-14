@@ -2,6 +2,7 @@ package chest3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,6 +20,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.PlayerEnderChestContainer;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
@@ -148,13 +150,15 @@ public final class Rummage {
                 || container instanceof PlayerEnderChestContainer ender && block instanceof EnderChestBlockEntity chest && ender.isActiveChest(chest));
     }
 
-    /** The stack as it looks from outside: not what is in a shulker box or a bundle, nor what a book says. */
+    /** The stack as it looks from outside: the item, how many, and only those of its components that are drawn. */
     private static ItemStack outside(ItemStack stack) {
-        ItemStack s = stack.copy();
-        s.remove(DataComponents.CONTAINER);
-        s.remove(DataComponents.BUNDLE_CONTENTS);
-        s.remove(DataComponents.WRITABLE_BOOK_CONTENT);
-        s.remove(DataComponents.WRITTEN_BOOK_CONTENT);
+        if (stack.isEmpty()) return ItemStack.EMPTY;
+        ItemStack s = new ItemStack(stack.getItem(), stack.getCount());
+        s.copyFrom(stack, DataComponents.DYED_COLOR, DataComponents.TRIM, DataComponents.CUSTOM_MODEL_DATA, DataComponents.BANNER_PATTERNS,
+                DataComponents.BASE_COLOR, DataComponents.PROFILE, DataComponents.UNBREAKABLE);
+        if (stack.hasFoil()) s.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        PotionContents potion = stack.get(DataComponents.POTION_CONTENTS);
+        if (potion != null) s.set(DataComponents.POTION_CONTENTS, new PotionContents(Optional.empty(), Optional.of(potion.getColor()), List.of())); // its color alone
         return s;
     }
 
