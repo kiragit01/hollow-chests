@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
@@ -95,6 +96,18 @@ public final class ChestView {
 
     /** The chest shown now, or closing; null when the camera is the player's again. Read by the threads that build the level's sections too. */
     @Nullable static volatile ChestView current;
+
+    static {
+        // Punchy draws hands of its own, not stopped by what stops the game's. It is asked by its API (since 3.2b at the latest), here once.
+        if (Platform.isLoaded("punchy")) {
+            try {
+                Class.forName("punchy.api.PunchyApi").getMethod("hideHands", String.class, BooleanSupplier.class)
+                        .invoke(null, Rummage.MODID, (BooleanSupplier) () -> current != null);
+            } catch (ReflectiveOperationException | LinkageError e) {
+                Chest3D.LOGGER.warn("This version of Punchy cannot hide its hands at an open chest", e);
+            }
+        }
+    }
 
     final BlockPos[] blocks;
     final Storage storage;

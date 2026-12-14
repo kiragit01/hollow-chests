@@ -3,6 +3,7 @@ package chest3d;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.object.chest.ChestModel;
 import net.minecraft.client.renderer.MultiblockChestResources;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -33,7 +34,9 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
     ChestViewRenderer(BlockEntityRendererProvider.Context context) {
         super(context);
         sprites = context.sprites();
-        models = LAYERS.map(context::bakeLayer);
+        // The game's own models, not the context's: with Entity Model Features and a pack that changes chests those have no boxes.
+        models = new MultiblockChestResources<>(ChestModel.createSingleBodyLayer().bakeRoot(), ChestModel.createDoubleBodyLeftLayer().bakeRoot(),
+                ChestModel.createDoubleBodyRightLayer().bakeRoot());
         Armor.bake(context);
     }
 

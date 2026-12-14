@@ -10,7 +10,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(Camera.class)
+/** The last of all: other mods with a camera of their own are done by then. */
+@Mixin(value = Camera.class, priority = 2000)
 abstract class CameraMixin {
     @Shadow private Vec3 position;
     @Shadow private float yRot;
