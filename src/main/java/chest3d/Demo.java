@@ -34,6 +34,7 @@ final class Demo {
     static final List<Runnable> plan = new ArrayList<>();
     private static int next, wait;
     private static boolean launched, optionsApplied;
+    private static int entering;
     private static int failures;
 
     /** Waits for the game: a loader may make its mods before there is one. */
@@ -88,6 +89,10 @@ final class Demo {
             if (!launched && mc.getOverlay() == null && (mc.screen instanceof TitleScreen || mc.screen instanceof AccessibilityOnboardingScreen)) {
                 launched = true;
                 openWorld(mc);
+            }
+            if (launched && ++entering == 3600) { // stuck on the way in: nobody is there to see it
+                fail("not in the world after three minutes");
+                mc.stop();
             }
             return;
         }
@@ -226,6 +231,7 @@ final class Demo {
         plan.add(Demo::defaultSizes);
         plan.add(() -> Chest3DConfig.HAND.set(true));
         scene("2_double_cramped", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0), 2);
+        scene("2_double_other_half", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0), 27 + 2); // the light spot lies there too
         scene("3_front_walled", "12.5 -60 2.3 180 40", new BlockPos(12, -60, 0), 6);
         cmd("time set midnight");
         cmd("item replace entity @p weapon.offhand with minecraft:torch");

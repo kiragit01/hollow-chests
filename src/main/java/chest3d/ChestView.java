@@ -145,6 +145,11 @@ public final class ChestView {
     /** The floor under the mouse takes no more: every slot is filled. */
     private boolean noRoom;
     private float glowRadius;
+    /**
+     * The block drawn last in this frame so far, and the one that was in the last frame: the contents are drawn with
+     * that one. With the other half of a double chest its floor would be drawn after the light spot, and over it.
+     */
+    private BlockPos drawnLast, drawsContents;
     /** The carried stack as it shows (less what a drag over slots has dealt out), and how it is drawn. */
     private ItemStack carriedShown = ItemStack.EMPTY;
     private Pile.Look carriedLook;
@@ -157,6 +162,7 @@ public final class ChestView {
 
     ChestView(BlockPos[] blocks, Storage storage, Direction facing, boolean side, @Nullable AbstractContainerMenu menu) {
         this.blocks = blocks;
+        drawnLast = drawsContents = blocks[0];
         this.storage = storage;
         this.facing = facing;
         this.right = facing.getCounterClockWise();
@@ -641,6 +647,7 @@ public final class ChestView {
 
     /** Once a frame while the screen is open: target, items, hands, light; a thrown item that landed is put in a slot. */
     void frame(double mouseX, double mouseY, int guiWidth, int guiHeight, boolean overPanel, ChestViewScreen screen) {
+        drawsContents = drawnLast;
         Minecraft mc = Minecraft.getInstance();
         long now = Util.getMillis();
         float dt = Math.min(0.1f, (now - lastFrame) / 1000f);
@@ -822,10 +829,11 @@ public final class ChestView {
         return (int) (Mth.clamp(block, 0, 15) * 16) | (int) (Mth.clamp(sky, 0, 15) * 16) << 16;
     }
 
-    // ---- drawing, from the block entity renderer of blocks[0]
+    // ---- drawing, from the block entity renderer of one of the blocks
 
     void renderContents(BlockPos pos, PoseStack ps, MultiBufferSource given) {
-        if (!pos.equals(blocks[0])) return;
+        drawnLast = pos;
+        if (!pos.equals(drawsContents)) return;
         MultiBufferSource buffers = ShaderCompat.asEntities(given); // all of this moves
         Vec3 origin = Vec3.atLowerCornerOf(pos);
         if (menu == null) lightUp(Minecraft.getInstance().level);
