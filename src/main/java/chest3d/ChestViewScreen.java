@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
@@ -23,7 +22,7 @@ import org.lwjgl.glfw.GLFW;
  * One click differs: an item put on top of another kind goes into a slot of its own and lies there, not swapped.
  * With physics a quick swing while carrying throws the item instead ({@link ChestView#throwCarried}).
  */
-final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMenu> {
+final class ChestViewScreen extends VanillaScreen {
     private static final int HIDDEN = -10000, OFF_GUI = -20000;
     private static final int SLOT = 18, PAD = 5, GAP = 4, MARGIN = 4;
     static final int PANEL_W = 9 * SLOT + 2 * PAD, PANEL_SHUT = SLOT + 2 * PAD;

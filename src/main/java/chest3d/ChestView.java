@@ -34,7 +34,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.AbstractChestBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
@@ -48,7 +47,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.CollisionContext;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
@@ -465,7 +463,7 @@ public final class ChestView {
         for (Vec3 t : targets) {
             Vec3 in = entry(cam, t.subtract(cam).normalize());
             if (in == null || !inOpening(in, 0.005)) return false; // in through the opening, not through a wall
-            BlockHitResult hit = level.clip(new ClipContext(cam, t, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty()));
+            BlockHitResult hit = level.clip(Mc.sight(cam, t));
             if (hit.getType() != HitResult.Type.MISS && !shows(hit.getBlockPos())) return false;
             for (AABB lid : lids) if (lid.clip(cam, t).isPresent()) return false;
         }
@@ -603,8 +601,7 @@ public final class ChestView {
         double t = 1.5 * o.distanceTo(interior().getCenter());
         Vec3 level = onPlane(o, d, blocks[0].getY() + rim + 0.1);
         if (level != null) t = Math.min(t, o.distanceTo(level));
-        BlockHitResult hit = Minecraft.getInstance().level.clip(new ClipContext(o, o.add(d.scale(t)), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE,
-                CollisionContext.empty()));
+        BlockHitResult hit = Minecraft.getInstance().level.clip(Mc.sight(o, o.add(d.scale(t))));
         if (hit.getType() != HitResult.Type.MISS) {
             Direction n = hit.getDirection();
             // back along the ray until it is 0.12 off the face: under the cursor still, and not in the block
@@ -902,7 +899,7 @@ public final class ChestView {
             float size = flat ? 0.3f : 0.2f;
             ps.pushPose();
             ps.translate(lightHand.x - origin.x, lightHand.y - origin.y, lightHand.z - origin.z);
-            ps.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+            ps.mulPose(Mc.facingCamera());
             ps.translate(0, size * 0.3, 0);
             ps.scale(size, size, size);
             mc.getItemRenderer().renderStatic(lightItem, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
@@ -950,7 +947,7 @@ public final class ChestView {
             String text = String.valueOf(s.getCount());
             ps.pushPose();
             ps.translate(at.x - origin.x, at.y - origin.y + top + 0.035, at.z - origin.z);
-            ps.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+            ps.mulPose(Mc.facingCamera());
             ps.scale(0.004f, -0.004f, 0.004f);
             // a shadow, not a background: in this orientation the background lands in front of the text
             font.drawInBatch(text, -font.width(text) / 2f, 0, 0xFFFFFFFF, true, ps.last().pose(), buffers, Font.DisplayMode.NORMAL,

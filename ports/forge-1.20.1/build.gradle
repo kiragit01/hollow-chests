@@ -1,0 +1,42 @@
+plugins {
+    id 'net.neoforged.moddev.legacyforge'
+}
+
+layered(['1.20', 'forge-1.20.1'], ['NeoForge*.java'], [:])
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+legacyForge {
+    version = '1.20.1-47.4.28'
+    parchment {
+        minecraftVersion = '1.20.1'
+        mappingsVersion = '2023.09.03'
+    }
+    accessTransformers.from file('resources/META-INF/accesstransformer.cfg')
+    runs {
+        demo {
+            client()
+            gameDirectory = project.file('run-demo')
+            programArguments.addAll '--width', '1280', '--height', '720'
+            project.demo.each { k, v -> systemProperty k, v }
+        }
+        ['alice', 'bob'].each { who ->
+            create(who) {
+                client()
+                gameDirectory = project.file('run-' + who)
+                programArguments.addAll '--width', '1280', '--height', '720', '--username', who.capitalize()
+                systemProperty 'chest3d.demo', 'true'
+                systemProperty 'chest3d.demo.exit', 'true'
+                systemProperty 'chest3d.demo.role', who
+            }
+        }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+    }
+    mods {
+        hollowchests { sourceSet(sourceSets.main) }
+    }
+}
+tasks.matching { it.name == 'runServer' }.configureEach { standardInput = System.in }

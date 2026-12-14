@@ -11,13 +11,9 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
-import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
@@ -29,7 +25,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -103,24 +98,14 @@ final class Demo {
 
     private static void openWorld(Minecraft mc) {
         if (!ROLE.isEmpty()) {
-            String address = "127.0.0.1:25599";
-            ConnectScreen.startConnecting(new TitleScreen(), mc, ServerAddress.parseString(address),
-                    new ServerData("demo", address, ServerData.Type.OTHER), false, null);
-            return;
-        }
-        if (mc.getLevelSource().levelExists(WORLD)) {
-            mc.createWorldOpenFlows().openWorld(WORLD, () -> mc.setScreen(new TitleScreen()));
+            Mc.connect("127.0.0.1:25599");
             return;
         }
         GameRules rules = new GameRules();
         rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
         rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
         rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, null);
-        mc.createWorldOpenFlows().createFreshLevel(WORLD,
-                new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, rules, WorldDataConfiguration.DEFAULT),
-                new WorldOptions(0, false, false),
-                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
-                new TitleScreen());
+        Mc.openWorld(WORLD, new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, rules, WorldDataConfiguration.DEFAULT), new WorldOptions(0, false, false));
     }
 
     // ---- the plan (flat world: the ground's top is y = -61, blocks stand at y = -60)

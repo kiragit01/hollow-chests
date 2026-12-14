@@ -1,0 +1,30 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+layered(['1.20', 'fabric', 'fabric-1.20.1'], ['NeoForge*.java'],
+        [minecraft_version: '1.20.1', fabric_api: '0.90.0', java_version: 17])
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+repositories {
+    maven { url = 'https://maven.parchmentmc.org' }
+}
+
+ext.fabricApi = '0.92.13+1.20.1'
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.20.1'
+    mappings loom.layered {
+        officialMojangMappings()
+        parchment('org.parchmentmc.data:parchment-1.20.1:2023.09.03@zip')
+    }
+    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+    modImplementation "net.fabricmc.fabric-api:fabric-api:$fabricApi"
+}
+
+ext.shaders = ['sodium:mc1.20.1-0.5.13-fabric', 'iris:1.7.6+1.20.1']
+apply from: '../fabric/runs.gradle'
+
+// Loom runs the game with a newer LWJGL than the launcher does, and Sodium would stop at that
+tasks.named('runProdDemo') { jvmArgs.add '-Dsodium.checks.issue2561=false' }

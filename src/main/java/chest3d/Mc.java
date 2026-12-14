@@ -7,7 +7,11 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
@@ -15,6 +19,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
@@ -27,6 +32,13 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.armortrim.ArmorTrim;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** What the game's versions have differently, for Minecraft 1.21.1. The ports (ports/) bring a file of this name of their own. */
@@ -49,8 +61,18 @@ final class Mc {
         vc.addVertex(pose, x, y, z);
     }
 
+    /** Turns what faces +z to the camera. */
+    static Quaternionf facingCamera() {
+        return Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation();
+    }
+
     static float partialTick() {
         return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+    }
+
+    /** What a look from here to there meets. */
+    static ClipContext sight(Vec3 from, Vec3 to) {
+        return new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty());
     }
 
     /** Whether the two stack: the same item with the same data. */
@@ -112,8 +134,22 @@ final class Mc {
         if (s.hasFoil()) model.renderToBuffer(ps, buffers.getBuffer(RenderType.armorEntityGlint()), light, OverlayTexture.NO_OVERLAY);
     }
 
-    // ---- for the demo: how the commands of this version are written
+    // ---- for the demo
 
+    static void connect(String address) {
+        ConnectScreen.startConnecting(new TitleScreen(), Minecraft.getInstance(), ServerAddress.parseString(address), new ServerData("demo", address, ServerData.Type.OTHER), false, null);
+    }
+
+    /** The world of this name; a new flat one if there is none. */
+    static void openWorld(String name, LevelSettings settings, WorldOptions options) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getLevelSource().levelExists(name)) mc.createWorldOpenFlows().openWorld(name, () -> mc.setScreen(new TitleScreen()));
+        else mc.createWorldOpenFlows().createFreshLevel(name, settings, options,
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                new TitleScreen());
+    }
+
+    /** An item in a block's data. */
     static String stackNbt(int slot, String item, int count) {
         return "{Slot:" + slot + "b,id:\"" + item + "\",count:" + count + "}";
     }
