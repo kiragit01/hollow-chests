@@ -20,7 +20,7 @@ BUILDS = [
     ("fabric-1.21.1", "1.21.1", "Fabric", 21, "release"),
     ("forge-1.20.1", "1.20.1", "Forge", 17, "release"),
     ("fabric-1.20.1", "1.20.1", "Fabric", 17, "release"),
-    ("neoforge-26.4", "26.4", "NeoForge", 25, "beta"),  # NeoForge for 26.4 is a beta itself
+    ("neoforge-26.4", "26.4", "NeoForge", 25, "release"),
     ("fabric-26.4", "26.4", "Fabric", 25, "release"),
 ]
 

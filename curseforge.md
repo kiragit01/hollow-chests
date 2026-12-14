@@ -122,6 +122,4 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 | `ports/neoforge-26.4/build/libs/hollowchests-neoforge-26.4-1.1.1.jar` | 26.4 | NeoForge | 25 |
 | `ports/fabric-26.4/build/libs/hollowchests-fabric-26.4-1.1.1.jar` | 26.4 | Fabric | 25 |
 
-NeoForge для 26.4 сам ещё бета, поэтому этому файлу лучше поставить Release Type **Beta**.
-
 - Changelog: раздел версии в `CHANGELOG.md`
