@@ -12,7 +12,6 @@ import java.util.function.Supplier;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.opengl.GL11;
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -174,10 +173,8 @@ final class Film {
         long times = live ? (System.nanoTime() - lastFrame) / FRAME : 1;
         if (times == 0) return;
         lastFrame += times * FRAME;
-        Minecraft.getInstance().getMainRenderTarget().bindRead();
-        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
         pixels.clear();
-        GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        McDemo.readFrame(pixels);
         try {
             for (long i = 0; i < times; i++) {
                 pixels.rewind();

@@ -1,7 +1,7 @@
 package chest3d;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
+import javax.annotation.Nullable;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -12,7 +12,6 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * The chest menu shown in the world: the chest's items lie in the chest, the player's inventory is a drawer at the
@@ -60,10 +59,9 @@ final class ChestViewScreen extends VanillaScreen {
 
     /** {@code menu}: the storage's slots first, then the player's 27 and the hotbar's 9, as the vanilla chest and shulker box menus are. */
     ChestViewScreen(AbstractContainerMenu menu, Inventory inventory, Component title, ChestView view) {
-        super(menu, inventory, title);
+        super(menu, inventory, title, 114 + (menu.slots.size() - 36) / 9 * 18); // the vanilla box, for its "clicked outside" test
         this.view = view;
         this.chestSlots = menu.slots.size() - 36;
-        this.imageHeight = 114 + chestSlots / 9 * 18; // the vanilla box, for its "clicked outside" test
     }
 
     @Override
@@ -126,16 +124,16 @@ final class ChestViewScreen extends VanillaScreen {
      */
     ItemStack shown(Slot slot) {
         ItemStack carried = menu.getCarried();
-        if (!isQuickCrafting || carried.isEmpty() || !quickCraftSlots.contains(slot)) return slot.getItem();
+        if (!dealtTo(slot) || carried.isEmpty()) return slot.getItem();
         int max = Math.min(carried.getMaxStackSize(), slot.getMaxStackSize(carried));
-        int dealt = AbstractContainerMenu.getQuickCraftPlaceCount(quickCraftSlots, quickCraftingType, carried);
+        int dealt = share(carried);
         return carried.copyWithCount(Math.min(dealt + slot.getItem().getCount(), max));
     }
 
     /** The carried stack as it shows: less what a drag in progress has dealt out. */
     ItemStack shownCarried() {
         ItemStack carried = menu.getCarried();
-        return isQuickCrafting && !quickCraftSlots.isEmpty() && !carried.isEmpty() ? carried.copyWithCount(quickCraftingRemainder) : carried;
+        return dealing() > 0 && !carried.isEmpty() ? carried.copyWithCount(remainder()) : carried;
     }
 
     /** How many of the chest's slots are taken, as shown: with what a drag in progress has dealt out. */
@@ -160,7 +158,7 @@ final class ChestViewScreen extends VanillaScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (!Chest3D.TURN.matches(keyCode, scanCode)) return super.keyPressed(keyCode, scanCode, modifiers);
+        if (!Mc.matches(Chest3D.TURN, keyCode, scanCode)) return super.keyPressed(keyCode, scanCode, modifiers);
         if (!turning && view.carriedPos != null) {
             turning = true;
             turnedBy = 0;
@@ -170,8 +168,7 @@ final class ChestViewScreen extends VanillaScreen {
             // The mouse is the game's while it turns the item: hidden, and never at the screen's edge. (Not in a window
             // without the focus: the demo's, with somebody else at the machine.)
             if (grabbed = minecraft.isWindowActive()) {
-                InputConstants.grabOrReleaseMouse(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR_DISABLED, minecraft.mouseHandler.xpos(),
-                        minecraft.mouseHandler.ypos());
+                Mc.hideMouse();
                 skipMove = true; // the hidden mouse is counted from where it is first heard of
             }
         }
@@ -180,7 +177,7 @@ final class ChestViewScreen extends VanillaScreen {
 
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
-        if (!turning || !Chest3D.TURN.matches(keyCode, scanCode)) return super.keyReleased(keyCode, scanCode, modifiers);
+        if (!turning || !Mc.matches(Chest3D.TURN, keyCode, scanCode)) return super.keyReleased(keyCode, scanCode, modifiers);
         endTurn();
         return true;
     }
@@ -197,14 +194,24 @@ final class ChestViewScreen extends VanillaScreen {
         // The mouse back to where the item is held. Until the game hears of it there, it counts as being there: where
         // the hidden mouse went is nowhere for the item to jump to (the inventory, say), and no swing that throws it.
         Window window = minecraft.getWindow();
-        InputConstants.grabOrReleaseMouse(window.getWindow(), GLFW.GLFW_CURSOR_NORMAL, turnX * window.getScreenWidth() / width,
-                turnY * window.getScreenHeight() / height);
+        Mc.showMouse(turnX * window.getScreenWidth() / width, turnY * window.getScreenHeight() / height);
         settleUntil = Util.getMillis() + SETTLE_MS;
     }
 
     /** The mouse is not where it counts as being: the turn key is held, or was a moment ago. */
     private boolean frozen() {
         return turning || Util.getMillis() < settleUntil;
+    }
+
+    /** The mouse is hidden, and all its ways are the carried item's turns. */
+    boolean hasMouse() {
+        return turning && grabbed;
+    }
+
+    /** For a game that tells of the hidden mouse only how far it went (GUI pixels). */
+    void mouseMovedBy(double x, double y) {
+        skipMove = false;
+        mouseMoved(lastX + x, lastY + y);
     }
 
     @Override
@@ -304,40 +311,37 @@ final class ChestViewScreen extends VanillaScreen {
         if (floor && lastSpread != null && t.point().distanceTo(lastSpread) < SPREAD_STEP) p = new double[]{leftPos + 1, topPos + 1};
         // The first slot of a drag takes the item as it is held, where it is held: a click with a shake of the mouse is a
         // drag over one slot, and the item put down so lay flat under the mouse all at once.
-        else if (floor) view.expectDrop(t.slot(), quickCraftSlots.isEmpty() && view.pile.held != null && !view.pile.parked ? null : t.point().add(0, 0.06, 0));
-        int before = quickCraftSlots.size();
+        else if (floor) view.expectDrop(t.slot(), taken() == 0 && view.pile.held != null && !view.pile.parked ? null : t.point().add(0, 0.06, 0));
+        int before = taken();
         boolean handled = super.mouseDragged(p[0], p[1], button, dragX, dragY);
-        if (floor && quickCraftSlots.size() > before) lastSpread = t.point();
+        if (floor && taken() > before) lastSpread = t.point();
         return handled;
     }
 
     /** Every click goes through here: the pile shows what a click moved without the hand, see {@link Pile#moved}. */
     @Override
-    protected void slotClicked(Slot slot, int slotId, int mouseButton, ClickType type) {
+    protected void clicked(@Nullable Slot slot, int slotId, int mouseButton, ClickType type) {
         ItemStack[] before = new ItemStack[chestSlots];
         for (int i = 0; i < chestSlots; i++) before[i] = menu.getSlot(i).getItem().copy();
-        super.slotClicked(slot, slotId, mouseButton, type);
+        super.clicked(slot, slotId, mouseButton, type);
         view.pile.moved(view, type, before);
     }
 
     /** For the view: a thrown item landed, into this slot. */
     void place(int slot) {
-        slotClicked(menu.getSlot(slot), slot, 0, ClickType.PICKUP);
+        clicked(menu.getSlot(slot), slot, 0, ClickType.PICKUP);
     }
 
     /** For the view: a thrown item left the chest, into the world. */
     void throwOut() {
-        slotClicked(null, -999, 0, ClickType.PICKUP);
+        clicked(null, -999, 0, ClickType.PICKUP);
     }
 
     // ---- drawing
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        InputConstants.Key key = Platform.keyOf(Chest3D.TURN);
-        if (turning && grabbed && key.getType() == InputConstants.Type.KEYSYM && !InputConstants.isKeyDown(minecraft.getWindow().getWindow(), key.getValue())) {
-            endTurn();
-        }
+        if (turning && grabbed && Mc.released(Platform.keyOf(Chest3D.TURN))) endTurn();
         if (frozen()) {
             mouseX = (int) turnX;
             mouseY = (int) turnY;
@@ -359,18 +363,15 @@ final class ChestViewScreen extends VanillaScreen {
         // or below as the cursor's sprite, over the inventory panel.
         super.render(graphics, (int) p[0], (int) p[1], partialTick);
         ItemStack carried = shownCarried();
-        if (hoveredSlot != null && hoveredSlot.index >= chestSlots) {
-            int[] b = slotBox(hoveredSlot.index);
+        Slot pointed = pointedSlot();
+        if (pointed != null && pointed.index >= chestSlots) {
+            int[] b = slotBox(pointed.index);
             graphics.fill(b[0] + 1, b[1] + 1, b[0] + SLOT - 1, b[1] + SLOT - 1, 0x50FFFFFF);
         }
         if (!carried.isEmpty() && view.carriedPos == null && view.pile.flying == null) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(0, 0, 232);
-            graphics.renderItem(carried, mouseX - 8, mouseY - 8);
-            graphics.renderItemDecorations(font, carried, mouseX - 8, mouseY - 8);
-            graphics.pose().popPose();
+            drawCarried(graphics, carried, mouseX - 8, mouseY - 8);
         }
-        renderTooltip(graphics, mouseX, mouseY);
+        drawTooltip(graphics, mouseX, mouseY);
         // The title, and how many of the slots are taken: lying loose, the items do not show how much room is left.
         int alpha = (int) (view.blend() * 200) + 30, used = used();
         graphics.drawString(font, title, 10, 10, alpha << 24 | 0xFFFFFF, true);
@@ -379,12 +380,7 @@ final class ChestViewScreen extends VanillaScreen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBg(graphics, partialTick, mouseX, mouseY); // no blur or dimming: the world is the GUI
-    }
-
-    @Override
-    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+    protected void drawPanel(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         int x = panelX(), top = panelTop(), bottom = panelBottom();
         graphics.fill(x, top, x + PANEL_W, bottom, 0xB0101010);
         graphics.renderOutline(x, top, PANEL_W, bottom - top, 0x30FFFFFF);
@@ -402,12 +398,6 @@ final class ChestViewScreen extends VanillaScreen {
         }
         graphics.disableScissor();
     }
-
-    @Override
-    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {}
-
-    @Override
-    protected void renderSlot(GuiGraphics graphics, Slot slot) {}
 
     @Override
     public void removed() {

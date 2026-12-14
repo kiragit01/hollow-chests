@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+iconFile="hollowchests.png"
+description='''
+Chests, ender chests, barrels and shulker boxes open in the world: the camera leans in, the box is hollow and the items lie loose inside it, lit by the world; the player's hand takes them, puts them down and throws them.
+Works on any server; installed there too, players see each other rummage in their chests. Sneak while opening for the plain screen.
+'''
+
+[[mixins]]
+config="hollowchests.mixins.json"
+
+[[dependencies.${mod_id}]]
+modId="neoforge"
+type="required"
+versionRange="[26.4.0.0-beta,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="minecraft"
+type="required"
+versionRange="[26.4,26.5)"
+ordering="NONE"
+side="BOTH"

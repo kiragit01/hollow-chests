@@ -16,9 +16,10 @@ subprojects {
 
     /**
      * The port's sources: the mod's own (../src), less the files in {@code without}, with the files of each of
-     * {@code layers} (folders of ports/) put over them, the later over the earlier.
+     * {@code layers} (folders of ports/) put over them, the later over the earlier. {@code renames}: pattern to
+     * replacement, on every line of the mod's own.
      */
-    ext.layered = { List<String> layers, List<String> without, Map<String, Object> facts ->
+    ext.layered = { List<String> layers, List<String> without, Map<String, Object> facts, List<List<String>> renames = [] ->
         def merge = { String kind, List<String> minus ->
             def folders = ["../src/main/$kind"] + layers.collect { "$it/$kind" }
             tasks.register("merge${kind.capitalize()}", Sync) {
@@ -27,9 +28,11 @@ subprojects {
                     def over = folders.drop(i + 1).collect { rootProject.file(it) }
                     from(rootProject.file(folder)) {
                         if (i == 0) exclude minus
+                        if (i == 0 && kind == 'java' && renames) filter { String line -> renames.inject(line) { l, r -> l.replaceAll(r[0], r[1]) } }
                         exclude { e -> !e.directory && over.any { new File(it, e.path).exists() } }
                     }
                 }
+                inputs.property('renames', renames.toString())
                 into layout.buildDirectory.dir("merged/$kind")
             }
         }

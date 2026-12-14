@@ -1,0 +1,24 @@
+package chest3d;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.world.InteractionResult;
+
+/** The client's side, for Fabric: {@link Chest3D} and {@link Onlooker} bound to its events; the camera, the hands and the rest by the mixins both loaders share. */
+public final class FabricClient implements ClientModInitializer {
+    @Override
+    public void onInitializeClient() {
+        Chest3DConfig.load();
+        KeyMappingHelper.registerKeyMapping(Chest3D.TURN);
+        BarrelModel.register();
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (level.isClientSide()) Chest3D.used(hit.getBlockPos());
+            return InteractionResult.PASS;
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> Onlooker.tick());
+        FabricMod.hearShown();
+        if (Boolean.getBoolean("chest3d.demo")) Demo.start();
+    }
+}
