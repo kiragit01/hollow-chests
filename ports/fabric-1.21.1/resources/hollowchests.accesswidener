@@ -7,3 +7,5 @@ accessible	class	net/minecraft/client/model/geom/ModelPart$Vertex
 # The screen shows a stack's share while it is dragged over slots.
 accessible	field	net/minecraft/client/gui/screens/inventory/AbstractContainerScreen	quickCraftingType	I
 accessible	field	net/minecraft/client/gui/screens/inventory/AbstractContainerScreen	quickCraftingRemainder	I
+# The renderer of another mod's chest is put another in its place (ModStorages).
+accessible	field	net/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher	renderers	Ljava/util/Map;

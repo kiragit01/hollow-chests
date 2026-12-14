@@ -1,13 +1,14 @@
 package chest3d;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import javax.annotation.Nullable;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -19,14 +20,31 @@ import org.joml.Vector3f;
  * open at: its lid's when it lies on its side, else the upper one.
  * Other barrels are not touched.
  */
-final class BarrelViewRenderer implements BlockEntityRenderer<BarrelBlockEntity> {
-    BarrelViewRenderer(BlockEntityRendererProvider.Context context) {}
+final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRenderer<T> {
+    /** The renderer another mod's barrel has besides its model; null: none, as the game's own. */
+    @Nullable private final BlockEntityRenderer<T> original;
+
+    BarrelViewRenderer(BlockEntityRendererProvider.Context context) {
+        this((BlockEntityRenderer<T>) null);
+    }
+
+    BarrelViewRenderer(@Nullable BlockEntityRenderer<T> original) {
+        this.original = original;
+    }
+
+    /** Whether the barrel's model is a plain cube, to be drawn hollow. */
+    static boolean draws(BlockState state) {
+        return HollowChest.faces(state, new Quaternionf()) != null;
+    }
 
     @Override
-    public void render(BarrelBlockEntity barrel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
+    public void render(T barrel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
         BlockPos pos = barrel.getBlockPos();
         ChestView view = ChestView.at(pos);
-        if (view == null || view.storage != ChestView.Storage.BARREL) return;
+        if (view == null || view.storage != ChestView.Storage.BARREL) {
+            if (original != null) original.render(barrel, partialTick, poseStack, buffers, light, overlay);
+            return;
+        }
         BlockState state = barrel.getBlockState();
         // The hollow box is open at its top: one open at its front is that box lying on its back.
         Quaternionf turn = view.open().getRotation();

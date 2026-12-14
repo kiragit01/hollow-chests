@@ -9,3 +9,5 @@ accessible	field	net/minecraft/client/gui/screens/inventory/AbstractContainerScr
 accessible	field	net/minecraft/client/gui/screens/inventory/AbstractContainerScreen	quickCraftingRemainder	I
 # Its slots are far off screen and need no drawing.
 extendable	method	net/minecraft/client/gui/screens/inventory/AbstractContainerScreen	renderSlot	(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/world/inventory/Slot;)V
+# The renderer of another mod's chest is put another in its place (ModStorages).
+accessible	field	net/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher	renderers	Ljava/util/Map;

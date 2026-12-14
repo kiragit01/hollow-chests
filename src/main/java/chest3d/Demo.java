@@ -128,6 +128,10 @@ final class Demo {
             icon();
             return;
         }
+        if (Boolean.getBoolean("chest3d.demo.mods")) {
+            mods();
+            return;
+        }
         String films = System.getProperty("chest3d.demo.film", "");
         if (!films.isEmpty()) {
             DemoFilms.films(List.of(films.split(",")));
@@ -291,6 +295,40 @@ final class Demo {
         finish();
     }
 
+    /**
+     * gradlew runDemo -Pchest3d_mods=true: the chests and barrels of other mods, eight of a mod at most and the first two
+     * double as well: each opened and shot; which are shown in the world, and that those have all their items in it.
+     */
+    private static void mods() {
+        plan.add(() -> {
+            java.util.Map<String, Integer> of = new java.util.HashMap<>();
+            int x = 0;
+            for (net.minecraft.world.level.block.Block block : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
+                var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
+                if (id.getNamespace().equals("minecraft") || !(block instanceof net.minecraft.world.level.block.AbstractChestBlock<?> || block instanceof net.minecraft.world.level.block.BarrelBlock
+                        || block instanceof net.minecraft.world.level.block.ShulkerBoxBlock)) continue;
+                int n = of.merge(id.getNamespace(), 1, Integer::sum);
+                if (n > 8) continue;
+                boolean barrel = block instanceof net.minecraft.world.level.block.BarrelBlock;
+                boolean two = n <= 2 && block instanceof net.minecraft.world.level.block.ChestBlock;
+                for (int halves = 1; halves <= (two ? 2 : 1); halves++) {
+                    x += 6;
+                    BlockPos at = new BlockPos(x, -60, 20);
+                    String name = "m_" + id.getNamespace() + "_" + id.getPath() + (halves == 2 ? "_double" : ""), facing = barrel ? "[facing=up]" : block instanceof net.minecraft.world.level.block.ChestBlock
+                            ? "[facing=south" + (halves == 2 ? ",type=right]" : "]") : "";
+                    cmd("fill " + (x - 2) + " -60 18 " + (x + 3) + " -57 24 air");
+                    cmd("setblock " + x + " -60 20 " + id + facing);
+                    if (halves == 2) cmd("setblock " + (x + 1) + " -60 20 " + id + "[facing=south,type=left]");
+                    DemoFilms.put(x + " -60 20", 3, Items.DIAMOND, 12, Items.IRON_SWORD, 1, Items.APPLE, 5, Items.OAK_LOG, 64);
+                    if (halves == 2) DemoFilms.put((x + 1) + " -60 20", 3, Items.CARROT, 12, Items.PUMPKIN, 3);
+                    shot(name + "_shut");
+                    scene(name, (x + halves / 2.0) + " -60 22.5 180 40", at, 0);
+                }
+            }
+            finish();
+        });
+    }
+
     private static void open(String tp, BlockPos chest) {
         cmd("tp @p " + tp);
         wait(10);
@@ -303,7 +341,8 @@ final class Demo {
 
     private static void closeChest() {
         plan.add(() -> {
-            if (Minecraft.getInstance().screen instanceof ChestViewScreen) Minecraft.getInstance().player.closeContainer();
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer(); // another mod's chest may have come up in a plain screen
         });
         wait(15);
     }

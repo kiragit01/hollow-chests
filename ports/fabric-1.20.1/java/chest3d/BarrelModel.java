@@ -11,7 +11,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** A barrel's block model: nothing where the barrel is open in the world, its renderer draws it hollow then. */
@@ -27,7 +27,7 @@ public final class BarrelModel extends ForwardingBakedModel {
 
     static void register() {
         ModelLoadingPlugin.register(plugin -> plugin.modifyModelAfterBake().register((model, context) ->
-                model != null && context.id() instanceof ModelResourceLocation id && BuiltInRegistries.BLOCK.getKey(Blocks.BARREL).equals(new ResourceLocation(id.getNamespace(), id.getPath()))
+                model != null && context.id() instanceof ModelResourceLocation id && BuiltInRegistries.BLOCK.get(new ResourceLocation(id.getNamespace(), id.getPath())) instanceof BarrelBlock
                         && !id.getVariant().equals("inventory") ? new BarrelModel(model) : model));
     }
 

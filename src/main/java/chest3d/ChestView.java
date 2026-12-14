@@ -240,6 +240,7 @@ public final class ChestView {
         } else {
             return null;
         }
+        for (BlockPos block : blocks) if (!ModStorages.shown(level, block, facing)) return null;
         return new ChestView(blocks, storage, facing, side, menu);
     }
 

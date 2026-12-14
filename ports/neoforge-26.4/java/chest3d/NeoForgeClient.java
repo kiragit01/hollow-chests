@@ -6,7 +6,9 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -44,7 +46,8 @@ public final class NeoForgeClient {
 
     /** An open barrel is drawn hollow by its renderer: its block models are to draw nothing then. */
     private static void wrapModels(ModelEvent.ModifyBakingResult event) {
-        for (BlockState state : Blocks.BARREL.getStateDefinition().getPossibleStates()) {
+        // other mods' barrels too, see ModStorages
+        for (Block block : BuiltInRegistries.BLOCK) if (block instanceof BarrelBlock) for (BlockState state : block.getStateDefinition().getPossibleStates()) {
             event.getBakingResult().blockStateModels().computeIfPresent(state, (s, model) -> new BarrelModel(model));
         }
     }

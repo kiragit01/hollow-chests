@@ -9,7 +9,7 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** A barrel's block model: nothing where the barrel is open in the world, its renderer draws it hollow then. */
@@ -20,7 +20,7 @@ final class BarrelModel extends WrapperBlockStateModel {
 
     static void register() {
         ModelLoadingPlugin.register(plugin -> plugin.modifyBlockModelAfterBake().register((model, context) ->
-                context.state().is(Blocks.BARREL) ? new BarrelModel(model) : model));
+                context.state().getBlock() instanceof BarrelBlock ? new BarrelModel(model) : model));
     }
 
     @Override

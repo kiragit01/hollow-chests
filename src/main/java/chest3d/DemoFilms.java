@@ -300,7 +300,7 @@ final class DemoFilms {
     // ---- two players
 
     /** Item/count pairs into every {@code step}th slot, a command each: before 1.20.5 a player's command has 256 letters at most. */
-    private static void put(String storage, int step, Object... pairs) {
+    static void put(String storage, int step, Object... pairs) {
         for (int i = 0; i < pairs.length; i += 2) {
             cmd("item replace block " + storage + " container." + i / 2 * step + " with " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey((Item) pairs[i]) + " " + pairs[i + 1]);
         }

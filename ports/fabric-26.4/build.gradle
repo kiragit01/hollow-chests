@@ -3,7 +3,7 @@ plugins {
 }
 
 apply from: '../26/renames.gradle'
-layered(['26', 'fabric-26.4'], ['NeoForge*.java'],
+layered(['26', 'fabric-26.4'], ['NeoForge*.java', 'ModChestRenderer.java', 'Tape.java'],
         [minecraft_version: '>=26.4- <26.5-', fabric_api: '0.169.3', java_version: 25], renames)
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
