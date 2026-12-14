@@ -90,6 +90,9 @@ final class Demo {
                 launched = true;
                 openWorld(mc);
             }
+            // On 1.20.1 the game's own network code now and then stops reading as it logs in (two threads switch the channel's
+            // reading off and on, the socket is left unread); it gives up after 30 seconds. Then once more.
+            if (launched && !ROLE.isEmpty() && entering % 300 == 299) openWorld(mc);
             if (launched && ++entering == 3600) { // stuck on the way in: nobody is there to see it
                 fail("not in the world after three minutes");
                 mc.stop();
