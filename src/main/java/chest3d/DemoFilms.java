@@ -299,6 +299,13 @@ final class DemoFilms {
 
     // ---- two players
 
+    /** Item/count pairs into every {@code step}th slot, a command each: before 1.20.5 a player's command has 256 letters at most. */
+    private static void put(String storage, int step, Object... pairs) {
+        for (int i = 0; i < pairs.length; i += 2) {
+            cmd("item replace block " + storage + " container." + i / 2 * step + " with " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey((Item) pairs[i]) + " " + pairs[i + 1]);
+        }
+    }
+
     /**
      * Alice rummages in a double chest, a barrel on its side and an ender chest; Bob looks on, films it, and checks
      * what he sees: the items lying there (none of an ender chest: they are hers), what she carries on the move, and
@@ -317,10 +324,12 @@ final class DemoFilms {
             for (int[] t : new int[][]{{-6, -6}, {-2, -9}, {4, -8}, {10, -7}, {-6, 0}, {-8, 4}, {-5, 7}}) cmd("place feature minecraft:birch " + t[0] + " -60 " + t[1]);
             for (int i = -9; i < 13; i += 2) cmd("setblock " + i + " -60 " + (-3 - (i & 3)) + " " + (i % 3 == 0 ? "poppy" : "short_grass") + " keep");
             for (int i = 0; i < 24; i++) cmd("setblock " + (-2 - i * 5 % 8) + " -60 " + (i * 7 % 13 - 5) + " " + (i % 5 == 0 ? "oxeye_daisy" : i % 4 == 0 ? "poppy" : "short_grass") + " keep");
-            cmd("setblock 0 -60 0 chest[facing=south,type=right]" + items(0, 2, new Object[]{Items.DIAMOND_PICKAXE, 1, Items.GRASS_BLOCK, 40, Items.GOLD_INGOT, 20, Items.OAK_LOG, 30,
-                    Items.EMERALD, 5, Items.IRON_SWORD, 1, Items.APPLE, 12, Items.DIAMOND, 9, Items.COBBLESTONE, 64, Items.PUMPKIN, 2}).replace("minecraft:", ""));
+            cmd("setblock 0 -60 0 chest[facing=south,type=right]");
             cmd("setblock 1 -60 0 chest[facing=south,type=left]");
-            cmd("setblock 4 -60 0 barrel[facing=south]" + items(0, 3, new Object[]{Items.POTATO, 20, Items.CARROT, 12, Items.PUMPKIN, 5}).replace("minecraft:", ""));
+            put("0 -60 0", 2, Items.DIAMOND_PICKAXE, 1, Items.GRASS_BLOCK, 40, Items.GOLD_INGOT, 20, Items.OAK_LOG, 30,
+                    Items.EMERALD, 5, Items.IRON_SWORD, 1, Items.APPLE, 12, Items.DIAMOND, 9, Items.COBBLESTONE, 64, Items.PUMPKIN, 2);
+            cmd("setblock 4 -60 0 barrel[facing=south]");
+            put("4 -60 0", 3, Items.POTATO, 20, Items.CARROT, 12, Items.PUMPKIN, 5);
             cmd("setblock 8 -60 0 ender_chest[facing=south]");
             cmd("item replace entity @s enderchest.3 with diamond 5");
         }

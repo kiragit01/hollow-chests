@@ -98,14 +98,14 @@ final class Demo {
 
     private static void openWorld(Minecraft mc) {
         if (!ROLE.isEmpty()) {
-            Mc.connect("127.0.0.1:25599");
+            McDemo.connect("127.0.0.1:25599");
             return;
         }
         GameRules rules = new GameRules();
         rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
         rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
         rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, null);
-        Mc.openWorld(WORLD, new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, rules, WorldDataConfiguration.DEFAULT), new WorldOptions(0, false, false));
+        McDemo.openWorld(WORLD, new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, rules, WorldDataConfiguration.DEFAULT), new WorldOptions(0, false, false));
     }
 
     // ---- the plan (flat world: the ground's top is y = -61, blocks stand at y = -60)
@@ -1380,7 +1380,7 @@ final class Demo {
         StringBuilder s = new StringBuilder("{Items:[");
         for (int i = 0; i < pairs.length; i += 2) {
             if (i > 0) s.append(',');
-            s.append(Mc.stackNbt(first + i / 2 * step, net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey((Item) pairs[i]).toString(), (int) pairs[i + 1]));
+            s.append(McDemo.stackNbt(first + i / 2 * step, net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey((Item) pairs[i]).toString(), (int) pairs[i + 1]));
         }
         return s.append("]}").toString();
     }

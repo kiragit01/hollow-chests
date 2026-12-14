@@ -7,17 +7,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.ConnectScreen;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
@@ -33,9 +28,6 @@ import net.minecraft.world.item.TippedArrowItem;
 import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.armortrim.ArmorTrim;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -71,7 +63,7 @@ final class Mc {
 
     /** What a look from here to there meets. */
     static ClipContext sight(Vec3 from, Vec3 to) {
-        return new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, Minecraft.getInstance().player);
+        return new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, Minecraft.getInstance().getCameraEntity());
     }
 
     /** Whether the two stack: the same item with the same data. */
@@ -143,24 +135,5 @@ final class Mc {
 
     private static void layer(HumanoidModel<LivingEntity> model, PoseStack ps, MultiBufferSource buffers, int light, ResourceLocation texture, float r, float g, float b) {
         model.renderToBuffer(ps, buffers.getBuffer(RenderType.armorCutoutNoCull(texture)), light, OverlayTexture.NO_OVERLAY, r, g, b, 1);
-    }
-
-    // ---- for the demo
-
-    static void connect(String address) {
-        ConnectScreen.startConnecting(new TitleScreen(), Minecraft.getInstance(), ServerAddress.parseString(address), new ServerData("demo", address, false), false);
-    }
-
-    /** The world of this name; a new flat one if there is none. */
-    static void openWorld(String name, LevelSettings settings, WorldOptions options) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.getLevelSource().levelExists(name)) mc.createWorldOpenFlows().loadLevel(new TitleScreen(), name);
-        else mc.createWorldOpenFlows().createFreshLevel(name, settings, options,
-                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
-    }
-
-    /** An item in a block's data. */
-    static String stackNbt(int slot, String item, int count) {
-        return "{Slot:" + slot + "b,id:\"" + item + "\",Count:" + count + "b}";
     }
 }

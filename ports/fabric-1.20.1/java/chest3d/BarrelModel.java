@@ -15,9 +15,14 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** A barrel's block model: nothing where the barrel is open in the world, its renderer draws it hollow then. */
-final class BarrelModel extends ForwardingBakedModel {
+public final class BarrelModel extends ForwardingBakedModel {
     private BarrelModel(BakedModel original) {
         wrapped = original;
+    }
+
+    /** For the mixin. */
+    public static boolean hides(BlockPos pos) {
+        return ChestView.hides(pos);
     }
 
     static void register() {

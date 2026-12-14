@@ -12,7 +12,7 @@ legacyForge {
         minecraftVersion = '1.20.1'
         mappingsVersion = '2023.09.03'
     }
-    accessTransformers.from file('resources/META-INF/accesstransformer.cfg')
+    accessTransformers = files('resources/META-INF/accesstransformer.cfg') // named: it would look for it in the merged resources otherwise
     runs {
         demo {
             client()

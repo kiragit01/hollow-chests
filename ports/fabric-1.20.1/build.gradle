@@ -26,5 +26,9 @@ dependencies {
 ext.shaders = ['sodium:mc1.20.1-0.5.13-fabric', 'iris:1.7.6+1.20.1']
 apply from: '../fabric/runs.gradle'
 
+dependencies {
+    modCompileOnly "maven.modrinth:${shaders[0]}" // SodiumBlockRendererMixin
+}
+
 // Loom runs the game with a newer LWJGL than the launcher does, and Sodium would stop at that
 tasks.named('runProdDemo') { jvmArgs.add '-Dsodium.checks.issue2561=false' }
