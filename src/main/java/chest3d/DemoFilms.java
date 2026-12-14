@@ -335,6 +335,7 @@ final class DemoFilms {
             cmd("setblock 8 -60 0 ender_chest[facing=south]");
             cmd("item replace entity @s enderchest.3 with diamond 5");
         }
+        Vec3[][] left = new Vec3[xs.length][];
         for (int n = 0; n < xs.length; n++) {
             int k = n;
             BlockPos at = new BlockPos(xs[k], -60, 0);
@@ -383,13 +384,40 @@ final class DemoFilms {
                     });
                     if (t == 90) Demo.shot("together_" + k);
                 }
-                Demo.until(() -> Film.done() && Onlooker.at(at) == null, 200);
+                Demo.until(() -> {
+                    if (Onlooker.lying(at) > 0) left[k] = Onlooker.places(at);
+                    return Film.done() && Onlooker.at(at) == null;
+                }, 200);
                 plan.add(() -> {
                     Demo.check(most[0] == lying[k] && way[0] > 0.1, "together: at storage " + k + " Bob sees " + most[0] + " items lying (of " + lying[k]
                             + " to be seen), and one carried about, " + Math.round(way[0] * 1000) + " mm");
                     Demo.check(Onlooker.at(at) == null, "together: storage " + k + " is shut again for Bob");
                 });
             }
+        }
+        for (int k = 0; k < 2 && !alice; k++) { // and then Bob opens them himself
+            int n = k;
+            BlockPos at = new BlockPos(xs[n], -60, 0);
+            plan.add(() -> McDemo.hideGui(false));
+            cmd("tp @s " + (xs[n] + (n == 0 ? 1 : 0.5)) + " -60 1.7 180 35");
+            Demo.wait(40);
+            plan.add(() -> use(at));
+            Demo.wait(60);
+            plan.add(() -> {
+                int same = 0;
+                double off = 0;
+                if (Minecraft.getInstance().screen instanceof ChestViewScreen screen && left[n] != null) for (int i = 0; i < screen.view().slots; i++) {
+                    Pile.Body b = screen.view().pile.bodies[i];
+                    if (b == null || left[n][i] == null) continue;
+                    same++;
+                    off = Math.max(off, b.pos.distanceTo(left[n][i]));
+                }
+                Demo.check(same == lying[n] && off < 0.005, "together: Bob opens storage " + n + " himself: " + same + " items (of " + lying[n]
+                        + ") lie as Alice left them, " + Math.round(off * 1000) + " mm off at most");
+            });
+            Demo.shot("together_opened_" + n);
+            plan.add(DemoFilms::shut);
+            Demo.wait(20);
         }
         Demo.finish();
     }

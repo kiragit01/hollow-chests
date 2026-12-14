@@ -79,6 +79,13 @@ final class Onlooker {
     private static long toldFilled;
     private static int ticks;
 
+    /** Asks the server how the items of a chest just opened were left; false: there is nobody to ask. */
+    static boolean ask(ChestView view) {
+        if (!Platform.serverHears()) return false;
+        Platform.tellServer(new Rummage.Report(view.blocks[0], view.facing, true, true, false, 0, null, List.of()));
+        return true;
+    }
+
     private static void tell() {
         Minecraft mc = Minecraft.getInstance();
         ChestView view = mc.screen instanceof ChestViewScreen screen ? screen.view() : null;
@@ -87,10 +94,10 @@ final class Onlooker {
             return;
         }
         if (tellingOf != null && tellingOf != view) {
-            Platform.tellServer(new Rummage.Report(tellingOf.blocks[0], tellingOf.facing, false, 0, null, List.of()));
+            Platform.tellServer(new Rummage.Report(tellingOf.blocks[0], tellingOf.facing, false, false, false, 0, null, List.of()));
             tellingOf = null;
         }
-        if (view == null || mc.level.players().size() < 2) return; // nobody to see it
+        if (view == null || !view.pile.answered) return; // (told with nobody near too: the server keeps how the items lie)
         boolean whole = tellingOf == null || ticks % WHOLE == 0;
         if (!whole && ticks % EVERY != 0) return;
         tellingOf = view;
@@ -106,8 +113,8 @@ final class Onlooker {
             }
             if (!inHand) filled |= 1L << i;
             ItemStack stack = inHand ? view.menu.getCarried() : view.menu.getSlot(i).getItem();
-            Rummage.Place now = new Rummage.Place(inHand ? -1 : i, b.look.size(), b.pos.subtract(origin), new Quaternionf(b.rigid.rot)), was = told[i];
-            if (!whole && was != null && was.size() == now.size() && was.at().distanceToSqr(now.at()) < 1e-6 && Math.abs(was.rot().dot(now.rot())) > 0.99995f
+            Rummage.Place now = new Rummage.Place(inHand ? -1 : i, b.look.size(), b.pos.subtract(origin), new Quaternionf(b.rigid.rot), b.rigid.asleep), was = told[i];
+            if (!whole && was != null && was.size() == now.size() && was.still() == now.still() && was.at().distanceToSqr(now.at()) < 1e-6 && Math.abs(was.rot().dot(now.rot())) > 0.99995f
                     && ItemStack.matches(toldStacks[i], stack)) continue;
             told[i] = now;
             toldStacks[i] = stack.copy();
@@ -118,7 +125,7 @@ final class Onlooker {
         if (!whole && places.isEmpty() && filled == toldFilled && (hand == null || toldHand != null && hand.distanceToSqr(toldHand) < 1e-5)) return;
         toldHand = hand;
         toldFilled = filled;
-        Platform.tellServer(new Rummage.Report(view.blocks[0], view.facing, true, filled, hand, places));
+        Platform.tellServer(new Rummage.Report(view.blocks[0], view.facing, true, false, Chest3DConfig.PHYSICS.get(), filled, hand, places));
     }
 
     // ---- the others', shown
@@ -126,6 +133,11 @@ final class Onlooker {
     static void hear(Rummage.Shown shown) {
         Minecraft mc = Minecraft.getInstance();
         Rummage.Report r = shown.report();
+        if (r.ask()) {
+            ChestView own = mc.screen instanceof ChestViewScreen screen ? screen.view() : null;
+            if (own != null && own.blocks[0].equals(r.pos())) own.pile.answer(own, Vec3.atLowerCornerOf(r.pos()), r.places(), shown.stacks());
+            return;
+        }
         Seen seen = SEEN.get(shown.player());
         if (mc.level == null || !Chest3DConfig.ENABLED.get()) return;
         if (!r.open()) {
@@ -213,6 +225,13 @@ final class Onlooker {
         int n = 0;
         for (Seen seen : SEEN.values()) if (seen.view.shows(pos)) for (int i = 0; i < 54; i++) if (seen.pieces[i] != null) n++;
         return n;
+    }
+
+    /** For the demo: where each of them lies, by slot. */
+    static Vec3[] places(BlockPos pos) {
+        Vec3[] places = new Vec3[54];
+        for (Seen seen : SEEN.values()) if (seen.view.shows(pos)) for (int i = 0; i < 54; i++) if (seen.pieces[i] != null) places[i] = seen.pieces[i].to;
+        return places;
     }
 
     /** For the demo: where what its player carries is shown, or null. */

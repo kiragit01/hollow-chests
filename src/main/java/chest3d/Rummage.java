@@ -33,29 +33,34 @@ public final class Rummage {
     /** How far off a player is shown it, and how far from the block its user can be (blocks). */
     private static final double SEEN_FROM = 48, REACH = 12;
 
-    /** Where an item is, from the chest's block ({@link Report#pos}), how turned, and how large it is drawn. Slot -1: in the hand. */
-    record Place(int slot, float size, Vec3 at, Quaternionf rot) {
+    /** Where an item is, from the chest's block ({@link Report#pos}), how turned, how large it is drawn, and whether it lies at rest. Slot -1: in the hand. */
+    record Place(int slot, float size, Vec3 at, Quaternionf rot, boolean still) {
         private static void write(FriendlyByteBuf b, Place p) {
             b.writeByte(p.slot);
             b.writeFloat(p.size);
             b.writeVector3f(p.at.toVector3f());
             b.writeQuaternion(p.rot);
+            b.writeBoolean(p.still);
         }
 
         private static Place read(FriendlyByteBuf b) {
-            return new Place(b.readByte(), b.readFloat(), new Vec3(b.readVector3f()), b.readQuaternion());
+            return new Place(b.readByte(), b.readFloat(), new Vec3(b.readVector3f()), b.readQuaternion(), b.readBoolean());
         }
     }
 
     /**
      * The chest at {@code pos} as its user has it: which slots have an item lying there ({@code filled}, a bit each),
      * those that have moved or changed since the last report ({@code places}), the hand. {@code open} false: shut.
+     * {@code ask}: only to be told how the items lie there, just opened. {@code laid}: they lie as the player has laid them, to be kept
+     * for the next one (and not in rows, physics off).
      */
-    record Report(BlockPos pos, Direction facing, boolean open, long filled, @Nullable Vec3 hand, List<Place> places) {
+    record Report(BlockPos pos, Direction facing, boolean open, boolean ask, boolean laid, long filled, @Nullable Vec3 hand, List<Place> places) {
         void write(FriendlyByteBuf b) {
             b.writeBlockPos(pos);
             b.writeEnum(facing);
             b.writeBoolean(open);
+            b.writeBoolean(ask);
+            b.writeBoolean(laid);
             b.writeLong(filled);
             b.writeNullable(hand, (o, v) -> o.writeVector3f(v.toVector3f()));
             b.writeVarInt(places.size());
@@ -65,14 +70,14 @@ public final class Rummage {
         static Report read(FriendlyByteBuf b) {
             BlockPos pos = b.readBlockPos();
             Direction facing = b.readEnum(Direction.class);
-            boolean open = b.readBoolean();
+            boolean open = b.readBoolean(), ask = b.readBoolean(), laid = b.readBoolean();
             long filled = b.readLong();
             Vec3 hand = b.readNullable(i -> new Vec3(i.readVector3f()));
             int n = b.readVarInt();
             if (n < 0 || n > MOST + 1) throw new DecoderException("too many items of a chest: " + n);
             List<Place> places = new ArrayList<>();
             while (n-- > 0) places.add(Place.read(b));
-            return new Report(pos, facing, open, filled, hand, places);
+            return new Report(pos, facing, open, ask, laid, filled, hand, places);
         }
 
         /** Nothing in it that would upset whoever draws it. */
@@ -90,7 +95,7 @@ public final class Rummage {
         }
     }
 
-    /** A player's report, with the stacks of its places. */
+    /** A player's report, with the stacks of its places. To that player: what was asked for. */
     record Shown(int player, Report report, List<ItemStack> stacks) {
         void write(FriendlyByteBuf b) {
             b.writeVarInt(player);
@@ -113,10 +118,16 @@ public final class Rummage {
         long filled = 0;
         if (r.open) {
             AbstractContainerMenu menu = player.containerMenu;
-            if (player.isSpectator() || player.isInvisible() || !isOf(menu, player, r.pos)) return;
+            if (player.isSpectator() || !isOf(menu, player, r.pos)) return;
             // an ender chest's insides are its owner's alone: the others see the hand and what it holds, not even which slots are taken
             boolean own = menu.getSlot(0).container instanceof PlayerEnderChestContainer;
             int slots = own ? 0 : Math.min(MOST, menu.slots.size() - 36);
+            LayoutData kept = LayoutData.of(player.serverLevel());
+            if (r.ask) {
+                if (!own) kept.layouts.tell(r.pos, places, stacks);
+                Wire.tell(player, new Shown(player.getId(), new Report(r.pos, r.facing, true, true, false, 0, null, places), stacks));
+                return;
+            }
             for (int i = 0; i < slots; i++) if (menu.getSlot(i).hasItem()) filled |= r.filled & 1L << i;
             if (!menu.getCarried().isEmpty()) filled |= r.filled & 1L << 63;
             for (Place p : r.places) {
@@ -124,8 +135,13 @@ public final class Rummage {
                 places.add(p);
                 stacks.add(Stacks.outside(p.slot < 0 ? menu.getCarried() : menu.getSlot(p.slot).getItem()));
             }
+            if (!own && r.laid) {
+                kept.layouts.keep(r.pos, slots, filled, places, stacks);
+                kept.setDirty();
+            }
+            if (player.isInvisible()) return;
         }
-        Shown shown = new Shown(player.getId(), new Report(r.pos, r.facing, r.open, filled, r.hand, places), stacks);
+        Shown shown = new Shown(player.getId(), new Report(r.pos, r.facing, r.open, false, false, filled, r.hand, places), stacks);
         for (ServerPlayer other : player.serverLevel().players()) {
             if (other != player && other.distanceToSqr(player) < SEEN_FROM * SEEN_FROM && Wire.hears(other)
                     && (!r.open || sees(other, player.getEyePosition()) || sees(other, Vec3.atBottomCenterOf(r.pos).add(0, 1.1, 0)))) {

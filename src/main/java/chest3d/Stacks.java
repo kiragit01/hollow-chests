@@ -1,9 +1,11 @@
 package chest3d;
 
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -45,5 +47,9 @@ final class Stacks {
 
     static List<ItemStack> readStacks(FriendlyByteBuf b) {
         return ItemStack.OPTIONAL_LIST_STREAM_CODEC.decode((RegistryFriendlyByteBuf) b);
+    }
+
+    static Set<String> keys(CompoundTag tag) {
+        return tag.getAllKeys();
     }
 }
