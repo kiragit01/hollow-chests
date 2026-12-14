@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,10 +22,9 @@ import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.ModList;
-import net.minecraftforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-/** What the mod needs of its loader, for Forge on Minecraft 1.20.1. All of it the client's but {@link #hears} and {@link #tell}. */
+/** What the mod needs of its loader, for Forge on Minecraft 1.20.1. The client's side. */
 final class Platform {
     private Platform() {}
 
@@ -70,14 +68,6 @@ final class Platform {
 
     static void tellServer(Rummage.Report report) {
         ForgeMod.CHANNEL.sendToServer(report);
-    }
-
-    static boolean hears(ServerPlayer player) {
-        return ForgeMod.CHANNEL.isRemotePresent(player.connection.connection);
-    }
-
-    static void tell(ServerPlayer player, Rummage.Shown shown) {
-        ForgeMod.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), shown);
     }
 
     // ---- for the demo

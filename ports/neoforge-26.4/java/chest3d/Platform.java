@@ -3,14 +3,12 @@ package chest3d;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /** What the mod needs of its loader, for NeoForge on Minecraft 26. */
 final class Platform {
@@ -39,14 +37,6 @@ final class Platform {
 
     static void tellServer(Rummage.Report report) {
         ClientPacketDistributor.sendToServer(new NeoForgeMod.ReportPayload(report));
-    }
-
-    static boolean hears(ServerPlayer player) {
-        return player.connection.hasChannel(NeoForgeMod.ShownPayload.TYPE);
-    }
-
-    static void tell(ServerPlayer player, Rummage.Shown shown) {
-        PacketDistributor.sendToPlayer(player, new NeoForgeMod.ShownPayload(shown));
     }
 
     // ---- for the demo

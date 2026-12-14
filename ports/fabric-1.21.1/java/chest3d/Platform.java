@@ -7,7 +7,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.model.HumanoidModel;
@@ -15,7 +14,6 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -72,14 +70,6 @@ final class Platform {
 
     static void tellServer(Rummage.Report report) {
         ClientPlayNetworking.send(new FabricMod.ReportPayload(report));
-    }
-
-    static boolean hears(ServerPlayer player) {
-        return ServerPlayNetworking.canSend(player, FabricMod.ShownPayload.TYPE);
-    }
-
-    static void tell(ServerPlayer player, Rummage.Shown shown) {
-        ServerPlayNetworking.send(player, new FabricMod.ShownPayload(shown));
     }
 
     // ---- for the demo

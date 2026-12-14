@@ -8,7 +8,6 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.model.HumanoidModel;
@@ -17,7 +16,6 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -69,16 +67,6 @@ final class Platform {
         FriendlyByteBuf b = PacketByteBufs.create();
         report.write(b);
         ClientPlayNetworking.send(FabricMod.REPORT, b);
-    }
-
-    static boolean hears(ServerPlayer player) {
-        return ServerPlayNetworking.canSend(player, FabricMod.SHOWN);
-    }
-
-    static void tell(ServerPlayer player, Rummage.Shown shown) {
-        FriendlyByteBuf b = PacketByteBufs.create();
-        shown.write(b);
-        ServerPlayNetworking.send(player, FabricMod.SHOWN, b);
     }
 
     // ---- for the demo

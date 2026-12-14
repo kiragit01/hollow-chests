@@ -4,10 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.server.level.ServerPlayer;
 
 /** What the mod needs of its loader, for Fabric on Minecraft 26. */
 final class Platform {
@@ -34,14 +32,6 @@ final class Platform {
 
     static void tellServer(Rummage.Report report) {
         ClientPlayNetworking.send(new FabricMod.ReportPayload(report));
-    }
-
-    static boolean hears(ServerPlayer player) {
-        return ServerPlayNetworking.canSend(player, FabricMod.ShownPayload.TYPE);
-    }
-
-    static void tell(ServerPlayer player, Rummage.Shown shown) {
-        ServerPlayNetworking.send(player, new FabricMod.ShownPayload(shown));
     }
 
     // ---- for the demo

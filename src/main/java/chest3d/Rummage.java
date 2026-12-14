@@ -127,9 +127,9 @@ public final class Rummage {
         }
         Shown shown = new Shown(player.getId(), new Report(r.pos, r.facing, r.open, filled, r.hand, places), stacks);
         for (ServerPlayer other : player.serverLevel().players()) {
-            if (other != player && other.distanceToSqr(player) < SEEN_FROM * SEEN_FROM && Platform.hears(other)
+            if (other != player && other.distanceToSqr(player) < SEEN_FROM * SEEN_FROM && Wire.hears(other)
                     && (!r.open || sees(other, player.getEyePosition()) || sees(other, Vec3.atBottomCenterOf(r.pos).add(0, 1.1, 0)))) {
-                Platform.tell(other, shown);
+                Wire.tell(other, shown);
             }
         }
     }

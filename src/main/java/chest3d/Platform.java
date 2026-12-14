@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,7 +27,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-/** What the mod needs of its loader, for NeoForge. All of it the client's but {@link #hears} and {@link #tell}. The ports bring a file of this name of their own. */
+/** What the mod needs of its loader, for NeoForge. The client's side. The ports bring a file of this name of their own. */
 final class Platform {
     private Platform() {}
 
@@ -75,14 +74,6 @@ final class Platform {
 
     static void tellServer(Rummage.Report report) {
         PacketDistributor.sendToServer(new NeoForgeMod.ReportPayload(report));
-    }
-
-    static boolean hears(ServerPlayer player) {
-        return player.connection.hasChannel(NeoForgeMod.ShownPayload.TYPE);
-    }
-
-    static void tell(ServerPlayer player, Rummage.Shown shown) {
-        PacketDistributor.sendToPlayer(player, new NeoForgeMod.ShownPayload(shown));
     }
 
     // ---- for the demo
