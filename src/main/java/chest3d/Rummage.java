@@ -5,17 +5,24 @@ import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.CompoundContainer;
+import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.PlayerEnderChestContainer;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -108,23 +115,51 @@ public final class Rummage {
         if (!(context.player() instanceof ServerPlayer player) || !r.sound() || r.pos.distToCenterSqr(player.position()) > REACH * REACH) return;
         List<Place> places = new ArrayList<>();
         List<ItemStack> stacks = new ArrayList<>();
+        long filled = 0;
         if (r.open) {
             AbstractContainerMenu menu = player.containerMenu;
-            if (!(menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu)) return;
-            // an ender chest's insides are its owner's alone: the others see the hand and what it holds
-            boolean own = menu instanceof ChestMenu chest && chest.getContainer() instanceof PlayerEnderChestContainer;
-            int slots = menu.slots.size() - 36;
+            if (player.isSpectator() || player.isInvisible() || !isOf(menu, player, r.pos)) return;
+            // an ender chest's insides are its owner's alone: the others see the hand and what it holds, not even which slots are taken
+            boolean own = menu.getSlot(0).container instanceof PlayerEnderChestContainer;
+            int slots = own ? 0 : Math.min(MOST, menu.slots.size() - 36);
+            for (int i = 0; i < slots; i++) if (menu.getSlot(i).hasItem()) filled |= r.filled & 1L << i;
+            if (!menu.getCarried().isEmpty()) filled |= r.filled & 1L << 63;
             for (Place p : r.places) {
-                if (p.slot >= slots || own && p.slot >= 0) continue;
+                if (p.slot >= slots) continue;
                 places.add(p);
-                stacks.add((p.slot < 0 ? menu.getCarried() : menu.getSlot(p.slot).getItem()).copy());
+                stacks.add(outside(p.slot < 0 ? menu.getCarried() : menu.getSlot(p.slot).getItem()));
             }
         }
-        Shown shown = new Shown(player.getId(), new Report(r.pos, r.facing, r.open, r.filled, r.hand, places), stacks);
+        Shown shown = new Shown(player.getId(), new Report(r.pos, r.facing, r.open, filled, r.hand, places), stacks);
         for (ServerPlayer other : player.serverLevel().players()) {
-            if (other != player && other.distanceToSqr(player) < SEEN_FROM * SEEN_FROM && other.connection.hasChannel(Shown.TYPE)) {
+            if (other != player && other.distanceToSqr(player) < SEEN_FROM * SEEN_FROM && other.connection.hasChannel(Shown.TYPE)
+                    && (!r.open || sees(other, player.getEyePosition()) || sees(other, Vec3.atBottomCenterOf(r.pos).add(0, 1.1, 0)))) {
                 PacketDistributor.sendToPlayer(other, shown);
             }
         }
+    }
+
+    /** Whether the menu is of the storage block at {@code pos}, and not of something else shown as a chest (another's inventory, a server's own menu). */
+    private static boolean isOf(AbstractContainerMenu menu, ServerPlayer player, BlockPos pos) {
+        if (!(menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu) || !menu.stillValid(player)) return false;
+        BlockEntity block = player.level().getBlockEntity(pos);
+        Container container = menu.getSlot(0).container;
+        return block != null && (container == block || container instanceof CompoundContainer both && block instanceof Container half && both.contains(half)
+                || container instanceof PlayerEnderChestContainer ender && block instanceof EnderChestBlockEntity chest && ender.isActiveChest(chest));
+    }
+
+    /** The stack as it looks from outside: not what is in a shulker box or a bundle, nor what a book says. */
+    private static ItemStack outside(ItemStack stack) {
+        ItemStack s = stack.copy();
+        s.remove(DataComponents.CONTAINER);
+        s.remove(DataComponents.BUNDLE_CONTENTS);
+        s.remove(DataComponents.WRITABLE_BOOK_CONTENT);
+        s.remove(DataComponents.WRITTEN_BOOK_CONTENT);
+        return s;
+    }
+
+    /** No wall between: what is in a chest is told to nobody who could not look at it. */
+    private static boolean sees(ServerPlayer other, Vec3 point) {
+        return other.level().clip(new ClipContext(other.getEyePosition(), point, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, other)).getType() == HitResult.Type.MISS;
     }
 }
