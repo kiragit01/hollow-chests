@@ -35,6 +35,8 @@ bin/
 ### Minecraft Modding ###
 run/
 run-demo/
+run-alice/
+run-bob/
 !**/src/**/run/
 **/src/generated/**/.cache/
 repo/

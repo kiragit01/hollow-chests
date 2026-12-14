@@ -35,9 +35,9 @@ final class BarrelViewRenderer implements BlockEntityRenderer<BarrelBlockEntity>
 
     @Override
     public void render(BarrelBlockEntity barrel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
-        ChestView view = ChestView.current;
         BlockPos pos = barrel.getBlockPos();
-        if (view == null || !ChestView.hides(pos)) return;
+        ChestView view = ChestView.at(pos);
+        if (view == null || view.storage != ChestView.Storage.BARREL) return;
         BlockState state = barrel.getBlockState();
         // The hollow box is open at its top: one open at its front is that box lying on its back.
         Quaternionf turn = view.open().getRotation();

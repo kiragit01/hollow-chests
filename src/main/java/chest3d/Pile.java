@@ -277,6 +277,12 @@ final class Pile {
             }
         }
 
+        /** The same at another drawn size: as another player has it, with sizes set otherwise. */
+        Look sized(float to) {
+            double k = to / size;
+            return k == 1 ? this : new Look(shape, to, hx * k, hz * k, half * k, turn, shift.scale(k), armor, null);
+        }
+
         /** How many of the item are drawn for a stack of {@code count}. */
         int copies(int count) {
             return switch (shape) {
@@ -661,7 +667,7 @@ final class Pile {
             held = gone;
             restack(held, carried);
             held.rigid.passing = true; // out from under what lies on it
-            // as it lay, or straightened: from an odd angle there is no telling which way to turn it
+            // as it lies now, however it came to; or straightened (the setting)
             held.rigid.goalRot.set(Chest3DConfig.STRAIGHTEN.get() ? Rigid.straight(held.rigid.rot) : held.rigid.rot);
             held.rigid.wake();
             parked = false;

@@ -37,8 +37,9 @@ import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
 /**
- * Client only: a vanilla chest menu opened from a chest, an ender chest, a barrel or a shulker box is shown in the
+ * The client's side: a vanilla chest menu opened from a chest, an ender chest, a barrel or a shulker box is shown in the
  * world instead of its GUI. The server sees the usual menu and clicks, so a vanilla server works.
+ * With the mod on the server too, players see each other at it: {@link Rummage}, {@link Onlooker}.
  */
 @Mod(value = Chest3D.MODID, dist = Dist.CLIENT)
 public final class Chest3D {
@@ -65,6 +66,7 @@ public final class Chest3D {
         NeoForge.EVENT_BUS.addListener((RenderHandEvent e) -> e.setCanceled(ChestView.current != null));
         NeoForge.EVENT_BUS.addListener((RenderHighlightEvent.Block e) -> e.setCanceled(ChestView.current != null));
         NeoForge.EVENT_BUS.addListener((RenderGuiLayerEvent.Pre e) -> e.setCanceled(ChestView.current != null));
+        Onlooker.register();
         if (Boolean.getBoolean("chest3d.demo")) Demo.start();
     }
 

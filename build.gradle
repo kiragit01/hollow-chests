@@ -71,6 +71,20 @@ neoForge {
             systemProperty 'chest3d.demo.quick', providers.gradleProperty('chest3d_demo_quick').getOrElse('false')
             // -Pchest3d_icon=true: only the scene the project's icon is cut from
             systemProperty 'chest3d.demo.icon', providers.gradleProperty('chest3d_icon').getOrElse('false')
+            // -Pchest3d_film=physics,turn,light,storages: films for the mod's page, into run-demo/film
+            systemProperty 'chest3d.demo.film', providers.gradleProperty('chest3d_film').getOrElse('')
+        }
+
+        // two clients on a server: tools/together.sh
+        ['alice', 'bob'].each { who ->
+            create(who) {
+                client()
+                gameDirectory = project.file('run-' + who)
+                programArguments.addAll '--width', '1280', '--height', '720', '--username', who.capitalize()
+                systemProperty 'chest3d.demo', 'true'
+                systemProperty 'chest3d.demo.exit', 'true'
+                systemProperty 'chest3d.demo.role', who
+            }
         }
 
         server {
@@ -127,6 +141,9 @@ neoForge {
 // run-demo/config/iris.properties names it. The jars go through the game's own mods folder, as a player's do:
 // copied in before a run with the switch, taken out before a run without.
 def shaderMods = providers.gradleProperty('chest3d_shaders').map { it.toBoolean() }.getOrElse(false)
+// the game's console: tools/together.sh stops the server by it
+tasks.matching { it.name == 'runServer' }.configureEach { standardInput = System.in }
+
 tasks.matching { it.name == 'runDemo' }.configureEach {
     def from = file('run-demo/shader-mods'), into = file('run-demo/mods')
     doFirst {

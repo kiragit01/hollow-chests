@@ -11,7 +11,10 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -38,8 +41,10 @@ import net.neoforged.neoforge.common.NeoForge;
  * With -Pchest3d_demo_exit=true the game quits at the end.
  */
 final class Demo {
+    /** alice or bob: one of two clients on a server, see tools/together.sh. */
+    private static final String ROLE = System.getProperty("chest3d.demo.role", "");
     private static final String WORLD = "chest3d-demo";
-    private static final List<Runnable> plan = new ArrayList<>();
+    static final List<Runnable> plan = new ArrayList<>();
     private static int next, wait;
     private static boolean launched, optionsApplied;
     private static int failures;
@@ -54,7 +59,9 @@ final class Demo {
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
-        build();
+        Film.register();
+        if (ROLE.isEmpty()) build();
+        else DemoFilms.together(ROLE.equals("alice"));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> Minecraft.getInstance().setWindowActive(false));
         NeoForge.EVENT_BUS.addListener(Demo::tick);
     }
@@ -98,6 +105,12 @@ final class Demo {
     }
 
     private static void openWorld(Minecraft mc) {
+        if (!ROLE.isEmpty()) {
+            String address = "127.0.0.1:25599";
+            ConnectScreen.startConnecting(new TitleScreen(), mc, ServerAddress.parseString(address),
+                    new ServerData("demo", address, ServerData.Type.OTHER), false, null);
+            return;
+        }
         if (mc.getLevelSource().levelExists(WORLD)) {
             mc.createWorldOpenFlows().openWorld(WORLD, () -> mc.setScreen(new TitleScreen()));
             return;
@@ -123,6 +136,11 @@ final class Demo {
         cmd("time set noon");
         if (Boolean.getBoolean("chest3d.demo.icon")) {
             icon();
+            return;
+        }
+        String films = System.getProperty("chest3d.demo.film", "");
+        if (!films.isEmpty()) {
+            DemoFilms.films(List.of(films.split(",")));
             return;
         }
         cmd("fill -4 -60 -4 64 -55 6 air");
@@ -242,7 +260,7 @@ final class Demo {
         finish();
     }
 
-    private static void finish() {
+    static void finish() {
         plan.add(() -> {
             Chest3D.LOGGER.info("[demo] finished, {} failure(s)", failures);
             if (Boolean.getBoolean("chest3d.demo.exit")) Minecraft.getInstance().stop();
@@ -655,6 +673,7 @@ final class Demo {
         int[] slot = {-1};
         Vec3[] lay = new Vec3[27];
         double[] fastest = {0};
+        org.joml.Quaterniond turned = new org.joml.Quaterniond();
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
                 fail("pull test: the 3D screen did not open");
@@ -680,6 +699,7 @@ final class Demo {
                 return;
             }
             Chest3D.LOGGER.info("[demo] pull test: taking {} from under {} others", screen.getMenu().getSlot(slot[0]).getItem(), most);
+            turned.set(pile.bodies[slot[0]].rigid.rot);
             pointAt(pile.bodies[slot[0]].pos);
             screen.slotClicked(screen.getMenu().getSlot(slot[0]), slot[0], 0, net.minecraft.world.inventory.ClickType.PICKUP);
         });
@@ -705,10 +725,9 @@ final class Demo {
             check(view.carriedPos != null && view.carriedPos.y > lay[slot[0]].y + 0.03, "pull test: the item came up out of the heap ("
                     + (view.carriedPos == null ? "not held" : Math.round((view.carriedPos.y - lay[slot[0]].y) * 1000) + " mm up") + ")");
             check(fastest[0] < 2, "pull test: nothing was thrown (the fastest item went " + String.format("%.2f", fastest[0]) + " blocks a second)");
-            // taken out of a heap it lay in at some angle: straightened in the hand (the setting)
-            org.joml.Quaterniond rot = view.pile.held == null ? null : view.pile.held.rigid.rot;
-            double askew = rot == null ? 180 : Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(rot.dot(Rigid.straight(rot))))));
-            check(askew < 3, "pull test: in the hand the item is square to the chest (" + Math.round(askew) + " degrees off)");
+            // however it came to lie: that is how it is held
+            double askew = view.pile.held == null ? 180 : Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(view.pile.held.rigid.rot.dot(turned)))));
+            check(askew < 3, "pull test: in the hand the item is turned as it lay in the heap (" + Math.round(askew) + " degrees off)");
             check(moved < 0.25 && inside, "pull test: the heap stayed a heap, in the box (an item moved " + Math.round(moved * 1000) + " mm at most)");
             screen.slotClicked(screen.getMenu().getSlot(slot[0]), slot[0], 0, net.minecraft.world.inventory.ClickType.PICKUP); // back
         });
@@ -962,10 +981,8 @@ final class Demo {
         plan.add(() -> {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || to[0] < 0) return;
             Pile.Body b = screen.view().pile.bodies[to[0]];
-            // taken into the hand it was straightened (the setting): square to the chest, the nearest way to how it lay
-            float square = Math.round(turn[0] / 90) * 90;
-            check(b != null && Math.abs(net.minecraft.util.Mth.degreesDifference(b.yaw(), square)) < 10,
-                    "click test: put down, the item lies square to the chest, nearest to how it lay (" + (b == null ? "no body" : Math.round(b.yaw()) + ", it lay at "
+            check(b != null && Math.abs(net.minecraft.util.Mth.degreesDifference(b.yaw(), turn[0])) < 10,
+                    "click test: put down, the item lies turned as it lay before (" + (b == null ? "no body" : Math.round(b.yaw()) + ", it lay at "
                             + Math.round(turn[0])) + ")");
         });
         shot("1_drawer");
@@ -1177,7 +1194,7 @@ final class Demo {
         closeChest();
     }
 
-    private static void defaultSizes() {
+    static void defaultSizes() {
         Chest3DConfig.ITEM_SCALE.set(Chest3DConfig.ITEM_SCALE.getDefault());
         Chest3DConfig.TOOL_SCALE.set(1.0);
         Chest3DConfig.ARMOR_SCALE.set(1.0);
@@ -1296,7 +1313,7 @@ final class Demo {
     }
 
     /** A point of the slot's item at which the mouse finds it, and not what lies over it; null: there is none, or no item. */
-    private static Vec3 seen(ChestViewScreen screen, int slot) {
+    static Vec3 seen(ChestViewScreen screen, int slot) {
         ChestView view = screen.view();
         Pile.Body b = view.pile.bodies[slot];
         for (double[] off : new double[][]{{0, 0}, {0.04, 0}, {-0.04, 0}, {0, 0.04}, {0, -0.04}}) {
@@ -1310,7 +1327,7 @@ final class Demo {
     }
 
     /** Takes the chest's first stack of the item into the hand, by its slot: at its place another item may lie over it. The slot, or -1. */
-    private static int take(ChestViewScreen screen, Item item) {
+    static int take(ChestViewScreen screen, Item item) {
         for (int i = 0; i < 27; i++) {
             if (!screen.getMenu().getSlot(i).getItem().is(item)) continue;
             screen.slotClicked(screen.getMenu().getSlot(i), i, 0, net.minecraft.world.inventory.ClickType.PICKUP);
@@ -1327,7 +1344,7 @@ final class Demo {
         }
     }
 
-    private static void pointAtGui(double x, double y) {
+    static void pointAtGui(double x, double y) {
         Minecraft mc = Minecraft.getInstance();
         try {
             for (String field : new String[]{"xpos", "ypos"}) {
@@ -1347,7 +1364,7 @@ final class Demo {
         screen.mouseReleased(at[0], at[1], 0);
     }
 
-    private static void check(boolean ok, String what) {
+    static void check(boolean ok, String what) {
         if (ok) Chest3D.LOGGER.info("[demo] PASS {}", what);
         else fail(what);
     }
@@ -1357,22 +1374,34 @@ final class Demo {
         Chest3D.LOGGER.error("[demo] FAIL {}", what);
     }
 
-    private static void cmd(String command) {
+    static void cmd(String command) {
         plan.add(() -> {
             MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+            if (server == null) { // on a server, as its operator
+                Minecraft.getInstance().player.connection.sendCommand(command);
+                return;
+            }
             server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
         });
         wait(2);
     }
 
     /** A screenshot; "s_" before the name under a shader mod, so that a run with shaders keeps the plain run's shots. */
-    private static void shot(String name) {
+    static void shot(String name) {
         String file = (net.neoforged.fml.ModList.get().isLoaded("iris") ? "s_" : "") + name;
         plan.add(() -> Screenshot.grab(Minecraft.getInstance().gameDirectory, file + ".png", Minecraft.getInstance().getMainRenderTarget(),
                 message -> Chest3D.LOGGER.info("[demo] screenshot {}", file)));
     }
 
-    private static void wait(int ticks) {
+    /** Goes on once it is so, or after this many ticks. */
+    static void until(java.util.function.BooleanSupplier so, int most) {
+        int[] tries = {0};
+        plan.add(() -> {
+            if (!so.getAsBoolean() && tries[0]++ < most) next--; // this step again
+        });
+    }
+
+    static void wait(int ticks) {
         plan.add(() -> wait = ticks);
     }
 
@@ -1382,7 +1411,7 @@ final class Demo {
     }
 
     /** Item/count pairs from slot {@code first} on, every {@code step}th slot. */
-    private static String items(int first, int step, Object[] pairs) {
+    static String items(int first, int step, Object[] pairs) {
         StringBuilder s = new StringBuilder("{Items:[");
         for (int i = 0; i < pairs.length; i += 2) {
             if (i > 0) s.append(',');

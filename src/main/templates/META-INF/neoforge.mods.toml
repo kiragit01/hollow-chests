@@ -38,6 +38,9 @@ displayName="${mod_name}" #mandatory
 # A file name (in the root of the mod JAR) containing a logo for display
 logoFile="hollowchests.png" #optional
 
+# the arm pose of a player at an open chest (chest3d.Onlooker)
+enumExtensions="META-INF/enumextensions.json"
+
 # A text field displayed in the mod UI
 #credits="" #optional
 
@@ -47,7 +50,7 @@ logoFile="hollowchests.png" #optional
 # The description text for the mod (multi line!) (#mandatory)
 description='''
 Chests, ender chests, barrels and shulker boxes open in the world: the camera leans in, the box is hollow and the items lie loose inside it, lit by the world; the player's hand takes them, puts them down and throws them.
-Client only; sneak while opening for the plain screen.
+Works on any server; installed there too, players see each other rummage in their chests. Sneak while opening for the plain screen.
 '''
 
 # The [[mixins]] block allows you to declare your mixin config to FML so that it gets loaded.

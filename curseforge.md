@@ -11,7 +11,7 @@
 
 ## Summary (короткая строка под названием)
 
-Chests, barrels, shulker boxes and ender chests open right in the world: look into the real, hollow box and move loose, physical items by hand. Client-side.
+Chests, barrels, shulker boxes and ender chests open right in the world: look into the real, hollow box and move loose, physical items by hand. Works on any server.
 
 ## Description
 
@@ -26,10 +26,21 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - **Loose, physical items.** Every item is a rigid body with its own shape: a pickaxe is a handle and a head, a sword
   a blade and a guard. They lie on each other and against the walls the way they fell. Pull one out from under a heap
   and the heap slumps instead of flying apart. A full chest looks full.
+
+![Loose, physical items](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/physics.gif)
+
 - **Turn it in your hand.** Hold R (rebindable) and move the mouse: the carried item turns in place. Click, and it is
   put down just as you hold it. Stand your swords and pickaxes against the wall, and take them out one by one. An item
-  you take straightens in your hand, so you always turn it from a clean angle; a tap of R straightens it again.
+  you take is held just as it lay; a tap of R straightens it.
 - **The chest remembers.** Close it, open it, restart the game: everything lies and stands where you left it.
+
+![Tools stood against the wall](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/turn.gif)
+
+- **Others see you rummage** *(with the mod on the server too)*. Players nearby see you lean over the chest and reach in, your items
+  lying in it and the one you carry moving. What is in your ender chest stays yours: they see only what you hold.
+
+![Another player at a chest](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/together.gif)
+
 - **Lift it with the wheel.** The mouse wheel raises or lowers the item in your hand: lifted, it passes over the
   others instead of pushing them, and comes down right on top of the one you choose.
 - **Throw it in.** A quick swing with a click throws the carried item. It tumbles, lands in the chest and takes the
@@ -37,6 +48,9 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - **Your own arm.** The player's arm, with your skin, reaches for the item under the cursor and holds what you took.
 - **Light matters.** It is darker inside than outside. A torch or a lantern in either hand is raised over the chest and
   lights its contents, flickering.
+
+![A torch over the chest](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/light.gif)
+
 - **Items look like things.** Flat items lie flat, tools and weapons are larger, blocks stand as cubes, armor is
   the full model as worn, a shield lies whole.
 - **Every vanilla click works.** Take, split, spread by dragging, shift-click, number keys, double click, Q. What moves
@@ -50,32 +64,27 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - Barrel: standing, it opens at the top; lying on its side, you look into it from its lid's end
 - Shulker box (lid up): the lid swings back
 
+![All the storages](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/storages.gif)
+
 ### Good to know
 
-- **Client-side only.** The server sees the ordinary chest menu, so nothing is needed on the server.
+- **Works on any server.** The server sees the ordinary chest menu, so nothing is needed there. Put the mod on the server as
+  well, and players who have it see each other at their chests; players without it can still join.
 - **Sneak while opening** for the plain vanilla screen.
 - Where the camera finds no way to look into the storage (a chest walled in, a shulker box on a wall or ceiling),
   the vanilla screen opens instead.
 - **Shaders:** works with Iris shader packs.
-- **Settings** (Mods → Hollow Chests → Config): physics on/off, show or hide the arm, straighten the item you take or
-  hold it as it lay, item size, and separate sizes for tools, armor and blocks.
+- **Settings** (Mods → Hollow Chests → Config): physics on/off, show or hide the arm, hold the item you take as it lay or
+  straighten it, item size, and separate sizes for tools, armor and blocks.
 
 ### About
 
 Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs no other mod and is not an addon.
 
-## Гифки: что снять
+## Гифки
 
-Каждая 5–8 секунд, без HUD-мусора (F1 не нужен: мод сам прячет HUD в сундуке), днём, на ровном месте, размер предметов по умолчанию.
-
-1. **Обложка.** Подойти к сундуку с разным добром (алмазы, меч, яблоки, блоки, броня), открыть, навести на пару предметов, взять алмазы, положить, закрыть. Она же — первая картинка страницы.
-2. **Физика.** Взятым блоком растолкать предметы; бросить меч взмахом в дальний угол; бросить за борт — предмет выпадает в мир.
-3. **Свет.** Ночь или тёмная комната, сундук почти не видно; взять факел в левую руку, открыть — содержимое освещено, мерцает. Потом то же с фонарём.
-4. **Хранилища.** Склейка по 2 секунды: двойной сундук, эндер-сундук, бочка стоя, бочка на боку, шалкер.
-5. **Полный сундук.** Открыть забитый доверху: куча, красная подпись «27 / 27, full».
-6. **Клики.** Раскидать стопку протяжкой ЛКМ, собрать двойным кликом (предметы слетаются в руку), shift-клик — предмет улетает в шторку инвентаря.
-7. **Шейдеры.** Та же обложка с Complementary: тени и свет внутри сундука.
-8. **Настройки** (не обязательно): размер 1.0 → 1.5 → 2.2 на одном сундуке; рука скрыта.
+Лежат в `docs/`, снимаются сами: `gradlew runDemo -Pchest3d_demo_exit=true -Pchest3d_shaders=true -Pchest3d_film=physics,turn,light,storages`
+(фильмы в `run-demo/film`), два игрока — `tools/together.sh` (`run-bob/film`). Сцены: `DemoFilms.java`.
 
 ## Поля формы
 
@@ -95,9 +104,18 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 - File: `build/libs/hollowchests-1.0.0.jar`
 - Display Name: `Hollow Chests 1.0.0` (по умолчанию подставится имя файла — тоже годится)
 - Release Type: **Release**
-- Game Versions: **1.21.1**; Mod Loader: **NeoForge**; Environment: **Client**; Java: **21**
+- Game Versions: **1.21.1**; Mod Loader: **NeoForge**; Environment: **Client** и **Server** (на сервере не обязателен); Java: **21**
 - Related Projects: ничего (мод ни от чего не зависит)
 - Changelog:
+
+1.1.0 (файл `build/libs/hollowchests-1.1.0.jar`, Display Name `Hollow Chests 1.1.0 (NeoForge 1.21.1)`):
+
+```
+- Players see each other rummage in their chests: the open chest with its items, the arm reaching in, the item being moved. Needs the mod on the server too; without it everything works as before.
+- An item you take is held just as it lies now. It used to snap back to a straight pose, often the one it was put down in. A tap of the turn key (R) straightens it; the old way is a setting.
+```
+
+1.0.0:
 
 ```
 First release.

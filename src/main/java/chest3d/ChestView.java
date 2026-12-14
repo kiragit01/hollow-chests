@@ -211,8 +211,15 @@ public final class ChestView {
      */
     @Nullable
     static ChestView create(ClientLevel level, BlockPos pos, AbstractContainerMenu menu, Vec3 eye) {
+        ChestView view = of(level, pos, Direction.getNearest(eye.x - pos.getX() - 0.5, 0, eye.z - pos.getZ() - 0.5), menu);
+        // shortcut: only vanilla sizes, a modded size gets the plain GUI; lay out other grids when such chests matter.
+        return view != null && menu.slots.size() - 36 == view.slots && view.findViewpoint(level, eye) ? view : null;
+    }
+
+    /** The storage block at {@code pos} as a view with no viewpoint yet, or null: not one shown this way. {@code toPlayer}: the side it is used from. */
+    @Nullable
+    static ChestView of(ClientLevel level, BlockPos pos, Direction toPlayer, @Nullable AbstractContainerMenu menu) {
         BlockState state = level.getBlockState(pos);
-        Direction toPlayer = Direction.getNearest(eye.x - pos.getX() - 0.5, 0, eye.z - pos.getZ() - 0.5);
         BlockPos[] blocks = {pos};
         Storage storage;
         Direction facing = toPlayer;
@@ -239,10 +246,14 @@ public final class ChestView {
         } else {
             return null;
         }
-        // shortcut: only vanilla sizes, a modded size gets the plain GUI; lay out other grids when such chests matter.
-        if (menu.slots.size() - 36 != blocks.length * 27) return null;
-        ChestView view = new ChestView(blocks, storage, facing, side, menu);
-        return view.findViewpoint(level, eye) ? view : null;
+        return new ChestView(blocks, storage, facing, side, menu);
+    }
+
+    /** The view this block is drawn by: the own open chest's, or another player's ({@link Onlooker}); null: none. */
+    @Nullable
+    static ChestView at(BlockPos pos) {
+        ChestView view = current;
+        return view != null && view.shows(pos) ? view : Onlooker.at(pos);
     }
 
     /** Makes {@code view} the one shown. */
@@ -258,12 +269,12 @@ public final class ChestView {
      * a chest is part of the level's drawing (see BarrelViewRenderer).
      */
     static boolean hides(BlockPos pos) {
-        ChestView view = current;
-        return view != null && view.storage == Storage.BARREL && view.shows(pos);
+        ChestView view = at(pos);
+        return view != null && view.storage == Storage.BARREL;
     }
 
     /** Has the level draw the view's blocks anew, now: with or without their block models, see {@link #hides}. */
-    private void redraw() {
+    void redraw() {
         Minecraft mc = Minecraft.getInstance();
         if (storage != Storage.BARREL || mc.level == null) return;
         for (BlockPos p : blocks) mc.levelRenderer.blockChanged(mc.level, p, mc.level.getBlockState(p), mc.level.getBlockState(p), Block.UPDATE_IMMEDIATE);
@@ -340,7 +351,7 @@ public final class ChestView {
     }
 
     /** Whether a point is in the box, past its opening: lit as the inside is. */
-    private boolean inBox(Vec3 p) {
+    boolean inBox(Vec3 p) {
         return side ? v(0, p) < 0.5 : p.y < blocks[0].getY() + rim;
     }
 
@@ -672,9 +683,7 @@ public final class ChestView {
         ItemStack shown = screen.shownCarried();
         if (carriedLook == null || shown.getItem() != carriedShown.getItem()) carriedLook = Pile.Look.of(shown);
         carriedShown = shown;
-        // the light before its opening too: a barrel is a solid block, with no light of its own place
-        int here = LevelRenderer.getLightColor(mc.level, blocks[0]), front = LevelRenderer.getLightColor(mc.level, blocks[0].relative(open()));
-        chestLight = LightTexture.pack(Math.max(LightTexture.block(here), LightTexture.block(front)), Math.max(LightTexture.sky(here), LightTexture.sky(front)));
+        lightUp(mc.level);
 
         Camera camera = mc.gameRenderer.getMainCamera();
         Vec3 cam = camera.getPosition(), look = new Vec3(camera.getLookVector()), up = new Vec3(camera.getUpVector()),
@@ -808,6 +817,18 @@ public final class ChestView {
 
     // ---- light
 
+    /** The world's light at the chest. Before its opening too: a barrel is a solid block, with no light of its own place. */
+    private void lightUp(ClientLevel level) {
+        int here = LevelRenderer.getLightColor(level, blocks[0]), front = LevelRenderer.getLightColor(level, blocks[0].relative(open()));
+        chestLight = LightTexture.pack(Math.max(LightTexture.block(here), LightTexture.block(front)), Math.max(LightTexture.sky(here), LightTexture.sky(front)));
+    }
+
+    /** Where the hand is now, null: nowhere yet. */
+    @Nullable
+    Vec3 reaching() {
+        return hand;
+    }
+
     /**
      * The light at a point of the chest: the world's light at the chest, dimmer down inside the box (sky light most),
      * and a held light source's, falling off quickly and flickering a little.
@@ -830,9 +851,12 @@ public final class ChestView {
     // ---- drawing, from the block entity renderer of blocks[0]
 
     void renderContents(BlockPos pos, PoseStack ps, MultiBufferSource given) {
-        if (!pos.equals(blocks[0]) || menu == null) return;
+        if (!pos.equals(blocks[0])) return;
         MultiBufferSource buffers = ShaderCompat.asEntities(given); // all of this moves
         Vec3 origin = Vec3.atLowerCornerOf(pos);
+        if (menu == null) lightUp(Minecraft.getInstance().level);
+        Onlooker.draw(this, ps, buffers, origin);
+        if (menu == null) return; // another player's
         long t = Util.getMillis();
         for (int i = 0; i < slots; i++) {
             Pile.Body b = pile.bodies[i];
@@ -898,7 +922,7 @@ public final class ChestView {
      * An item at {@code at} (the middle of its lowest piece), as its {@link Pile.Look} has it lie, turned by {@code rot}.
      * {@code top}: how far over {@code at} its count is written; negative: no count.
      */
-    private void drawItem(PoseStack ps, MultiBufferSource buffers, int light, ItemStack s, Pile.Look look, Vec3 at, Vec3 origin,
+    void drawItem(PoseStack ps, MultiBufferSource buffers, int light, ItemStack s, Pile.Look look, Vec3 at, Vec3 origin,
                           Quaternionf rot, int seed, double top) {
         Minecraft mc = Minecraft.getInstance();
         ItemRenderer items = mc.getItemRenderer();

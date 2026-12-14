@@ -33,9 +33,9 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
 
     @Override
     public void render(ShulkerBoxBlockEntity box, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
-        ChestView view = ChestView.current;
         BlockPos pos = box.getBlockPos();
-        if (view == null || view.storage != ChestView.Storage.SHULKER || !view.shows(pos)) {
+        ChestView view = ChestView.at(pos);
+        if (view == null || view.storage != ChestView.Storage.SHULKER) {
             super.render(box, partialTick, poseStack, buffers, light, overlay);
             return;
         }

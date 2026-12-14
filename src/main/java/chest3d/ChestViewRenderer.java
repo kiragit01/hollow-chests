@@ -56,11 +56,11 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
 
     @Override
     public void render(T chest, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
-        ChestView view = ChestView.current;
         BlockPos pos = chest.getBlockPos();
+        ChestView view = ChestView.at(pos);
         Level level = chest.getLevel();
         BlockState state = chest.getBlockState();
-        if (view == null || !view.shows(pos) || level == null || !(state.getBlock() instanceof AbstractChestBlock<?> block)) {
+        if (view == null || level == null || !(state.getBlock() instanceof AbstractChestBlock<?> block)) {
             super.render(chest, partialTick, poseStack, buffers, light, overlay);
             return;
         }
