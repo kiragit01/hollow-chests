@@ -1,0 +1,27 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+layered(['fabric', 'fabric-1.21.1'], ['NeoForge*.java'],
+        [minecraft_version: '1.21.1', fabric_api: '0.116.0', java_version: 21])
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    maven { url = 'https://maven.parchmentmc.org' }
+}
+
+ext.fabricApi = '0.116.19+1.21.1'
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.21.1'
+    mappings loom.layered {
+        officialMojangMappings()
+        parchment('org.parchmentmc.data:parchment-1.21.1:2024.11.17@zip')
+    }
+    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+    modImplementation "net.fabricmc.fabric-api:fabric-api:$fabricApi"
+}
+
+ext.shaders = ['sodium:mc1.21.1-0.8.15-fabric', 'iris:1.8.14-beta.1+1.21.1-fabric']
+apply from: '../fabric/runs.gradle'

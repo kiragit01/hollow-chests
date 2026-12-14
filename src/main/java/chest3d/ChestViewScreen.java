@@ -335,7 +335,7 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        InputConstants.Key key = Chest3D.TURN.getKey();
+        InputConstants.Key key = Platform.keyOf(Chest3D.TURN);
         if (turning && grabbed && key.getType() == InputConstants.Type.KEYSYM && !InputConstants.isKeyDown(minecraft.getWindow().getWindow(), key.getValue())) {
             endTurn();
         }
@@ -409,9 +409,6 @@ final class ChestViewScreen extends AbstractContainerScreen<AbstractContainerMen
 
     @Override
     protected void renderSlot(GuiGraphics graphics, Slot slot) {}
-
-    @Override
-    protected void renderSlotHighlight(GuiGraphics graphics, Slot slot, int mouseX, int mouseY, float partialTick) {}
 
     @Override
     public void removed() {

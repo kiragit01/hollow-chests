@@ -5,7 +5,7 @@
       "name": "HOLLOWCHESTS_RUMMAGE",
       "constructor": "(ZLnet/neoforged/neoforge/client/IArmPoseTransformer;)V",
       "parameters": {
-        "class": "chest3d/Onlooker",
+        "class": "chest3d/NeoForgeClient",
         "field": "POSE"
       }
     }

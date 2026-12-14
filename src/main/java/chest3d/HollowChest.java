@@ -13,7 +13,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -65,7 +64,7 @@ final class HollowChest {
         List<float[][]> quads = new ArrayList<>();
         RandomSource random = RandomSource.create(42);
         for (Direction side : Direction.values()) {
-            for (BakedQuad q : model.getQuads(state, side, random, ModelData.EMPTY, null)) {
+            for (BakedQuad q : Platform.quads(model, state, side, random)) {
                 int[] v = q.getVertices();
                 int stride = v.length / 4; // position, color, texture, ...
                 float[][] quad = new float[4][];
@@ -148,12 +147,9 @@ final class HollowChest {
             for (float[] c : corners) {
                 Vector3f at = new Vector3f(c[0], c[1], c[2]), r = new Vector3f(at).sub(tex.a);
                 float s = r.dot(e1) / e1.lengthSquared(), t = r.dot(e2) / e2.lengthSquared();
-                vc.addVertex(pose, c[0] / 16, c[1] / 16, c[2] / 16)
-                        .setColor(255, 255, 255, 255)
-                        .setUv(tex.au + s * (tex.bu - tex.au) + t * (tex.du - tex.au), tex.av + s * (tex.bv - tex.av) + t * (tex.dv - tex.av))
-                        .setOverlay(overlay)
-                        .setLight(view.lightAt(world.apply(at), inside))
-                        .setNormal(pose, nx, ny, nz);
+                Mc.vertex(vc, pose, c[0] / 16, c[1] / 16, c[2] / 16, 255, 255, 255, 255,
+                        tex.au + s * (tex.bu - tex.au) + t * (tex.du - tex.au), tex.av + s * (tex.bv - tex.av) + t * (tex.dv - tex.av),
+                        overlay, view.lightAt(world.apply(at), inside), nx, ny, nz);
             }
         }
     }

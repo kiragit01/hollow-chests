@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
+# tools/together.sh [port, as fabric-1.21.1; without: the mod's own]
 # Two clients, Alice and Bob, on a dedicated server (run/): she rummages in storages, he checks that he sees it and
 # films it (run-bob/film, run-bob/screenshots). The results are the "[demo]" lines printed at the end.
 set -u
 cd "$(dirname "$0")/.."
-mkdir -p run
+root=$PWD port=${1:-}
+gradle() { if [ -z "$port" ]; then "$root/gradlew" -p "$root" "$1" --console=plain; else "$root/gradlew" -p "$root/ports" ":$port:$1" --console=plain; fi; }
+[ -z "$port" ] || cd "ports/$port"
+mkdir -p run run-alice run-bob
 echo "eula=true" > run/eula.txt
 rm -rf run/world
 printf 'online-mode=false\nserver-port=25599\nlevel-type=minecraft\\:flat\nspawn-protection=0\ndifficulty=peaceful\ngenerate-structures=false\nview-distance=6\nallow-flight=true\n' > run/server.properties
@@ -16,16 +20,16 @@ def offline(name):
 json.dump([{"uuid": offline(n), "name": n, "level": 4, "bypassesPlayerLimit": False} for n in ("Alice", "Bob")], open("run/ops.json", "w"))
 P
 : > run/console.in
-tail -f run/console.in | ./gradlew runServer --console=plain > run/server.out 2>&1 &
+tail -f run/console.in | gradle runServer > run/server.out 2>&1 &
 for _ in $(seq 150); do grep -q 'Done (' run/server.out && break; sleep 2; done
 if ! grep -q 'Done (' run/server.out; then
   echo "the server did not start"
   tail -40 run/server.out
   exit 1
 fi
-timeout 600 ./gradlew runAlice --console=plain > run/alice.out 2>&1 & A=$!
+gradle runAlice > run/alice.out 2>&1 & A=$!
 sleep 15
-timeout 600 ./gradlew runBob --console=plain > run/bob.out 2>&1 & B=$!
+gradle runBob > run/bob.out 2>&1 & B=$!
 wait $A $B
 echo stop >> run/console.in
 sleep 10

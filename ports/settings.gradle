@@ -1,0 +1,14 @@
+// The mod for other loaders and game versions, built from the sources in ../src: see ports/README.md.
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'hollowchests-ports'
+include 'fabric-1.21.1'

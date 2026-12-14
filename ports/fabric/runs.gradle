@@ -1,0 +1,51 @@
+// what the Fabric ports have in common in their builds: the access widener, the demo's and the two players' runs
+loom {
+    accessWidenerPath = rootProject.file("${project.name}/resources/hollowchests.accesswidener")
+    runs {
+        demo {
+            client()
+            runDir = 'run-demo'
+            programArgs '--width', '1280', '--height', '720'
+            project.demo.each { k, v -> property k, v }
+        }
+        ['alice', 'bob'].each { who ->
+            create(who) {
+                client()
+                runDir = 'run-' + who
+                programArgs '--width', '1280', '--height', '720', '--username', who.capitalize()
+                property 'chest3d.demo', 'true'
+                property 'chest3d.demo.exit', 'true'
+                property 'chest3d.demo.role', who
+            }
+        }
+    }
+}
+tasks.matching { it.name == 'runServer' }.configureEach { standardInput = System.in }
+
+// runProdDemo: the demo in the game as players have it, with the jar they get; -Pchest3d_shaders=true: with Iris, Sodium
+// and the shader pack of ../run-demo too
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+configurations {
+    prodMods { transitive = false }
+}
+def packed = providers.gradleProperty('chest3d_shaders').map { it.toBoolean() }.getOrElse(false)
+dependencies {
+    prodMods "net.fabricmc.fabric-api:fabric-api:$fabricApi"
+    if (packed) shaders.each { prodMods "maven.modrinth:$it" }
+}
+tasks.register('shaderPack', Copy) {
+    from(rootProject.file('../run-demo')) { include 'shaderpacks/**', 'config/iris.properties' }
+    into 'run-prod'
+}
+tasks.register('runProdDemo', loom.class.classLoader.loadClass('net.fabricmc.loom.task.prod.ClientProductionRunTask')) {
+    if (packed) dependsOn 'shaderPack'
+    mods.from configurations.prodMods
+    runDir = file('run-prod')
+    jvmArgs.addAll project.demo.collect { k, v -> "-D$k=$v".toString() }
+    programArgs.addAll '--width', '1280', '--height', '720'
+}

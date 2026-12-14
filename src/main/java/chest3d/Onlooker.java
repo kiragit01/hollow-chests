@@ -12,15 +12,10 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.common.asm.enumextension.EnumProxy;
-import net.neoforged.neoforge.client.IArmPoseTransformer;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderPlayerEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -28,10 +23,7 @@ import org.joml.Vector3f;
  * Other players at their open chests, see {@link Rummage}: tells of the own one, and shows theirs. Their chest is drawn
  * hollow with the items as they have them, the carried item moves in it, and the player leans over with an arm to it.
  */
-public final class Onlooker {
-    /** The right arm pointing at what the player does in the chest. Public, as the class: the game's enum takes it from here (META-INF/enumextensions.json). */
-    public static final EnumProxy<HumanoidModel.ArmPose> POSE = new EnumProxy<>(HumanoidModel.ArmPose.class, false, (IArmPoseTransformer) Onlooker::pose);
-
+final class Onlooker {
     /** Ticks between two reports, and between two that tell of everything (for who has only just come near). */
     private static final int EVERY = 2, WHOLE = 20;
     /** A player not heard of for so long is shown no more; a shut chest is, until its lid is down. */
@@ -77,11 +69,6 @@ public final class Onlooker {
 
     private Onlooker() {}
 
-    static void register() {
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
-        NeoForge.EVENT_BUS.addListener(Onlooker::onRenderPlayer);
-    }
-
     // ---- the own chest, told of
 
     /** What was last told, by slot (the last one: the hand's); whose view it was. */
@@ -95,12 +82,12 @@ public final class Onlooker {
     private static void tell() {
         Minecraft mc = Minecraft.getInstance();
         ChestView view = mc.screen instanceof ChestViewScreen screen ? screen.view() : null;
-        if (mc.getConnection() == null || !mc.getConnection().hasChannel(Rummage.Report.TYPE)) {
+        if (!Platform.serverHears()) {
             tellingOf = null;
             return;
         }
         if (tellingOf != null && tellingOf != view) {
-            mc.getConnection().send(new Rummage.Report(tellingOf.blocks[0], tellingOf.facing, false, 0, null, List.of()));
+            Platform.tellServer(new Rummage.Report(tellingOf.blocks[0], tellingOf.facing, false, 0, null, List.of()));
             tellingOf = null;
         }
         if (view == null || mc.level.players().size() < 2) return; // nobody to see it
@@ -131,7 +118,7 @@ public final class Onlooker {
         if (!whole && places.isEmpty() && filled == toldFilled && (hand == null || toldHand != null && hand.distanceToSqr(toldHand) < 1e-5)) return;
         toldHand = hand;
         toldFilled = filled;
-        mc.getConnection().send(new Rummage.Report(view.blocks[0], view.facing, true, filled, hand, places));
+        Platform.tellServer(new Rummage.Report(view.blocks[0], view.facing, true, filled, hand, places));
     }
 
     // ---- the others', shown
@@ -180,7 +167,7 @@ public final class Onlooker {
         if (Minecraft.getInstance().level != null) seen.view.redraw();
     }
 
-    private static void tick() {
+    static void tick() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             SEEN.clear();
@@ -237,18 +224,17 @@ public final class Onlooker {
 
     // ---- the player at it
 
-    private static void onRenderPlayer(RenderPlayerEvent.Pre event) {
-        Seen seen = SEEN.get(event.getEntity().getId());
-        if (seen == null || seen.hand == null || seen.shut >= 0 || event.getEntity().isPassenger()) return;
-        HumanoidModel<?> model = event.getRenderer().getModel();
-        model.rightArmPose = POSE.getValue();
-        model.crouching = true; // leaning over it
+    /** Whether the player is drawn leaning over a chest, an arm to it. */
+    static boolean leans(Entity player) {
+        Seen seen = SEEN.get(player.getId());
+        return seen != null && seen.hand != null && seen.shut < 0 && !player.isPassenger();
     }
 
-    private static void pose(HumanoidModel<?> model, LivingEntity entity, HumanoidArm arm) {
+    /** The right arm to the hand's place and the head after it, for one that {@link #leans}; the model is crouching. */
+    static void pose(HumanoidModel<?> model, LivingEntity entity) {
         Seen seen = SEEN.get(entity.getId());
-        if (seen == null || seen.hand == null || arm != HumanoidArm.RIGHT) return;
-        float partial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+        if (seen == null || seen.hand == null) return;
+        float partial = Mc.partialTick();
         // the model's frame: turned with the body, upside down, its shoulder joint 5 px to the side and 5 px down from the neck
         float turn = (float) Math.toRadians(180 - Mth.rotLerp(partial, entity.yBodyRotO, entity.yBodyRot));
         Vec3 d = seen.hand.subtract(entity.getPosition(partial));

@@ -1,0 +1,57 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.150' apply false
+    id 'net.neoforged.moddev.legacyforge' version '2.0.150' apply false
+    id 'net.fabricmc.fabric-loom-remap' version '1.17.21' apply false
+    id 'net.fabricmc.fabric-loom' version '1.17.21' apply false
+}
+
+// the mod's own name and version: one place for all, ../gradle.properties
+def mod = new Properties()
+file('../gradle.properties').withInputStream { mod.load(it) }
+
+subprojects {
+    ext.mod = mod
+    version = mod.mod_version
+    group = mod.mod_group_id
+
+    /**
+     * The port's sources: the mod's own (../src), less the files in {@code without}, with the files of each of
+     * {@code layers} (folders of ports/) put over them, the later over the earlier.
+     */
+    ext.layered = { List<String> layers, List<String> without, Map<String, Object> facts ->
+        def merge = { String kind, List<String> minus ->
+            def folders = ["../src/main/$kind"] + layers.collect { "$it/$kind" }
+            tasks.register("merge${kind.capitalize()}", Sync) {
+                folders.eachWithIndex { folder, i ->
+                    // what a later layer has of the same name takes its place
+                    def over = folders.drop(i + 1).collect { rootProject.file(it) }
+                    from(rootProject.file(folder)) {
+                        if (i == 0) exclude minus
+                        exclude { e -> !e.directory && over.any { new File(it, e.path).exists() } }
+                    }
+                }
+                into layout.buildDirectory.dir("merged/$kind")
+            }
+        }
+        def java = merge('java', without.collect { "chest3d/$it" })
+        def resources = merge('resources', ['META-INF/**'])
+        sourceSets.main.java.srcDirs = [java]
+        sourceSets.main.resources.srcDirs = [resources]
+        def values = [mod_id: mod.mod_id, mod_name: mod.mod_name, mod_version: mod.mod_version, mod_license: mod.mod_license] + facts
+        tasks.named('processResources') {
+            inputs.properties values
+            filesMatching(['fabric.mod.json', 'META-INF/*.toml']) { expand values }
+        }
+        dependencies.add('compileOnly', 'com.google.code.findbugs:jsr305:3.0.2') // @Nullable, which not every loader brings
+        tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+        tasks.withType(Jar).configureEach { from rootProject.file('../LICENSE') }
+        base.archivesName = mod.mod_id + '-' + project.name
+    }
+
+    /** The demo's switches, as ../build.gradle's runDemo has them. */
+    ext.demo = [
+            'chest3d.demo'      : 'true',
+            'chest3d.demo.exit' : providers.gradleProperty('chest3d_demo_exit').getOrElse('false'),
+            'chest3d.demo.quick': providers.gradleProperty('chest3d_demo_quick').getOrElse('false'),
+            'chest3d.demo.film' : providers.gradleProperty('chest3d_film').getOrElse('')]
+}

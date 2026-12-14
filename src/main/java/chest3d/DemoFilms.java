@@ -84,7 +84,7 @@ final class DemoFilms {
 
     /** Takes a tool, stands it on its end by the back wall at {@code u}, and lets it lean there. */
     private static void stand(Item tool, double u) {
-        int key = Chest3D.TURN.getKey().getValue();
+        int key = Platform.keyOf(Chest3D.TURN).getValue();
         takeUp(0.45, tool);
         Film.glideTo(0.5, spot(u, -0.72));
         scroll(0.2, 1.5);

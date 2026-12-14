@@ -32,8 +32,6 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * Dev only ({@code gradlew runDemo}): a flat world with a few chest scenes, each opened by a real right click, a
@@ -62,8 +60,7 @@ final class Demo {
         Film.register();
         if (ROLE.isEmpty()) build();
         else DemoFilms.together(ROLE.equals("alice"));
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> Minecraft.getInstance().setWindowActive(false));
-        NeoForge.EVENT_BUS.addListener(Demo::tick);
+        Platform.onTick(() -> Minecraft.getInstance().setWindowActive(false), Demo::tick);
     }
 
     /** As Tremor's autotest: silent, no first-run screens or tutorial toast, no pause when the window loses focus. */
@@ -78,7 +75,7 @@ final class Demo {
         options.save();
     }
 
-    private static void tick(ClientTickEvent.Post event) {
+    private static void tick() {
         Minecraft mc = Minecraft.getInstance();
         // As Tremor's autotest: the game grabs the mouse only while it thinks its window has the focus, and every grab
         // throws the cursor to the window's middle, into the hand of whoever works at the same machine.
@@ -294,25 +291,6 @@ final class Demo {
             ChestView.iconShot = false;
             Minecraft.getInstance().options.fov().set(70);
         });
-        // the logo in the game's list of mods (Mods, this mod)
-        closeChest();
-        plan.add(() -> Minecraft.getInstance().setScreen(new net.neoforged.neoforge.client.gui.ModListScreen(null)));
-        wait(5);
-        plan.add(() -> {
-            if (!(Minecraft.getInstance().screen instanceof net.neoforged.neoforge.client.gui.ModListScreen mods)) return;
-            try {
-                Field f = net.neoforged.neoforge.client.gui.ModListScreen.class.getDeclaredField("modList");
-                f.setAccessible(true);
-                var list = (net.neoforged.neoforge.client.gui.widget.ModListWidget) f.get(mods);
-                list.children().stream().filter(e -> e.getInfo().getModId().equals(Chest3D.MODID)).findFirst().ifPresentOrElse(
-                        mods::setSelected, () -> fail("mods list: this mod is not in it"));
-            } catch (ReflectiveOperationException e) {
-                fail("mods list: " + e);
-            }
-        });
-        wait(5);
-        shot("mods_list");
-        plan.add(() -> Minecraft.getInstance().setScreen(null));
         finish();
     }
 
@@ -470,8 +448,8 @@ final class Demo {
             Pile pile = screen.view().pile;
             ItemStack hotbar = Minecraft.getInstance().player.getInventory().getItem(0).copy(), lay = screen.getMenu().getSlot(slot[0]).getItem().copy();
             screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_1, 0, 0);
-            check(ItemStack.isSameItemSameComponents(screen.getMenu().getSlot(slot[0]).getItem(), hotbar)
-                            && ItemStack.isSameItemSameComponents(Minecraft.getInstance().player.getInventory().getItem(0), lay) && pile.flights.size() == 2,
+            check(Mc.same(screen.getMenu().getSlot(slot[0]).getItem(), hotbar)
+                            && Mc.same(Minecraft.getInstance().player.getInventory().getItem(0), lay) && pile.flights.size() == 2,
                     "key test: key 1 over " + lay + " swaps it with the hotbar's " + hotbar + " (" + pile.flights.size() + " flying)");
         });
         wait(1);
@@ -789,7 +767,7 @@ final class Demo {
     private static void turnTest() {
         open("0.5 -60 2.5 180 40", SINGLE);
         wait(40);
-        int key = Chest3D.TURN.getKey().getValue();
+        int key = Platform.keyOf(Chest3D.TURN).getValue();
         double[] at = new double[2], was = new double[2];
         Vec3[] lay = new Vec3[2];
         plan.add(() -> {
@@ -959,7 +937,7 @@ final class Demo {
             body.lift = 0;
             check(found > 20 && lost == 0, "click test: an item pointed at stays pointed at when it lifts (" + lost + " of " + found + " rays lose it)");
             click(screen, at);
-            check(ItemStack.isSameItemSameComponents(screen.getMenu().getCarried(), before) && screen.getMenu().getSlot(slot).getItem().isEmpty(),
+            check(Mc.same(screen.getMenu().getCarried(), before) && screen.getMenu().getSlot(slot).getItem().isEmpty(),
                     "click test: clicking the item of slot " + slot + " picks " + before + " up");
             // the bare floor at the cell of an empty slot: what is put down there goes into that slot
             int[] cells = bareCells(screen, 1, 0, java.util.stream.IntStream.range(0, 27).map(i -> 26 - i)
@@ -973,7 +951,7 @@ final class Demo {
             if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || to[0] < 0) return;
             ItemStack carried = screen.getMenu().getCarried().copy();
             click(screen, screen.view().cellCenter(to[0]));
-            check(screen.getMenu().getCarried().isEmpty() && ItemStack.isSameItemSameComponents(screen.getMenu().getSlot(to[0]).getItem(), carried),
+            check(screen.getMenu().getCarried().isEmpty() && Mc.same(screen.getMenu().getSlot(to[0]).getItem(), carried),
                     "click test: clicking the floor at slot " + to[0] + "'s cell puts " + carried + " down there");
             pointAtGui(screen.width / 2.0, screen.height - 12);
         });
@@ -1347,10 +1325,12 @@ final class Demo {
     static void pointAtGui(double x, double y) {
         Minecraft mc = Minecraft.getInstance();
         try {
-            for (String field : new String[]{"xpos", "ypos"}) {
-                Field f = MouseHandler.class.getDeclaredField(field);
+            // xpos and ypos, its first two doubles: they go by other names in a game as players have it
+            int n = 0;
+            for (Field f : MouseHandler.class.getDeclaredFields()) {
+                if (f.getType() != double.class || java.lang.reflect.Modifier.isStatic(f.getModifiers()) || n > 1) continue;
                 f.setAccessible(true);
-                f.setDouble(mc.mouseHandler, field.equals("xpos") ? x * mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth()
+                f.setDouble(mc.mouseHandler, n++ == 0 ? x * mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth()
                         : y * mc.getWindow().getScreenHeight() / mc.getWindow().getGuiScaledHeight());
             }
         } catch (ReflectiveOperationException e) {
@@ -1388,7 +1368,7 @@ final class Demo {
 
     /** A screenshot; "s_" before the name under a shader mod, so that a run with shaders keeps the plain run's shots. */
     static void shot(String name) {
-        String file = (net.neoforged.fml.ModList.get().isLoaded("iris") ? "s_" : "") + name;
+        String file = (Platform.isLoaded("iris") ? "s_" : "") + name;
         plan.add(() -> Screenshot.grab(Minecraft.getInstance().gameDirectory, file + ".png", Minecraft.getInstance().getMainRenderTarget(),
                 message -> Chest3D.LOGGER.info("[demo] screenshot {}", file)));
     }
@@ -1415,8 +1395,7 @@ final class Demo {
         StringBuilder s = new StringBuilder("{Items:[");
         for (int i = 0; i < pairs.length; i += 2) {
             if (i > 0) s.append(',');
-            s.append("{Slot:").append(first + i / 2 * step).append("b,id:\"").append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey((Item) pairs[i]))
-                    .append("\",count:").append(pairs[i + 1]).append('}');
+            s.append(Mc.stackNbt(first + i / 2 * step, net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey((Item) pairs[i]).toString(), (int) pairs[i + 1]));
         }
         return s.append("]}").toString();
     }

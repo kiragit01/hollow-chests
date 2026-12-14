@@ -18,8 +18,6 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.Direction;
@@ -488,7 +486,7 @@ final class Pile {
     private static void load() {
         loaded = true;
         try {
-            CompoundTag root = NbtIo.readCompressed(file(), NbtAccounter.unlimitedHeap());
+            CompoundTag root = Mc.read(file());
             for (String key : root.getAllKeys()) {
                 CompoundTag chest = root.getCompound(key);
                 Saved[] saved = new Saved[Mth.clamp(chest.getInt("slots"), 0, 54)];
@@ -538,7 +536,7 @@ final class Pile {
         Util.ioPool().execute(() -> {
             synchronized (REMEMBERED) { // one write at a time
                 try {
-                    NbtIo.writeCompressed(root, file);
+                    Mc.write(root, file);
                 } catch (IOException e) {
                     Chest3D.LOGGER.warn("Could not write {}", file, e);
                 }
@@ -722,7 +720,7 @@ final class Pile {
         long start = Util.getMillis();
         for (int i = 0; i < bodies.length; i++) {
             ItemStack was = before[i], is = view.menu.getSlot(i).getItem();
-            boolean same = ItemStack.isSameItemSameComponents(was, is);
+            boolean same = Mc.same(was, is);
             if (same && was.getCount() == is.getCount()) continue;
             Body b = bodies[i];
             Vec3 at = b != null ? b.pos : view.pointed(i);

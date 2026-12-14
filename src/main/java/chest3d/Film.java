@@ -12,8 +12,6 @@ import java.util.function.Supplier;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.system.MemoryUtil;
 
@@ -48,8 +46,7 @@ final class Film {
 
     static void register() {
         Util.timeSource = () -> held ? clock : System.nanoTime() + behind;
-        NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Pre e) -> before());
-        NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> after());
+        Platform.onFrame(Film::before, Film::after);
     }
 
     // ---- what is done

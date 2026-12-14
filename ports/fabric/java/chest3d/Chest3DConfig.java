@@ -1,0 +1,100 @@
+package chest3d;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
+import java.util.function.Function;
+import net.fabricmc.loader.api.FabricLoader;
+
+/** Client settings (config/hollowchests-client.properties, read at the game's start): Fabric has no configuration of its own. */
+public final class Chest3DConfig {
+    private static final List<Value<?>> ALL = new ArrayList<>();
+
+    /** A setting, its type as NeoForge's: {@code get} and {@code set}. */
+    public static final class Value<T> {
+        private final String name, comment;
+        private final T normal;
+        private final Function<String, T> parse;
+        private T value;
+
+        private Value(String name, String comment, T normal, Function<String, T> parse) {
+            this.name = name;
+            this.comment = comment;
+            this.normal = value = normal;
+            this.parse = parse;
+            ALL.add(this);
+        }
+
+        public T get() {
+            return value;
+        }
+
+        public T getDefault() {
+            return normal;
+        }
+
+        /** Until the game is quit. */
+        public void set(T to) {
+            value = to;
+        }
+
+        private void read(String written) {
+            try {
+                value = written == null ? normal : parse.apply(written.trim());
+            } catch (IllegalArgumentException e) {
+                value = normal;
+            }
+        }
+    }
+
+    public static final Value<Boolean> ENABLED = flag("enabled", true, "Open chests in the world instead of the chest screen.");
+    public static final Value<Boolean> PHYSICS = flag("physics", true, "Items lie loose in an open chest: the carried item pushes them, a quick swing throws it.\n"
+            + "Off: each item lies in its slot's place.");
+    public static final Value<Boolean> HAND = flag("hand", true, "Show the player's arms in an open chest. Off: items and a held light move on their own.");
+    public static final Value<Boolean> STRAIGHTEN = flag("straightenTaken", false, "An item taken into the hand turns to the nearest straight pose: flat, on its side or on its end, square to the chest.\n"
+            + "Off: it is held as it lay, and turned from there; a tap of the turn key straightens it.");
+    public static final Value<Double> ITEM_SCALE = size("itemScale", 1.5, 0.5, 2.5, "The size of the items in an open chest (0.5 to 2.5).\n"
+            + "Larger items find less room on the floor and pile up on each other: the chest looks fuller.\n"
+            + "Without physics items keep to their slots' places, and are no larger than 1 there.");
+    public static final Value<Double> TOOL_SCALE = size("toolScale", 1, 0.5, 2, "The size of tools and weapons, as a part of the item size (0.5 to 2).");
+    public static final Value<Double> ARMOR_SCALE = size("armorScale", 1, 0.5, 2, "The size of armor and shields, as a part of the item size (0.5 to 2).");
+    public static final Value<Double> BLOCK_SCALE = size("blockScale", 1, 0.5, 2, "The size of blocks, as a part of the item size (0.5 to 2).");
+
+    private Chest3DConfig() {}
+
+    private static Value<Boolean> flag(String name, boolean normal, String comment) {
+        return new Value<>(name, comment, normal, Boolean::parseBoolean);
+    }
+
+    private static Value<Double> size(String name, double normal, double least, double most, String comment) {
+        return new Value<>(name, comment, normal, s -> {
+            double d = Double.parseDouble(s);
+            return d >= least && d <= most ? d : normal;
+        });
+    }
+
+    /** Reads the file, and writes it anew: with what it did not have yet. */
+    static void load() {
+        Path file = FabricLoader.getInstance().getConfigDir().resolve(Rummage.MODID + "-client.properties");
+        Properties written = new Properties();
+        if (Files.exists(file)) {
+            try (Reader in = Files.newBufferedReader(file)) {
+                written.load(in);
+            } catch (IOException | IllegalArgumentException e) {
+                Chest3D.LOGGER.warn("Could not read {}, it is left as it is", file, e);
+                return;
+            }
+        }
+        for (Value<?> v : ALL) v.read(written.getProperty(v.name));
+        try (Writer out = Files.newBufferedWriter(file)) {
+            for (Value<?> v : ALL) out.write("# " + v.comment.replace("\n", "\n# ") + "\n" + v.name + "=" + v.value + "\n\n");
+        } catch (IOException e) {
+            Chest3D.LOGGER.warn("Could not write {}", file, e);
+        }
+    }
+}

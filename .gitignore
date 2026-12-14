@@ -35,6 +35,7 @@ bin/
 ### Minecraft Modding ###
 run/
 run-demo/
+run-prod/
 run-alice/
 run-bob/
 !**/src/**/run/

@@ -3,12 +3,15 @@ package chest3d;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import java.time.Month;
+import java.time.MonthDay;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.ChestRenderer;
 import net.minecraft.client.renderer.blockentity.TheEndPortalRenderer;
@@ -32,6 +35,9 @@ import net.minecraft.world.level.block.state.properties.ChestType;
  * move the drawing to RenderLevelStageEvent if such a mod has to work.
  */
 final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends ChestRenderer<T> {
+    /** As the vanilla renderer has it: the chests are presents then. */
+    private static final boolean CHRISTMAS = MonthDay.now().getMonth() == Month.DECEMBER && Math.abs(MonthDay.now().getDayOfMonth() - 25) <= 1;
+
     private final ModelPart lid, lock, bottom, leftLid, leftLock, leftBottom, rightLid, rightLock, rightBottom;
 
     ChestViewRenderer(BlockEntityRendererProvider.Context context) {
@@ -79,7 +85,7 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
         ModelPart b = type == ChestType.LEFT ? leftBottom : type == ChestType.RIGHT ? rightBottom : bottom;
         l.xRot = -(open * ((float) Math.PI / 2));
         k.xRot = l.xRot;
-        Material material = getMaterial(chest, type);
+        Material material = Sheets.chooseMaterial(chest, type, CHRISTMAS);
         VertexConsumer vc = material.buffer(buffers, RenderType::entityCutout);
         l.render(poseStack, vc, light, overlay);
         k.render(poseStack, vc, light, overlay);
@@ -97,8 +103,8 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
             float x0 = (cube.minX + 1) / 16, x1 = (cube.maxX - 1) / 16, z0 = (cube.minZ + 1) / 16, z1 = (cube.maxZ - 1) / 16, y = (float) view.floor;
             float[][] corners = {{x0, z1}, {x1, z1}, {x1, z0}, {x0, z0}};
             for (float[] c : corners) {
-                portal.addVertex(pose, c[0], y, c[1]);
-                if (pack) portal.setColor(19, 38, 51, 255).setUv(c[0], c[1]).setOverlay(overlay).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+                if (pack) Mc.vertex(portal, pose, c[0], y, c[1], 19, 38, 51, 255, c[0], c[1], overlay, LightTexture.FULL_BRIGHT, 0, 1, 0);
+                else Mc.portalVertex(portal, pose, c[0], y, c[1]);
             }
         }
         poseStack.popPose();

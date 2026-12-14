@@ -19,15 +19,12 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -35,10 +32,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.armortrim.ArmorTrim;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.AbstractChestBlock;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -54,8 +49,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.neoforged.neoforge.client.ClientHooks;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
@@ -99,7 +92,7 @@ public final class ChestView {
     private static final double THROW_SPEED = 1.6;
     /** Shoulder to fingertips, as the player model's arm. */
     private static final double ARM = 10 / 16.0;
-    private static final ResourceLocation GLOW = ResourceLocation.fromNamespaceAndPath(Chest3D.MODID, "dynamic/glow");
+    private static final ResourceLocation GLOW = Mc.id("dynamic/glow");
     private static boolean glowMade;
     /** Dev (the demo's): the bodies' boxes drawn as lines. */
     static boolean showBoxes;
@@ -524,7 +517,7 @@ public final class ChestView {
             // only, and while a slot is free: in a full chest the click swaps the two, as in the vanilla screen.
             ItemStack carried = menu.getCarried();
             if (carrying && Chest3DConfig.PHYSICS.get()
-                    && (!ItemStack.isSameItemSameComponents(carried, b.stack) || b.stack.getCount() >= b.stack.getMaxStackSize())) {
+                    && (!Mc.same(carried, b.stack) || b.stack.getCount() >= b.stack.getMaxStackSize())) {
                 int free = pile.nearestEmpty(this, b.pos);
                 // found by its side: onto the middle of its top, from there it would only fall off
                 if (free >= 0) return new Target(Kind.ONTO, free, pile.pickedAt.y < b.top() - 0.02 ? new Vec3(b.rigid.pos.x, b.top(), b.rigid.pos.z) : pile.pickedAt);
@@ -973,10 +966,10 @@ public final class ChestView {
     @Nullable
     static HumanoidModel<LivingEntity> wornModel(ItemStack s, EquipmentSlot slot) {
         Minecraft mc = Minecraft.getInstance();
-        if (slot.getType() != EquipmentSlot.Type.HUMANOID_ARMOR || armorOuter == null || armorInner == null || mc.player == null) return null;
+        if (!Mc.isArmor(slot) || armorOuter == null || armorInner == null || mc.player == null) return null;
         HumanoidModel<LivingEntity> model = slot == EquipmentSlot.LEGS ? armorInner : armorOuter;
         // shortcut: armor with a model of its mod's own (posed by its wearer) lies as its item sprite; pose such models when they matter.
-        return ClientHooks.getArmorModel(mc.player, s, slot, model) == model ? model : null;
+        return Platform.wornWith(model, s, slot) ? model : null;
     }
 
     /** Armor as it is worn (material layers, dye, trim, glint), lying on its back, the piece's middle at the origin. */
@@ -1007,24 +1000,7 @@ public final class ChestView {
         ps.mulPose(Axis.XP.rotationDegrees(90)); // the model's front (-z) up
         ps.scale(-size, -size, size); // model space is y down
         ps.translate(0, -middle / 16, 0);
-        boolean inner = slot == EquipmentSlot.LEGS;
-        IClientItemExtensions extensions = IClientItemExtensions.of(s);
-        int dye = extensions.getDefaultDyeColor(s);
-        List<ArmorMaterial.Layer> layers = armor.getMaterial().value().layers();
-        for (int i = 0; i < layers.size(); i++) {
-            int color = extensions.getArmorLayerTintColor(s, mc.player, layers.get(i), i, dye);
-            if (color == 0) continue;
-            ResourceLocation texture = ClientHooks.getArmorTexture(mc.player, s, layers.get(i), inner, slot);
-            model.renderToBuffer(ps, buffers.getBuffer(RenderType.armorCutoutNoCull(texture)), light, OverlayTexture.NO_OVERLAY, color);
-        }
-        ArmorTrim trim = s.get(DataComponents.TRIM);
-        if (trim != null) {
-            TextureAtlasSprite sprite = mc.getModelManager().getAtlas(Sheets.ARMOR_TRIMS_SHEET)
-                    .getSprite(inner ? trim.innerTexture(armor.getMaterial()) : trim.outerTexture(armor.getMaterial()));
-            model.renderToBuffer(ps, sprite.wrap(buffers.getBuffer(Sheets.armorTrimsSheet(trim.pattern().value().decal()))), light,
-                    OverlayTexture.NO_OVERLAY);
-        }
-        if (s.hasFoil()) model.renderToBuffer(ps, buffers.getBuffer(RenderType.armorEntityGlint()), light, OverlayTexture.NO_OVERLAY);
+        Mc.drawWorn(model, armor, s, slot, ps, buffers, light);
     }
 
     /**
@@ -1070,8 +1046,8 @@ public final class ChestView {
         float y = (float) at.y + 0.004f;
         float[][] corners = {{-r, -r, 0, 0}, {-r, r, 0, 1}, {r, r, 1, 1}, {r, -r, 1, 0}};
         for (float[] c : corners) {
-            vc.addVertex(pose, (float) at.x + c[0], y, (float) at.z + c[1]).setColor(255, noRoom ? 70 : 236, noRoom ? 50 : 190, noRoom ? 210 : 170).setUv(c[2], c[3])
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+            Mc.vertex(vc, pose, (float) at.x + c[0], y, (float) at.z + c[1], 255, noRoom ? 70 : 236, noRoom ? 50 : 190, noRoom ? 210 : 170, c[2], c[3],
+                    OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, 0, 1, 0);
         }
     }
 
