@@ -72,7 +72,7 @@ def upload(jar, m, token, project):
 def settings():
     if SETTINGS.exists():
         return json.loads(SETTINGS.read_text(encoding="utf-8"))
-    print("Первый запуск. Токен: https://legacy.curseforge.com/account/api-tokens, номер проекта (Project ID): справа на странице мода.")
+    print("Первый запуск. Токен: https://authors.curseforge.com/#/settings/api-tokens, номер проекта (Project ID): справа на странице мода.")
     s = {"project": input("Project ID: ").strip(), "token": getpass.getpass("Токен (при вводе не виден): ").strip()}
     if not s["project"].isdigit() or not s["token"]:
         sys.exit("Нужны номер проекта цифрами и токен.")
