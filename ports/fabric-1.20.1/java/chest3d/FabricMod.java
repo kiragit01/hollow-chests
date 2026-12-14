@@ -7,7 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Both sides, for Fabric: {@link Rummage}'s messages. */
 public final class FabricMod implements ModInitializer {
-    static final ResourceLocation REPORT = Mc.id("report"), SHOWN = Mc.id("shown");
+    static final ResourceLocation REPORT = Stacks.id("report"), SHOWN = Stacks.id("shown");
 
     @Override
     public void onInitialize() {

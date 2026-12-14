@@ -1,7 +1,6 @@
 package chest3d;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -31,7 +30,7 @@ final class BarrelViewRenderer implements BlockEntityRenderer<BarrelBlockEntity>
         BlockState state = barrel.getBlockState();
         // The hollow box is open at its top: one open at its front is that box lying on its back.
         Quaternionf turn = view.open().getRotation();
-        HollowChest.Face[] faces = HollowChest.faces(Minecraft.getInstance().getBlockRenderer().getBlockModel(state), state, new Quaternionf(turn).conjugate());
+        HollowChest.Face[] faces = HollowChest.faces(state, new Quaternionf(turn).conjugate());
         // shortcut: a resource pack's barrel that is not a plain cube is not drawn while open, only its contents; draw its own quads then.
         if (faces != null) {
             poseStack.pushPose();

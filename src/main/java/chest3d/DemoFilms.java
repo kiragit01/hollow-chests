@@ -130,7 +130,7 @@ final class DemoFilms {
     private static void film(Runnable acts) {
         plan.add(() -> {
             var window = Minecraft.getInstance().getWindow();
-            Minecraft.getInstance().options.hideGui = true;
+            McDemo.hideGui(true);
             Film.mouse(window.getGuiScaledWidth() * 0.62, window.getGuiScaledHeight() * 0.6);
             acts.run();
             Film.wrap();
@@ -293,7 +293,7 @@ final class DemoFilms {
                 }
             });
         }
-        plan.add(() -> Minecraft.getInstance().options.hideGui = false);
+        plan.add(() -> McDemo.hideGui(false));
         Demo.finish();
     }
 
@@ -319,7 +319,9 @@ final class DemoFilms {
         Demo.until(() -> Minecraft.getInstance().level.players().size() > 1, 6000);
         Demo.wait(40);
         if (alice) {
-            for (String c : new String[]{"gamerule sendCommandFeedback false", "gamerule doDaylightCycle false", "gamerule doMobSpawning false", "time set 8500",
+            cmd(McDemo.NO_FEEDBACK);
+            for (String rule : McDemo.CALM) cmd(rule);
+            for (String c : new String[]{"time set 8500",
                     "gamemode creative @a", "clear @a", "kill @e[type=!player]", "fill -10 -60 -10 14 -51 10 air"}) cmd(c);
             for (int[] t : new int[][]{{-6, -6}, {-2, -9}, {4, -8}, {10, -7}, {-6, 0}, {-8, 4}, {-5, 7}}) cmd("place feature minecraft:birch " + t[0] + " -60 " + t[1]);
             for (int i = -9; i < 13; i += 2) cmd("setblock " + i + " -60 " + (-3 - (i & 3)) + " " + (i % 3 == 0 ? "poppy" : "short_grass") + " keep");
@@ -363,7 +365,7 @@ final class DemoFilms {
                 double[] way = {0};
                 Vec3[] first = {null};
                 plan.add(() -> {
-                    Minecraft.getInstance().options.hideGui = true;
+                    McDemo.hideGui(true);
                     Minecraft.getInstance().player.getAbilities().flying = true;
                 });
                 Demo.until(() -> Onlooker.at(at) != null, 2400);

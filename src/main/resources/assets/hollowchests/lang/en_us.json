@@ -18,5 +18,6 @@
   "hollowchests.configuration.blockScale.tooltip": "The size of blocks, as a part of the item size.",
   "hollowchests.full": "%s / %s, full",
   "key.categories.hollowchests": "Hollow Chests",
+  "key.category.hollowchests.hollowchests": "Hollow Chests",
   "key.hollowchests.turn": "Turn the carried item (hold and move the mouse; tap: straighten)"
 }

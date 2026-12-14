@@ -12,9 +12,7 @@ import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.SpriteContents;
-import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -25,9 +23,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.inventory.ClickType;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.level.storage.LevelResource;
@@ -92,9 +88,10 @@ final class Pile {
             // by kind: plain items, tools and weapons, armor and shields, blocks
             float[] scales = {item, item * Chest3DConfig.TOOL_SCALE.get().floatValue(), item * Chest3DConfig.ARMOR_SCALE.get().floatValue(),
                     item * Chest3DConfig.BLOCK_SCALE.get().floatValue()};
-            if (s.getItem() instanceof ArmorItem armor && ChestView.wornModel(s, armor.getEquipmentSlot()) != null) {
+            EquipmentSlot worn = Armor.slot(s);
+            if (worn != null) {
                 // the piece in model pixels, as it lies on its back: half its width, its height, its depth
-                return switch (armor.getEquipmentSlot()) {
+                return switch (worn) {
                     case HEAD -> armor(EquipmentSlot.HEAD, ARMOR * scales[2], 5, 5, 5);
                     case CHEST -> armor(EquipmentSlot.CHEST, ARMOR * scales[2], 9, 7, 3);
                     case LEGS -> armor(EquipmentSlot.LEGS, ARMOR * scales[2], 4.5, 8.5, 2.5);
@@ -122,33 +119,22 @@ final class Pile {
 
         /** The box of an item drawn by its model: around the model's points, where the drawing puts them. */
         private static Look measure(ItemStack s, float[] scales) {
-            Minecraft mc = Minecraft.getInstance();
-            // the model a lying item is drawn with: a trident's and a spyglass's sprite, not what is held in the hand
-            BakedModel model = mc.getItemRenderer().getItemModelShaper().getItemModel(s);
+            ItemModel model = Mc.model(s);
             // a shield's model stands upright: laid down like a sprite, and as large as a shield is
-            boolean shield = s.getItem() instanceof ShieldItem && model.isCustomRenderer(), flat = shield || !model.isGui3d();
+            boolean shield = s.getItem() instanceof ShieldItem && model.byCode(), flat = shield || !model.solid();
             Shape shape = !flat ? Shape.BLOCK : !shield && s.isDamageableItem() ? Shape.GEAR : Shape.SPRITE;
             float size = shield ? SHIELD * scales[2] : shape == Shape.GEAR ? GEAR * scales[1] : shape == Shape.SPRITE ? SPRITE * scales[0] : BLOCK * scales[3];
 
             PoseStack ps = new PoseStack();
             lay(ps, shape, size);
-            model.getTransforms().getTransform(ItemDisplayContext.FIXED).apply(false, ps);
-            ps.translate(-0.5f, -0.5f, -0.5f);
+            model.pose().accept(ps);
             Matrix4f m = ps.last().pose();
             List<Vector3f> points = new ArrayList<>();
-            RandomSource random = RandomSource.create(42);
-            Direction[] sides = {null, Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
             // A sprite's two faces are its whole square, its outline is in the sides of its pixels: those first.
             for (int pass = 0; pass < 2 && points.isEmpty(); pass++) {
-                for (Direction side : sides) {
-                    for (BakedQuad quad : model.getQuads(null, side, random)) {
-                        if (flat && pass == 0 && quad.getDirection().getAxis() == Direction.Axis.Z) continue;
-                        int[] v = quad.getVertices();
-                        for (int i = 0; i < v.length; i += v.length / 4) {
-                            points.add(m.transformPosition(new Vector3f(Float.intBitsToFloat(v[i]), Float.intBitsToFloat(v[i + 1]),
-                                    Float.intBitsToFloat(v[i + 2]))));
-                        }
-                    }
+                for (ItemModel.Face face : model.faces()) {
+                    if (flat && pass == 0 && face.side().getAxis() == Direction.Axis.Z) continue;
+                    for (Vector3f corner : face.corners()) points.add(m.transformPosition(new Vector3f(corner)));
                 }
             }
             if (points.isEmpty()) {
@@ -184,11 +170,11 @@ final class Pile {
          * pixels covered by a few boxes, see {@link #cover}. Null when its model is no plain sprite: the one box then.
          */
         @Nullable
-        private static List<Rigid.Box> parts(BakedModel model, Matrix4f m) {
+        private static List<Rigid.Box> parts(ItemModel model, Matrix4f m) {
             boolean[][] mask = null;
-            for (BakedQuad quad : model.getQuads(null, null, RandomSource.create(42))) {
-                if (quad.getDirection() != Direction.SOUTH) continue; // a sprite's face, one per layer
-                SpriteContents c = quad.getSprite().contents();
+            for (ItemModel.Face face : model.faces()) {
+                if (face.side() != Direction.SOUTH || face.outer()) continue; // a sprite's face, one per layer
+                SpriteContents c = face.sprite();
                 if (mask == null) mask = new boolean[16][16];
                 for (int x = 0; x < 16; x++) {
                     for (int y = 0; y < 16; y++) {
@@ -487,7 +473,7 @@ final class Pile {
         loaded = true;
         try {
             CompoundTag root = Mc.read(file());
-            for (String key : root.getAllKeys()) {
+            for (String key : Mc.keys(root)) {
                 CompoundTag chest = root.getCompound(key);
                 Saved[] saved = new Saved[Mth.clamp(chest.getInt("slots"), 0, 54)];
                 for (Tag tag : chest.getList("items", Tag.TAG_COMPOUND)) {
@@ -720,7 +706,7 @@ final class Pile {
         long start = Util.getMillis();
         for (int i = 0; i < bodies.length; i++) {
             ItemStack was = before[i], is = view.menu.getSlot(i).getItem();
-            boolean same = Mc.same(was, is);
+            boolean same = Stacks.same(was, is);
             if (same && was.getCount() == is.getCount()) continue;
             Body b = bodies[i];
             Vec3 at = b != null ? b.pos : view.pointed(i);

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${mod_version}",
+  "name": "${mod_name}",
+  "description": "Chests, ender chests, barrels and shulker boxes open in the world: the camera leans in, the box is hollow and the items lie loose inside it, lit by the world; the player's hand takes them, puts them down and throws them.\nWorks on any server; installed there too, players see each other rummage in their chests. Sneak while opening for the plain screen.",
+  "contact": {
+    "sources": "https://github.com/kiragit01/hollow-chests"
+  },
+  "license": "${mod_license}",
+  "icon": "hollowchests.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["chest3d.FabricMod"],
+    "client": ["chest3d.FabricClient"]
+  },
+  "mixins": ["hollowchests.mixins.json"],
+  "accessWidener": "hollowchests.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "fabric-api": ">=${fabric_api}",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}"
+  }
+}

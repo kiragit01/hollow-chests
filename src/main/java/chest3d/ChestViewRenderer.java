@@ -53,11 +53,7 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
         rightLid = right.getChild("lid");
         rightLock = right.getChild("lock");
         rightBottom = right.getChild("bottom");
-        // armor in a chest lies as the model it is worn with (ChestView.drawArmor)
-        ChestView.armorOuter = new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR));
-        ChestView.armorInner = new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR));
-        // a model is a child's until its renderer says otherwise: drawn half size, drawn toward its feet
-        ChestView.armorOuter.young = ChestView.armorInner.young = false;
+        Armor.bake(context);
     }
 
     @Override

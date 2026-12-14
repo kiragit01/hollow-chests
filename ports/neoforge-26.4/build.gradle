@@ -2,8 +2,39 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+apply from: '../26/renames.gradle'
+layered(['26', 'neoforge-26.4'], [], [:], renames)
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 neoForge {
     version = '26.4.0.32-beta'
+    runs {
+        demo {
+            client()
+            gameDirectory = project.file('run-demo')
+            programArguments.addAll '--width', '1280', '--height', '720'
+            project.demo.each { k, v -> systemProperty k, v }
+        }
+        ['alice', 'bob'].each { who ->
+            create(who) {
+                client()
+                gameDirectory = project.file('run-' + who)
+                programArguments.addAll '--width', '1280', '--height', '720', '--username', who.capitalize()
+                systemProperty 'chest3d.demo', 'true'
+                systemProperty 'chest3d.demo.exit', 'true'
+                systemProperty 'chest3d.demo.role', who
+            }
+        }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+    }
+    mods {
+        hollowchests { sourceSet(sourceSets.main) }
+    }
 }
+// the access transformer is found in the merged resources
+tasks.named('createMinecraftArtifacts') { dependsOn 'mergeResources' }
+tasks.matching { it.name == 'runServer' }.configureEach { standardInput = System.in }

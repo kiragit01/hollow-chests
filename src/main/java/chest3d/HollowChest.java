@@ -7,10 +7,6 @@ import java.util.List;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.core.Direction;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -43,12 +39,11 @@ final class HollowChest {
      */
     static Face[] faces(ModelPart.Cube cube, boolean entity) {
         List<float[][]> quads = new ArrayList<>();
-        for (ModelPart.Polygon p : cube.polygons) {
-            float[][] quad = new float[4][];
-            for (int i = 0; i < 4; i++) {
-                Vector3f at = p.vertices[i].pos;
-                quad[i] = entity ? new float[]{8 + at.x, -at.y, 8 - at.z, p.vertices[i].u, p.vertices[i].v}
-                        : new float[]{at.x, at.y, at.z, p.vertices[i].u, p.vertices[i].v};
+        for (float[][] quad : Mc.quads(cube)) {
+            if (entity) for (float[] c : quad) {
+                c[0] = 8 + c[0];
+                c[1] = -c[1];
+                c[2] = 8 - c[2];
             }
             quads.add(quad);
         }
@@ -60,22 +55,16 @@ final class HollowChest {
      * the block about its middle first: so a block lying on its side is given standing up, and drawn turned back.
      */
     @Nullable
-    static Face[] faces(BakedModel model, BlockState state, Quaternionf turn) {
+    static Face[] faces(BlockState state, Quaternionf turn) {
         List<float[][]> quads = new ArrayList<>();
-        RandomSource random = RandomSource.create(42);
-        for (Direction side : Direction.values()) {
-            for (BakedQuad q : Platform.quads(model, state, side, random)) {
-                int[] v = q.getVertices();
-                int stride = v.length / 4; // position, color, texture, ...
-                float[][] quad = new float[4][];
-                for (int i = 0; i < 4; i++) {
-                    int at = i * stride;
-                    Vector3f p = turn.transform(new Vector3f(Float.intBitsToFloat(v[at]), Float.intBitsToFloat(v[at + 1]), Float.intBitsToFloat(v[at + 2]))
-                            .mul(16).sub(8, 8, 8)).add(8, 8, 8);
-                    quad[i] = new float[]{p.x, p.y, p.z, Float.intBitsToFloat(v[at + 4]), Float.intBitsToFloat(v[at + 5])};
-                }
-                quads.add(quad);
+        for (float[][] quad : Mc.quads(state)) {
+            for (float[] c : quad) {
+                Vector3f p = turn.transform(new Vector3f(c[0], c[1], c[2]).mul(16).sub(8, 8, 8)).add(8, 8, 8);
+                c[0] = p.x;
+                c[1] = p.y;
+                c[2] = p.z;
             }
+            quads.add(quad);
         }
         Face[] faces = quads.isEmpty() ? null : faces(quads);
         if (faces != null) for (Face f : faces) if (f == null) return null;

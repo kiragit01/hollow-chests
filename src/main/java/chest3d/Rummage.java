@@ -1,5 +1,6 @@
 package chest3d;
 
+import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -57,12 +58,21 @@ public final class Rummage {
             b.writeBoolean(open);
             b.writeLong(filled);
             b.writeNullable(hand, (o, v) -> o.writeVector3f(v.toVector3f()));
-            b.writeCollection(places, Place::write);
+            b.writeVarInt(places.size());
+            for (Place p : places) Place.write(b, p);
         }
 
         static Report read(FriendlyByteBuf b) {
-            return new Report(b.readBlockPos(), b.readEnum(Direction.class), b.readBoolean(), b.readLong(), b.readNullable(i -> new Vec3(i.readVector3f())),
-                    b.readCollection(FriendlyByteBuf.limitValue(ArrayList::new, MOST + 1), Place::read));
+            BlockPos pos = b.readBlockPos();
+            Direction facing = b.readEnum(Direction.class);
+            boolean open = b.readBoolean();
+            long filled = b.readLong();
+            Vec3 hand = b.readNullable(i -> new Vec3(i.readVector3f()));
+            int n = b.readVarInt();
+            if (n < 0 || n > MOST + 1) throw new DecoderException("too many items of a chest: " + n);
+            List<Place> places = new ArrayList<>();
+            while (n-- > 0) places.add(Place.read(b));
+            return new Report(pos, facing, open, filled, hand, places);
         }
 
         /** Nothing in it that would upset whoever draws it. */
@@ -85,11 +95,11 @@ public final class Rummage {
         void write(FriendlyByteBuf b) {
             b.writeVarInt(player);
             report.write(b);
-            Mc.writeStacks(b, stacks);
+            Stacks.writeStacks(b, stacks);
         }
 
         static Shown read(FriendlyByteBuf b) {
-            return new Shown(b.readVarInt(), Report.read(b), Mc.readStacks(b));
+            return new Shown(b.readVarInt(), Report.read(b), Stacks.readStacks(b));
         }
     }
 
@@ -112,7 +122,7 @@ public final class Rummage {
             for (Place p : r.places) {
                 if (p.slot >= slots) continue;
                 places.add(p);
-                stacks.add(Mc.outside(p.slot < 0 ? menu.getCarried() : menu.getSlot(p.slot).getItem()));
+                stacks.add(Stacks.outside(p.slot < 0 ? menu.getCarried() : menu.getSlot(p.slot).getItem()));
             }
         }
         Shown shown = new Shown(player.getId(), new Report(r.pos, r.facing, r.open, filled, r.hand, places), stacks);

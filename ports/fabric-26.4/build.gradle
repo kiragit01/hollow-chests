@@ -1,0 +1,23 @@
+plugins {
+    id 'net.fabricmc.fabric-loom'
+}
+
+apply from: '../26/renames.gradle'
+layered(['26', 'fabric-26.4'], ['NeoForge*.java'],
+        [minecraft_version: '>=26.4- <26.5-', fabric_api: '0.169.3', java_version: 25], renames)
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// this Loom cannot read the version of LWJGL the game has here ("3.4.3-mojang"), and has nothing to change about it
+loom.libraryProcessors.set([])
+
+ext.fabricApi = '0.169.4+26.4'
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.4'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation "net.fabricmc.fabric-api:fabric-api:$fabricApi"
+}
+
+ext.shaders = ['sodium:mc26.4-0.9.4-fabric', 'iris:1.12.4+26.4-fabric']
+apply from: '../fabric/runs.gradle'

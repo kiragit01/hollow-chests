@@ -1,9 +1,7 @@
 package chest3d;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -12,27 +10,17 @@ import javax.annotation.Nullable;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.AbstractChestBlock;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -90,15 +78,11 @@ public final class ChestView {
     private static final double THROW_SPEED = 1.6;
     /** Shoulder to fingertips, as the player model's arm. */
     private static final double ARM = 10 / 16.0;
-    private static final ResourceLocation GLOW = Mc.id("dynamic/glow");
-    private static boolean glowMade;
+    private static final ResourceLocation GLOW = Stacks.id("textures/glow.png");
     /** Dev (the demo's): the bodies' boxes drawn as lines. */
     static boolean showBoxes;
     /** Dev (the demo's, for the project's icon): the open chest alone, seen by the player's own eyes: no counts, no screen, no camera move. */
     static boolean iconShot;
-    /** The models armor is worn with (outer: helmet, chestplate, boots; inner: leggings), baked by the chest renderer. */
-    @Nullable static HumanoidModel<LivingEntity> armorOuter, armorInner;
-
     enum Kind { NONE, BODY, ONTO, FLOOR, CHEST, WORLD }
 
     /**
@@ -163,7 +147,7 @@ public final class ChestView {
     private float glowRadius;
     /** The carried stack as it shows (less what a drag over slots has dealt out), and how it is drawn. */
     private ItemStack carriedShown = ItemStack.EMPTY;
-    @Nullable private Pile.Look carriedLook;
+    private Pile.Look carriedLook;
     /** Where the carried item is wanted, followed with a lag; and how fast that goes: the swing of a throw. */
     @Nullable private Vec3 swing;
     private Vec3 handVel = Vec3.ZERO;
@@ -202,7 +186,7 @@ public final class ChestView {
      */
     @Nullable
     static ChestView create(ClientLevel level, BlockPos pos, AbstractContainerMenu menu, Vec3 eye) {
-        ChestView view = of(level, pos, Direction.getNearest(eye.x - pos.getX() - 0.5, 0, eye.z - pos.getZ() - 0.5), menu);
+        ChestView view = of(level, pos, Direction.fromYRot(Math.toDegrees(Math.atan2(pos.getX() + 0.5 - eye.x, eye.z - pos.getZ() - 0.5))), menu);
         // shortcut: only vanilla sizes, a modded size gets the plain GUI; lay out other grids when such chests matter.
         return view != null && menu.slots.size() - 36 == view.slots && view.findViewpoint(level, eye) ? view : null;
     }
@@ -268,7 +252,7 @@ public final class ChestView {
     void redraw() {
         Minecraft mc = Minecraft.getInstance();
         if (storage != Storage.BARREL || mc.level == null) return;
-        for (BlockPos p : blocks) mc.levelRenderer.blockChanged(mc.level, p, mc.level.getBlockState(p), mc.level.getBlockState(p), Block.UPDATE_IMMEDIATE);
+        for (BlockPos p : blocks) Mc.redraw(p);
     }
 
     /** The side the box is open at: up, or its front. */
@@ -497,7 +481,7 @@ public final class ChestView {
         Window window = Minecraft.getInstance().getWindow();
         double t = Math.tan(Math.toRadians(fov) / 2), aspect = (double) window.getWidth() / window.getHeight();
         double x = (2 * mouseX / guiWidth - 1) * t * aspect, y = (1 - 2 * mouseY / guiHeight) * t;
-        Vector3f f = camera.getLookVector(), up = camera.getUpVector(), left = camera.getLeftVector();
+        Vector3f f = new Vector3f(camera.getLookVector()), up = new Vector3f(camera.getUpVector()), left = new Vector3f(camera.getLeftVector());
         return new Vec3(f.x - left.x * x + up.x * y, f.y - left.y * x + up.y * y, f.z - left.z * x + up.z * y).normalize();
     }
 
@@ -515,7 +499,7 @@ public final class ChestView {
             // only, and while a slot is free: in a full chest the click swaps the two, as in the vanilla screen.
             ItemStack carried = menu.getCarried();
             if (carrying && Chest3DConfig.PHYSICS.get()
-                    && (!Mc.same(carried, b.stack) || b.stack.getCount() >= b.stack.getMaxStackSize())) {
+                    && (!Stacks.same(carried, b.stack) || b.stack.getCount() >= b.stack.getMaxStackSize())) {
                 int free = pile.nearestEmpty(this, b.pos);
                 // found by its side: onto the middle of its top, from there it would only fall off
                 if (free >= 0) return new Target(Kind.ONTO, free, pile.pickedAt.y < b.top() - 0.02 ? new Vec3(b.rigid.pos.x, b.top(), b.rigid.pos.z) : pile.pickedAt);
@@ -545,7 +529,7 @@ public final class ChestView {
         Window window = Minecraft.getInstance().getWindow();
         double t = Math.tan(Math.toRadians(fov) / 2), aspect = (double) window.getWidth() / window.getHeight();
         Vec3 r = p.subtract(camera.getPosition());
-        Vector3f f = camera.getLookVector(), up = camera.getUpVector(), left = camera.getLeftVector();
+        Vector3f f = new Vector3f(camera.getLookVector()), up = new Vector3f(camera.getUpVector()), left = new Vector3f(camera.getLeftVector());
         double z = r.x * f.x + r.y * f.y + r.z * f.z;
         double x = -(r.x * left.x + r.y * left.y + r.z * left.z) / z / (t * aspect), y = (r.x * up.x + r.y * up.y + r.z * up.z) / z / t;
         return new double[]{(x + 1) / 2 * guiWidth, (1 - y) / 2 * guiHeight};
@@ -588,7 +572,7 @@ public final class ChestView {
     void turnHeld(double dx, double dy, double roll) {
         if (pile.held == null || pile.parked || pile.flying != null) return;
         Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        Vector3f left = camera.getLeftVector(), look = camera.getLookVector();
+        Vector3f left = new Vector3f(camera.getLeftVector()), look = new Vector3f(camera.getLookVector());
         pile.held.rigid.goalRot.premul(new Quaterniond().rotateAxis(Math.toRadians(dx * TURN_STEP), 0, 1, 0)
                 .rotateAxis(Math.toRadians(dy * TURN_STEP), -left.x, -left.y, -left.z).rotateAxis(Math.toRadians(roll * 15), look.x, look.y, look.z)).normalize();
     }
@@ -809,7 +793,7 @@ public final class ChestView {
 
     /** The world's light at the chest. Before its opening too: a barrel is a solid block, with no light of its own place. */
     private void lightUp(ClientLevel level) {
-        int here = LevelRenderer.getLightColor(level, blocks[0]), front = LevelRenderer.getLightColor(level, blocks[0].relative(open()));
+        int here = Mc.lightAt(level, blocks[0]), front = Mc.lightAt(level, blocks[0].relative(open()));
         chestLight = LightTexture.pack(Math.max(LightTexture.block(here), LightTexture.block(front)), Math.max(LightTexture.sky(here), LightTexture.sky(front)));
     }
 
@@ -873,7 +857,7 @@ public final class ChestView {
                     ps.pushPose();
                     ps.translate(box.wc.x - origin.x, box.wc.y - origin.y, box.wc.z - origin.z);
                     ps.mulPose(new Quaternionf(new Quaterniond().setFromNormalized(new Matrix3d(box.ax[0], box.ax[1], box.ax[2]))));
-                    LevelRenderer.renderLineBox(ps, given.getBuffer(RenderType.lines()), -box.h.x, -box.h.y, -box.h.z, box.h.x, box.h.y, box.h.z, 1, 1, 0, 1);
+                    Mc.drawBox(ps, given, box.h.x, box.h.y, box.h.z);
                     ps.popPose();
                 }
             }
@@ -881,7 +865,7 @@ public final class ChestView {
         if (glow != null) {
             // The spot lies on what is under the hovered item too: that has to be drawn first, now, and not at the
             // frame's end, where the game draws items. (A shader pack's buffers draw see-through things last themselves.)
-            if (!ShaderCompat.packInUse() && given instanceof MultiBufferSource.BufferSource source) source.endBatch();
+            if (!ShaderCompat.packInUse()) Mc.flush(given);
             drawGlow(ps, buffers, glow.subtract(origin), glowRadius, noRoom);
         }
         Minecraft mc = Minecraft.getInstance();
@@ -895,15 +879,14 @@ public final class ChestView {
         if (lightHand != null && lightAnchor != null) {
             if (arms) drawArm(ps, buffers, origin, lightAnchor, lightHand, armsSwapped);
             // the light itself, held up at the fingertips; turned to the camera, which looks down on it
-            boolean flat = !mc.getItemRenderer().getModel(lightItem, mc.level, null, 0).isGui3d();
+            boolean flat = !Mc.model(lightItem).solid();
             float size = flat ? 0.3f : 0.2f;
             ps.pushPose();
             ps.translate(lightHand.x - origin.x, lightHand.y - origin.y, lightHand.z - origin.z);
             ps.mulPose(Mc.facingCamera());
             ps.translate(0, size * 0.3, 0);
             ps.scale(size, size, size);
-            mc.getItemRenderer().renderStatic(lightItem, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                    ps, buffers, mc.level, 0);
+            Mc.drawItem(ps, buffers, LightTexture.FULL_BRIGHT, lightItem, 0);
             ps.popPose();
         }
     }
@@ -915,13 +898,12 @@ public final class ChestView {
     void drawItem(PoseStack ps, MultiBufferSource buffers, int light, ItemStack s, Pile.Look look, Vec3 at, Vec3 origin,
                           Quaternionf rot, int seed, double top) {
         Minecraft mc = Minecraft.getInstance();
-        ItemRenderer items = mc.getItemRenderer();
         int copies = look.copies(s.getCount());
         ps.pushPose();
         ps.translate(at.x - origin.x, at.y - origin.y, at.z - origin.z);
         ps.mulPose(rot);
         float size = look.size();
-        if (look.shape() == Pile.Shape.ARMOR) drawArmor(ps, buffers, light, s, look.armor(), size);
+        if (look.shape() == Pile.Shape.ARMOR) Armor.draw(ps, buffers, light, s, look.armor(), size);
         else for (int n = 0; n < copies; n++) {
             ps.pushPose();
             if (look.shape() == Pile.Shape.BLOCK) {
@@ -937,67 +919,20 @@ public final class ChestView {
             ps.translate(look.shift().x, look.shift().y, look.shift().z);
             ps.mulPose(Axis.YP.rotationDegrees(look.turn()));
             Pile.Look.lay(ps, look.shape(), size);
-            items.renderStatic(s, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, ps, buffers, mc.level, seed + n);
+            Mc.drawItem(ps, buffers, light, s, seed + n);
             ps.popPose();
         }
         ps.popPose();
 
         if (top >= 0 && s.getCount() > 1 && !iconShot) {
-            Font font = mc.font;
-            String text = String.valueOf(s.getCount());
             ps.pushPose();
             ps.translate(at.x - origin.x, at.y - origin.y + top + 0.035, at.z - origin.z);
             ps.mulPose(Mc.facingCamera());
             ps.scale(0.004f, -0.004f, 0.004f);
             // a shadow, not a background: in this orientation the background lands in front of the text
-            font.drawInBatch(text, -font.width(text) / 2f, 0, 0xFFFFFFFF, true, ps.last().pose(), buffers, Font.DisplayMode.NORMAL,
-                    0, LightTexture.FULL_BRIGHT);
+            Mc.drawText(ps, buffers, String.valueOf(s.getCount()));
             ps.popPose();
         }
-    }
-
-    /**
-     * The model the armor is worn with, or null when it is not plain humanoid armor (an animal's, or with a model of
-     * the mod's own).
-     */
-    @Nullable
-    static HumanoidModel<LivingEntity> wornModel(ItemStack s, EquipmentSlot slot) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!Mc.isArmor(slot) || armorOuter == null || armorInner == null || mc.player == null) return null;
-        HumanoidModel<LivingEntity> model = slot == EquipmentSlot.LEGS ? armorInner : armorOuter;
-        // shortcut: armor with a model of its mod's own (posed by its wearer) lies as its item sprite; pose such models when they matter.
-        return Platform.wornWith(model, s, slot) ? model : null;
-    }
-
-    /** Armor as it is worn (material layers, dye, trim, glint), lying on its back, the piece's middle at the origin. */
-    private static void drawArmor(PoseStack ps, MultiBufferSource buffers, int light, ItemStack s, EquipmentSlot slot, float size) {
-        Minecraft mc = Minecraft.getInstance();
-        HumanoidModel<LivingEntity> model = wornModel(s, slot);
-        if (model == null || !(s.getItem() instanceof ArmorItem armor)) return;
-        model.setAllVisible(false);
-        float middle; // of the piece, in model pixels down from the neck
-        switch (slot) {
-            case HEAD -> {
-                model.head.visible = model.hat.visible = true;
-                middle = -4;
-            }
-            case CHEST -> {
-                model.body.visible = model.rightArm.visible = model.leftArm.visible = true;
-                middle = 6;
-            }
-            case LEGS -> {
-                model.body.visible = model.rightLeg.visible = model.leftLeg.visible = true;
-                middle = 16;
-            }
-            default -> {
-                model.rightLeg.visible = model.leftLeg.visible = true;
-                middle = 21;
-            }
-        }
-        ps.mulPose(Axis.XP.rotationDegrees(90)); // the model's front (-z) up
-        ps.scale(-size, -size, size); // model space is y down
-        ps.translate(0, -middle / 16, 0);
-        Mc.drawWorn(model, armor, s, slot, ps, buffers, light);
     }
 
     /**
@@ -1006,8 +941,6 @@ public final class ChestView {
      * from its shoulder joint along +y, 10 px down to the hand.
      */
     private void drawArm(PoseStack ps, MultiBufferSource buffers, Vec3 origin, Vec3 anchor, Vec3 tip, boolean rightArm) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!(mc.getEntityRenderDispatcher().getRenderer(mc.player) instanceof PlayerRenderer renderer)) return;
         Vec3 dir = tip.subtract(anchor).normalize();
         Vec3 shoulder = tip.subtract(dir.scale(ARM * ARM_SCALE));
         ps.pushPose();
@@ -1016,9 +949,7 @@ public final class ChestView {
         ps.scale(ARM_SCALE, ARM_SCALE, ARM_SCALE);
         // the arm part's shoulder joint to the origin, and its box (off the joint by a pixel) onto the line
         ps.translate((rightArm ? 6 : -6) / 16f, -2 / 16f, 0);
-        int light = lightAt(tip, false);
-        if (rightArm) renderer.renderRightHand(ps, buffers, light, mc.player);
-        else renderer.renderLeftHand(ps, buffers, light, mc.player);
+        Mc.drawArm(ps, buffers, lightAt(tip, false), rightArm);
         ps.popPose();
     }
 
@@ -1027,25 +958,12 @@ public final class ChestView {
      * go (red: nowhere, the chest is full). It leaves the depth alone: what is drawn after it and under it is not cut out.
      */
     private static void drawGlow(PoseStack ps, MultiBufferSource buffers, Vec3 at, float r, boolean noRoom) {
-        if (!glowMade) {
-            NativeImage img = new NativeImage(32, 32, false);
-            for (int x = 0; x < 32; x++) {
-                for (int y = 0; y < 32; y++) {
-                    double d = Math.min(1, Math.hypot(x - 15.5, y - 15.5) / 15.5);
-                    img.setPixelRGBA(x, y, (int) (Math.pow(1 - d, 2) * 255) << 24 | 0xFFFFFF);
-                }
-            }
-            Minecraft.getInstance().getTextureManager().register(GLOW, new DynamicTexture(img));
-            glowMade = true;
-        }
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucentEmissive(GLOW));
-        PoseStack.Pose pose = ps.last();
         float y = (float) at.y + 0.004f;
         float[][] corners = {{-r, -r, 0, 0}, {-r, r, 0, 1}, {r, r, 1, 1}, {r, -r, 1, 0}};
-        for (float[] c : corners) {
-            Mc.vertex(vc, pose, (float) at.x + c[0], y, (float) at.z + c[1], 255, noRoom ? 70 : 236, noRoom ? 50 : 190, noRoom ? 210 : 170, c[2], c[3],
+        Mc.draw(ps, buffers, RenderType.entityTranslucentEmissive(GLOW), (pose, vc) -> {
+            for (float[] c : corners) Mc.vertex(vc, pose, (float) at.x + c[0], y, (float) at.z + c[1], 255, noRoom ? 70 : 236, noRoom ? 50 : 190, noRoom ? 210 : 170, c[2], c[3],
                     OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, 0, 1, 0);
-        }
+        });
     }
 
     /** Self-check of the layout: every cell inside the box and apart from the others, for every facing and both sizes. */

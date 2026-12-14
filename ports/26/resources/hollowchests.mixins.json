@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "chest3d.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BlockEntityRenderersMixin",
+    "CameraMixin",
+    "DemoWindowMixin",
+    "GuiMixin",
+    "HandsMixin",
+    "HudMixin",
+    "HumanoidModelMixin",
+    "LevelExtractorMixin",
+    "MouseHandlerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
