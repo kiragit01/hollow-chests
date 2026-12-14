@@ -48,3 +48,6 @@ repo/
 backup/
 # the mod template's CI workflow, not used
 .github/
+
+# what tools/all.sh prints
+ports/all.txt

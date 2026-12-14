@@ -7,7 +7,7 @@
 Первый файл проходит проверку модераторов CurseForge, обычно от нескольких часов до пары дней; до неё проект не виден.
 
 Название: **Hollow Chests: Cinematic Storage** · slug `hollow-chests` · mod id `hollowchests`
-Категории: Storage (основная), Cosmetic, Utility & QoL · Client · NeoForge 1.21.1
+Категории: Storage (основная), Cosmetic, Utility & QoL · Client · NeoForge, Forge, Fabric
 
 ## Summary (короткая строка под названием)
 
@@ -74,7 +74,8 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - Where the camera finds no way to look into the storage (a chest walled in, a shulker box on a wall or ceiling),
   the vanilla screen opens instead.
 - **Shaders:** works with Iris shader packs.
-- **Settings** (Mods → Hollow Chests → Config): physics on/off, show or hide the arm, hold the item you take as it lay or
+- **Loaders:** NeoForge, Forge and Fabric (needs Fabric API); see the files for game versions.
+- **Settings** (Mods → Hollow Chests → Config on NeoForge; the file in `config/` on Forge and Fabric): physics on/off, show or hide the arm, hold the item you take as it lay or
   straighten it, item size, and separate sizes for tools, armor and blocks.
 
 ### About
@@ -105,7 +106,21 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 - Display Name: `Hollow Chests 1.0.0` (по умолчанию подставится имя файла — тоже годится)
 - Release Type: **Release**
 - Game Versions: **1.21.1**; Mod Loader: **NeoForge**; Environment: **Client** и **Server** (на сервере не обязателен); Java: **21**
-- Related Projects: ничего (мод ни от чего не зависит)
+- Related Projects: ничего; у файлов для Fabric — **Fabric API**, Required Dependency
+
+Файлы 1.1.0 (каждый грузится отдельно, Environment и Changelog у всех одни):
+
+| Файл | Game Version | Mod Loader | Java |
+|---|---|---|---|
+| `build/libs/hollowchests-1.1.0.jar` | 1.21.1 | NeoForge | 21 |
+| `ports/fabric-1.21.1/build/libs/hollowchests-fabric-1.21.1-1.1.0.jar` | 1.21.1 | Fabric | 21 |
+| `ports/forge-1.20.1/build/libs/hollowchests-forge-1.20.1-1.1.0.jar` | 1.20.1 | Forge | 17 |
+| `ports/fabric-1.20.1/build/libs/hollowchests-fabric-1.20.1-1.1.0.jar` | 1.20.1 | Fabric | 17 |
+| `ports/neoforge-26.4/build/libs/hollowchests-neoforge-26.4-1.1.0.jar` | 26.4 | NeoForge | 25 |
+| `ports/fabric-26.4/build/libs/hollowchests-fabric-26.4-1.1.0.jar` | 26.4 | Fabric | 25 |
+
+NeoForge для 26.4 сам ещё бета, поэтому этому файлу лучше поставить Release Type **Beta**.
+
 - Changelog:
 
 1.1.0 (файл `build/libs/hollowchests-1.1.0.jar`, Display Name `Hollow Chests 1.1.0 (NeoForge 1.21.1)`):
