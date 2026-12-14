@@ -235,6 +235,9 @@ final class Demo {
         plan.add(() -> Chest3DConfig.HAND.set(true));
         scene("2_double_cramped", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0), 2);
         scene("2_double_other_half", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0), 27 + 2); // the light spot lies there too
+        plan.add(() -> Minecraft.getInstance().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK)); // the camera comes from elsewhere then
+        scene("2_double_third_person", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0), 27 + 2);
+        plan.add(() -> Minecraft.getInstance().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
         scene("3_front_walled", "12.5 -60 2.3 180 40", new BlockPos(12, -60, 0), 6);
         cmd("time set midnight");
         cmd("item replace entity @p weapon.offhand with minecraft:torch");

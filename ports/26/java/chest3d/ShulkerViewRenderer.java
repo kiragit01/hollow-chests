@@ -2,8 +2,8 @@ package chest3d;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.monster.shulker.ShulkerModel;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
@@ -30,7 +30,7 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
     ShulkerViewRenderer(BlockEntityRendererProvider.Context context) {
         super(context);
         sprites = context.sprites();
-        ModelPart root = context.bakeLayer(ModelLayers.SHULKER_BOX);
+        ModelPart root = ShulkerModel.createBoxLayer().bakeRoot(); // the game's own, see ChestViewRenderer
         lid = root.getChild("lid");
         base = root.getChild("base");
     }

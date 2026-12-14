@@ -6,7 +6,6 @@ import com.mojang.math.Axis;
 import java.time.Month;
 import java.time.MonthDay;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -42,8 +41,8 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
 
     ChestViewRenderer(BlockEntityRendererProvider.Context context) {
         super(context);
-        ModelPart single = context.bakeLayer(ModelLayers.CHEST), left = context.bakeLayer(ModelLayers.DOUBLE_CHEST_LEFT),
-                right = context.bakeLayer(ModelLayers.DOUBLE_CHEST_RIGHT);
+        // The game's own models, not the context's: with Entity Model Features and a pack that changes chests those have no boxes.
+        ModelPart single = createSingleBodyLayer().bakeRoot(), left = createDoubleBodyLeftLayer().bakeRoot(), right = createDoubleBodyRightLayer().bakeRoot();
         lid = single.getChild("lid");
         lock = single.getChild("lock");
         bottom = single.getChild("bottom");

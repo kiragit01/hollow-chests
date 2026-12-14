@@ -2,6 +2,7 @@ package chest3d;
 
 import java.util.List;
 import javax.annotation.Nullable;
+import net.minecraft.client.Camera;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockModelShaper;
@@ -57,17 +58,14 @@ public final class NeoForgeClient {
             if (e.getLevel().isClientSide()) Chest3D.used(e.getPos());
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Opening e) -> e.setNewScreen(Chest3D.opening(e.getNewScreen())));
-        NeoForge.EVENT_BUS.addListener((ViewportEvent.ComputeCameraAngles e) -> {
-            float k = Chest3D.blend();
-            if (k <= 0) return;
-            e.setYaw(Chest3D.yaw(e.getYaw(), k));
-            e.setPitch(Chest3D.pitch(e.getPitch(), k));
-        });
         NeoForge.EVENT_BUS.addListener((ViewportEvent.ComputeFov e) -> {
             float k = Chest3D.blend();
             if (k <= 0 || !e.usedConfiguredFov()) return;
             // NeoForge has no camera position event; the camera is set up by now, and the frustum and level are not drawn yet.
-            e.getCamera().setPosition(Chest3D.position(e.getCamera().getPosition(), k));
+            // The angles here too, and not by their event: a mod with a camera of its own (Punchy Moves) turns it after that.
+            Camera camera = e.getCamera();
+            camera.setRotation(Chest3D.yaw(camera.getYRot(), k), Chest3D.pitch(camera.getXRot(), k), camera.getRoll());
+            camera.setPosition(Chest3D.position(camera.getPosition(), k));
             e.setFOV(Chest3D.fov((float) e.getFOV(), k));
         });
         NeoForge.EVENT_BUS.addListener((RenderHandEvent e) -> e.setCanceled(ChestView.current != null));
