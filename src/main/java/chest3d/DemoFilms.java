@@ -314,6 +314,25 @@ final class DemoFilms {
     static void together(boolean alice) {
         int[] xs = {0, 4, 8}, lying = {10, 3, 0};
         Item[] takes = {Items.DIAMOND_PICKAXE, Items.PUMPKIN, Items.DIAMOND};
+        if (java.nio.file.Files.exists(Pile.file().resolveSibling("again"))) { // tools/together.sh has started the server anew, on the same world
+            plan.add(Demo::defaultSizes);
+            Demo.wait(40);
+            for (int k = 0; k < 2; k++) {
+                int n = k;
+                cmd("tp @s " + (xs[n] + (n == 0 ? 1 : 0.5)) + " -60 1.7 180 35");
+                Demo.wait(40);
+                plan.add(() -> use(new BlockPos(xs[n], -60, 0)));
+                Demo.wait(60);
+                plan.add(() -> {
+                    int same = Minecraft.getInstance().screen instanceof ChestViewScreen screen ? screen.view().pile.asTold() : -1;
+                    Demo.check(same == lying[n], "together: the server started anew, " + same + " items (of " + lying[n] + ") of storage " + n + " lie as it remembers them");
+                });
+                plan.add(DemoFilms::shut);
+                Demo.wait(20);
+            }
+            Demo.finish();
+            return;
+        }
         plan.add(Demo::defaultSizes);
         plan.add(() -> Film.live = true);
         Demo.until(() -> Minecraft.getInstance().level.players().size() > 1, 6000);

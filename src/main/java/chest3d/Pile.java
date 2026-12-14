@@ -725,6 +725,13 @@ final class Pile {
         }
     }
 
+    /** For the demo: how many items lie where the server said. */
+    int asTold() {
+        int n = 0;
+        for (int i = 0; shared != null && i < bodies.length; i++) if (shared[i] != null && bodies[i] != null && bodies[i].pos.distanceTo(shared[i].pos()) < 0.005) n++;
+        return n;
+    }
+
     void remember(ChestView view) {
         if (!answered) return; // shut before anything lay there
         if (!Chest3DConfig.PHYSICS.get()) return; // laid out by their slots: not a layout of one's own, and the last one is kept

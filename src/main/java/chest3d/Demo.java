@@ -54,6 +54,10 @@ final class Demo {
         Chest3D.LOGGER.info("[demo] layout self-check passed");
         try {
             java.nio.file.Files.deleteIfExists(Pile.file()); // every run from chests not opened yet, not from the last run's layouts
+            java.nio.file.Path world = Pile.file().resolveSibling("saves").resolve(WORLD);
+            if (ROLE.isEmpty() && java.nio.file.Files.exists(world)) try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(world)) {
+                for (java.nio.file.Path p : files.filter(p -> p.toString().contains(Rummage.MODID) && p.toString().endsWith("layouts.dat")).toList()) java.nio.file.Files.delete(p);
+            }
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
