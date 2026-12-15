@@ -334,13 +334,13 @@ final class Demo {
     private static void sortTest() {
         BlockPos at = new BlockPos(140, -60, 0);
         Object[] goods = {Items.DIAMOND, 9, Items.APPLE, 5, Items.IRON_PICKAXE, 1, Items.OAK_LOG, 30, Items.BREAD, 6, Items.EMERALD, 3, Items.COBBLESTONE, 64,
-                Items.REDSTONE, 12, Items.GOLDEN_SWORD, 1};
+                Items.REDSTONE, 12, Items.GOLDEN_SWORD, 1, Items.IRON_CHESTPLATE, 1};
         cmd("fill 137 -60 -3 143 -56 5 air");
         cmd("setblock 140 -60 0 chest[facing=south]");
         Object[] many = new Object[2 * 20];
         for (int i = 0; i < 20; i++) { // the kinds mixed up over the slots
-            many[2 * i] = goods[2 * (i * 4 % (goods.length / 2))];
-            many[2 * i + 1] = goods[2 * (i * 4 % (goods.length / 2)) + 1];
+            many[2 * i] = goods[2 * (i * 3 % (goods.length / 2))];
+            many[2 * i + 1] = goods[2 * (i * 3 % (goods.length / 2)) + 1];
         }
         DemoFilms.put("140 -60 0", 1, many);
         open("140.5 -60 2.5 180 40", at);
@@ -356,7 +356,9 @@ final class Demo {
             for (int i = 0; i < 27; i++) before.add(screen.getMenu().getSlot(i).getItem().toString());
             mixed[0] = kinApart(screen.view().pile.bodies);
             screen.keyPressed(Platform.keyOf(Chest3D.SORT).getValue(), 0, 0);
-            check(screen.view().pile.sorting(), "sort test: the key sets the items going");
+            check(!screen.view().pile.sorting(), "sort test: the key alone does nothing (a slip)");
+            screen.keyPressed(Platform.keyOf(Chest3D.SORT).getValue(), 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL);
+            check(screen.view().pile.sorting(), "sort test: Ctrl and the key set the items going");
         });
         wait(80);
         shot("8_sorted");

@@ -158,7 +158,7 @@ final class ChestViewScreen extends VanillaScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (Mc.matches(Chest3D.SORT, keyCode, scanCode) && !turning) {
+        if (Mc.matches(Chest3D.SORT, keyCode, scanCode) && (modifiers & com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL) != 0 && !turning) { // with Ctrl: not by a slip
             view.pile.sort(view);
             return true;
         }
