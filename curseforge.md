@@ -11,7 +11,7 @@
 
 ## Summary (короткая строка под названием)
 
-Chests, barrels, shulker boxes and ender chests open right in the world: look into the real, hollow box and move loose, physical items by hand. Works on any server.
+Chests, barrels, shulker boxes, ender chests and other mods' chests open right in the world: look into the real, hollow box and move loose, physical items by hand. Works on any server.
 
 ## Description
 
@@ -32,7 +32,8 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - **Turn it in your hand.** Hold R (rebindable) and move the mouse: the carried item turns in place. Click, and it is
   put down just as you hold it. Stand your swords and pickaxes against the wall, and take them out one by one. An item
   you take is held just as it lay; a tap of R straightens it.
-- **The chest remembers.** Close it, open it, restart the game: everything lies and stands where you left it.
+- **The chest remembers.** Close it, open it, restart the game: everything lies and stands where you left it. With the
+  mod on the server, the server keeps it: the next player to open the chest finds it as you left it, also after a restart.
 
 ![Tools stood against the wall](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/turn.gif)
 
@@ -45,7 +46,8 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   others instead of pushing them, and comes down right on top of the one you choose.
 - **Throw it in.** A quick swing with a click throws the carried item. It tumbles, lands in the chest and takes the
   nearest free slot. Thrown over the edge, it drops into the world.
-- **Your own arm.** The player's arm, with your skin, reaches for the item under the cursor and holds what you took.
+- **Your own arms.** The player's arm, with your skin, reaches for the item under the cursor and holds what you took;
+  the free hand holds the open lid.
 - **Light matters.** It is darker inside than outside. A torch or a lantern in either hand is raised over the chest and
   lights its contents, flickering.
 
@@ -62,21 +64,28 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - Chest, trapped chest, double chest (one long box)
 - Ender chest: its floor is the starry void of the End
 - Barrel: standing, it opens at the top; lying on its side, you look into it from its lid's end
-- Shulker box (lid up): the lid swings back
+- Shulker box (lid up): your hands lift its lid straight up and hold it there
+- **Other mods' chests and barrels** built on the vanilla ones: Quark, Lootr, More Chest Variants and the like
+- **Iron Chests**: up to 108 slots, the items smaller the more room there is; the crystal chest shows its items
+  through its glass even shut
 
 ![All the storages](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/storages.gif)
 
 ### Good to know
 
 - **Works on any server.** The server sees the ordinary chest menu, so nothing is needed there. Put the mod on the server as
-  well, and players who have it see each other at their chests; players without it can still join.
+  well, and players who have it see each other at their chests and find chests laid out as others left them; players
+  without it can still join.
 - **Sneak while opening** for the plain vanilla screen.
 - Where the camera finds no way to look into the storage (a chest walled in, a shulker box on a wall or ceiling),
   the vanilla screen opens instead.
 - **Shaders:** works with Iris shader packs.
+- **Other mods' chests:** a chest of another mod opens in the world when the mod can find its box; otherwise it keeps its
+  own screen. On Minecraft 26.4 other mods' chests keep their own screen for now.
 - **Loaders:** NeoForge, Forge and Fabric (needs Fabric API); see the files for game versions.
 - **Settings** (Mods → Hollow Chests → Config on NeoForge; the file in `config/` on Forge and Fabric): physics on/off, show or hide the arm, hold the item you take as it lay or
-  straighten it, item size, and separate sizes for tools, armor and blocks.
+  straighten it, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
+  chests, barrels, shulker boxes or other mods' storages, or for single blocks or whole mods by name.
 
 ### About
 
