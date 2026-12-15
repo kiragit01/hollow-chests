@@ -1,34 +1,64 @@
 package chest3d;
 
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
 
-/** Chests and barrels of other mods. */
+/** Chests of other mods that are the game's own kind of block with a block entity and a renderer of the mod's. */
 final class ModStorages {
     private ModStorages() {}
 
     /**
-     * Whether the storage at {@code pos} is drawn open in the world: by our renderer.
-     * shortcut: in Minecraft 26 other mods' chests get the plain screen; take down what their renderers submit, as
-     * the other versions' Tape does, when there are such mods for it.
+     * Whether the storage at {@code pos} is drawn open in the world: by our renderer, the game's own chests; or by one
+     * now put in its mod's renderer's place (until the resources are loaded anew). False: nothing would draw what is in it.
+     * shortcut: other mods' barrels and shulker boxes get the plain screen here; wrap them as the other versions do when asked for.
      */
-    static boolean shown(Level level, BlockPos pos, Direction facing) {
-        BlockEntity storage = level.getBlockEntity(pos);
-        BlockEntityRenderer<?, ?> renderer = storage == null ? null : Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(storage);
-        return renderer instanceof ChestViewRenderer || renderer instanceof BarrelViewRenderer || renderer instanceof ShulkerViewRenderer;
+    static <T extends BlockEntity, S extends BlockEntityRenderState> boolean shown(Level level, BlockPos pos, Direction facing) {
+        @SuppressWarnings("unchecked")
+        T storage = (T) level.getBlockEntity(pos);
+        if (storage == null) return false;
+        BlockEntityRenderDispatcher all = Minecraft.getInstance().getBlockEntityRenderDispatcher();
+        BlockEntityRenderer<T, S> renderer = all.getRenderer(storage);
+        if (renderer instanceof ChestViewRenderer || renderer instanceof BarrelViewRenderer || renderer instanceof ShulkerViewRenderer) return true;
+        BlockState state = storage.getBlockState();
+        try {
+            if (!(state.getBlock() instanceof AbstractChestBlock<?> || lidded(level, pos)) || renderer == null) return false;
+            @SuppressWarnings("unchecked")
+            ModChestRenderer<T, ?> hollow = renderer instanceof ModChestRenderer<?, ?> already ? (ModChestRenderer<T, ?>) already : new ModChestRenderer<>(renderer);
+            if (!hollow.hasBox(storage, facing)) return false;
+            if (hollow != (Object) renderer) put(all, storage.getType(), hollow);
+            return true;
+        } catch (RuntimeException e) { // another mod's renderer, asked to draw out of turn
+            Chest3D.LOGGER.warn("{} is not shown open in the world", state, e);
+            return false;
+        }
     }
 
-    /** Another mod's chest of its own kind of block: not shown here (see shown). */
+    /** Another mod's chest that is no chest block of the game's kind: a block facing a side, with a lid and a container. */
     static boolean lidded(Level level, BlockPos pos) {
-        return false;
+        BlockState state = level.getBlockState(pos);
+        return !(state.getBlock() instanceof AbstractChestBlock<?>) && state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)
+                && level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.LidBlockEntity && level.getBlockEntity(pos) instanceof net.minecraft.world.Container;
     }
 
-    /** Another mod's chest of glass: none here (see shown). */
+    /** Another mod's chest of glass: none here (see ModChestRenderer). */
     static boolean glass(Level level, BlockPos pos) {
         return false;
+    }
+
+    private static void put(BlockEntityRenderDispatcher all, BlockEntityType<?> type, BlockEntityRenderer<?, ?> renderer) {
+        Map<BlockEntityType<?>, BlockEntityRenderer<?, ?>> renderers = new HashMap<>(all.renderers);
+        renderers.put(type, renderer);
+        all.renderers = renderers;
     }
 }

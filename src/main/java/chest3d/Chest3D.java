@@ -45,7 +45,8 @@ public final class Chest3D {
         lastUsed = null;
         // Sneaking (with an empty hand, or the chest would not open) keeps the plain GUI.
         if (!(opened instanceof AbstractContainerScreen<?> screen) || pos == null || mc.level == null
-                || !(screen instanceof ContainerScreen || screen instanceof ShulkerBoxScreen || ModStorages.lidded(mc.level, pos)) || Util.getMillis() - lastUsedAt > 2000 || !Chest3DConfig.ENABLED.get()
+                || !(screen instanceof ContainerScreen || screen instanceof ShulkerBoxScreen || ModStorages.lidded(mc.level, pos)
+                || mc.level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.AbstractChestBlock<?>) || Util.getMillis() - lastUsedAt > 2000 || !Chest3DConfig.ENABLED.get()
                 || mc.level == null || mc.player == null || mc.player.isShiftKeyDown()) return opened;
         ChestView view = ChestView.create(mc.level, pos, screen.getMenu(), mc.player.getEyePosition());
         if (view == null) return opened; // not a storage shown in the world, or no free place to look at it from

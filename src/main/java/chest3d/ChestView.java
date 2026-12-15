@@ -254,6 +254,7 @@ public final class ChestView {
         if (!wanted(storage, state)) return null;
         for (BlockPos block : blocks) if (!ModStorages.shown(level, block, facing)) return null;
         int perBlock = blocks.length == 1 && level.getBlockEntity(pos) instanceof net.minecraft.world.Container c ? Math.max(27, c.getContainerSize()) : 27;
+        if (perBlock * blocks.length > Rummage.MOST) return null; // more than a box has room for, or the server tells of (a netherite chest's 270)
         ChestView view = new ChestView(blocks, storage, facing, side, menu, perBlock);
         if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
         return view;

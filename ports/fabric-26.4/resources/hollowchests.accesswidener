@@ -13,3 +13,4 @@ accessible	field	net/minecraft/client/renderer/item/ItemStackRenderState$LayerRe
 accessible	field	net/minecraft/client/renderer/entity/EntityRenderDispatcher	equipmentAssets	Lnet/minecraft/client/resources/model/EquipmentAssetManager;
 accessible	field	net/minecraft/client/MouseHandler	xpos	D
 accessible	field	net/minecraft/client/MouseHandler	ypos	D
+accessible	field	net/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher	renderers	Ljava/util/Map;

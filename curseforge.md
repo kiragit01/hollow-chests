@@ -83,7 +83,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   the vanilla screen opens instead.
 - **Shaders:** works with Iris shader packs.
 - **Other mods' chests:** a chest of another mod opens in the world when the mod can find its box; otherwise it keeps its
-  own screen. On Minecraft 26.4 other mods' chests keep their own screen for now.
+  own screen.
 - **Loaders:** NeoForge, Forge and Fabric (needs Fabric API); see the files for game versions.
 - **Settings** (Mods → Hollow Chests → Config on NeoForge; the file in `config/` on Forge and Fabric): physics on/off, show or hide the arm, hold the item you take as it lay or
   straighten it, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
