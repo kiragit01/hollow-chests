@@ -23,14 +23,14 @@ import net.minecraft.world.phys.Vec3;
 final class ShulkerViewRenderer extends ShulkerBoxRenderer {
     /** How the lid opens. shortcut: one of these stays once chosen; the others go then. */
     enum Lid {
-        BACK(0), UP(20), HIGH(44), HOLD(4);
+        BACK(0), UP(20), HIGH(44), HOLD(22);
         /** Pixels it comes up by. */
         final int rise;
         Lid(int rise) { this.rise = rise; }
     }
     static Lid LID = Lid.valueOf(System.getProperty("chest3d.shulker.lid", "HOLD"));
-    /** HOLD: degrees the lid held up is tipped back, about its bottom back edge: upright over the back wall, its inside to the camera. */
-    static final float TIP = 90;
+    /** HOLD: degrees the lid held up is tipped back, about its bottom back edge (0: lifted straight up). */
+    static final float TIP = 0;
     private final ModelPart lid, base;
 
     ShulkerViewRenderer(BlockEntityRendererProvider.Context context) {

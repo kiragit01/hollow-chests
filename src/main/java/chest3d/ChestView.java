@@ -73,7 +73,7 @@ public final class ChestView {
     /** A shulker box's, under its lid come up over it. */
     private static final float[] UNDER_LID_PITCHES = {52, 48, 56, 44, 60, 40};
     /** A shulker box's, its lid held up over its back wall in sight. */
-    private static final float[] HELD_LID_PITCHES = {62, 58, 66, 54, 70};
+    private static final float[] HELD_LID_PITCHES = {58, 54, 62, 50, 66};
     private static final float[] SIDE_PITCHES = {50, 46, 42, 38, 34, 28};
     private static final double NEAREST = 0.8, FARTHEST = 3.4, STEP = 0.05;
     /** The arm's size against the player model's: a full-size arm hides a third of the chest. */
@@ -406,8 +406,8 @@ public final class ChestView {
             frame.add(at(blocks[last], uMax(last), v * 0.85, floor));
         }
         if (holdsLidUp()) { // the hands holding the lid up in sight too
-            frame.add(shulkerLid(1, true).add(0, 0.15, 0));
-            frame.add(shulkerLid(-1, true).add(0, 0.15, 0));
+            double low = (4 + ShulkerViewRenderer.LID.rise) / 16.0;
+            for (int u = -1; u <= 1; u += 2) frame.add(at(blocks[0], u * 0.45, 0.5, low + 0.3)); // the lid and the hands at it
         }
         float[] pitches = side ? SIDE_PITCHES : storage == Storage.SHULKER && ShulkerViewRenderer.LID == ShulkerViewRenderer.Lid.UP ? UNDER_LID_PITCHES : holdsLidUp() ? HELD_LID_PITCHES : PITCHES;
         Window window = Minecraft.getInstance().getWindow();
@@ -876,7 +876,7 @@ public final class ChestView {
     /** A hand's place at a side of a shulker box's lid held up, halfway up it: {@code side} 1 the right, -1 the left. {@code open}: as it is all open. */
     private Vec3 shulkerLid(int side, boolean open) {
         double b = open ? 1 : blend(), a = Math.toRadians(ShulkerViewRenderer.TIP * b), low = (4 + ShulkerViewRenderer.LID.rise * b) / 16.0;
-        return at(blocks[0], side * 0.49, -0.5 + 0.5 * Math.cos(a), low + 0.5 * Math.sin(a));
+        return at(blocks[0], side * 0.49, -0.5 + 0.5 * Math.cos(a), low + 0.5 * Math.sin(a) + 0.2 * Math.cos(a)); // up its side, if it is not tipped
     }
 
     /** The place on top of the walls farthest {@code toward}, for a hand to hold on to: not at the back, where the open lid stands. */

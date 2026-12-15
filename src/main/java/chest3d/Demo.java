@@ -297,11 +297,13 @@ final class Demo {
                 Minecraft mc = Minecraft.getInstance();
                 mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(box), Direction.UP, box, false));
             });
-            for (int t = 0; t < 8; t++) shot(n + "_opening_" + t);
-            wait(20);
+            for (int t = 0; t < 14; t++) shot(n + "_opening_" + t);
+            wait(10);
             shot(n);
+            plan.add(() -> pointAt(3)); // an item pointed at: the other hand lets go of the lid for it
+            for (int t = 0; t < 10; t++) shot(n + "_take_" + t);
             plan.add(() -> Minecraft.getInstance().player.closeContainer());
-            for (int t = 0; t < 8; t++) shot(n + "_closing_" + t);
+            for (int t = 0; t < 14; t++) shot(n + "_closing_" + t);
             wait(15);
             plan.add(() -> ChestView.iconShot = true);
             open("58.2 -59 2.2 135 30", box);
