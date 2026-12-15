@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Chests and barrels of other mods open in the world too, when they are built on the vanilla ones (Quark, Lootr, More Chest Variants and the like). The rest keep their own screen.
+- Fixed: Lootr's chests showed a black hole when opened.
+- On a server with the mod, the way you laid out a chest is kept by the server: other players see it the same, also after a restart.
+- The hands hold on to the chest's top edge, the torch hand too, and the arm reaching in goes over the wall instead of through it (opened from the side, a double chest).
+
 ## 1.1.1
 
 - Now for Forge 1.20.1, Fabric 1.20.1, 1.21.1 and 26.4, and NeoForge 26.4 as well.
