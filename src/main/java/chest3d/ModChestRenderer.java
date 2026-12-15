@@ -56,6 +56,8 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
                 corners[i] = new float[]{p.x, p.y, p.z, at[3], at[4]};
                 isLow &= p.y > -0.1 && p.y < 10.1;
             }
+            // the undersides of the shut lid and of the lock
+            if (isLow && corners[0][1] > 0.1 && corners[0][1] < 9.9 && corners[0][1] == corners[1][1] && corners[0][1] == corners[2][1]) isLow = false;
             if (isLow && (lowQuads.isEmpty() || lowQuads.get(0).type() == quad.type())) {
                 low.add(corners);
                 lowQuads.add(quad);
