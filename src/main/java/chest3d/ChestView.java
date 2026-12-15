@@ -77,6 +77,11 @@ public final class ChestView {
     /** The arm's size against the player model's: a full-size arm hides a third of the chest. */
     private static final float ARM_SCALE = 0.8f;
     private static final long OPEN_MS = 350, CLOSE_MS = 450;
+    /**
+     * The hand at a lid of the game's chests ({@link #lidHand}), in ms: it comes to the lid's front edge, lifts it; shutting,
+     * it comes to the open lid's edge and takes it down, before the camera is back.
+     */
+    private static final long REACH_MS = 250, LIFT_MS = 350, CLOSE_REACH_MS = 120, LOWER_MS = 230;
     /** Hand speed (blocks a second) from which a click while carrying throws the item instead of putting it down. */
     private static final double THROW_SPEED = 1.6;
     /** Shoulder to fingertips, as the player model's arm. */
@@ -178,6 +183,11 @@ public final class ChestView {
     private ItemStack lightItem = ItemStack.EMPTY;
     private int lightEmission, chestLight;
     private boolean armsSwapped;
+    /** Its lid is lifted by the hand, and drawn as the hand has it ({@link #lid}): a chest drawn by our own renderer. */
+    boolean lifts;
+    /** At the close: how far the lid was open, where the hands were. */
+    private float lidAtClose;
+    @Nullable private Vec3 handAtClose, lightAtClose;
 
     ChestView(BlockPos[] blocks, Storage storage, Direction facing, boolean side, @Nullable AbstractContainerMenu menu, int perBlock) {
         this.blocks = blocks;
@@ -257,6 +267,7 @@ public final class ChestView {
         if (perBlock * blocks.length > Rummage.MOST) return null; // more than a box has room for, or the server tells of (a netherite chest's 270)
         ChestView view = new ChestView(blocks, storage, facing, side, menu, perBlock);
         if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
+        view.lifts = ModStorages.ours(level, pos); // another mod's renderer draws its lid as the game has it
         return view;
     }
 
@@ -541,11 +552,19 @@ public final class ChestView {
         return storage == Storage.SHULKER;
     }
 
-    /** The barrel last shut, and when: its block model is back only once the level has drawn its section anew. */
+    /**
+     * The storage last shut, and when: a barrel's block model is back only once the level has drawn its section anew; a
+     * chest's lid, shut by the hand, is down before the game's, which comes down when the server tells (ChestViewRenderer).
+     */
     private static BlockPos[] shut = {};
     private static long shutAt;
 
-    /** Whether the barrel at {@code pos} was shut so lately that the level may not draw its model yet (a few frames, longer in Minecraft 26). */
+    /**
+     * Whether the storage at {@code pos} was shut so lately that the level may not draw a barrel's model yet (a few frames,
+     * longer in Minecraft 26), or the game's lid of a chest may not be down yet.
+     * shortcut: a chest another player opens in that half second is drawn shut until then; keep the hand's lid down only
+     * while the game's comes down, if that is seen.
+     */
     static boolean justShut(BlockPos pos) {
         if (Util.getMillis() - shutAt > 500) return false;
         for (BlockPos p : shut) if (p.equals(pos)) return true;
@@ -558,20 +577,36 @@ public final class ChestView {
         float k = closedAt < 0 ? Math.min(1, (now - openedAt) / (float) OPEN_MS) : closeFrom * (1 - Math.min(1, (now - closedAt) / (float) CLOSE_MS));
         if (closedAt >= 0 && k <= 0 && current == this) {
             current = null;
-            if (storage == Storage.BARREL) {
+            if (storage == Storage.BARREL || lifts) {
                 shut = blocks;
                 shutAt = now;
             }
             redraw();
         }
+        return ease(k);
+    }
+
+    private static float ease(float k) {
         return k * k * (3 - 2 * k);
     }
 
+    /** How far the lid the hand lifts is open as the hand has it now, 0 shut to 1 open: see {@link #lidHand}. */
+    float lid() {
+        long now = Util.getMillis();
+        if (closedAt < 0) return ease(Mth.clamp((now - openedAt - REACH_MS) / (float) LIFT_MS, 0, 1));
+        return lidAtClose * (1 - ease(Mth.clamp((now - closedAt - CLOSE_REACH_MS) / (float) LOWER_MS, 0, 1)));
+    }
+
     void close() {
+        lidAtClose = lid();
         closeFrom = Math.min(1, (Util.getMillis() - openedAt) / (float) OPEN_MS);
         closedAt = Util.getMillis();
         target = Target.NONE;
-        carriedPos = glow = hand = lightHand = null;
+        carriedPos = glow = null;
+        // the hands of a lid the hand shuts go on (renderContents), the others' are gone at once
+        handAtClose = hand;
+        lightAtClose = lightHand;
+        if (!lifts) hand = lightHand = null;
         pile.flying = null;
         pile.remember(this);
     }
@@ -763,8 +798,7 @@ public final class ChestView {
         lightUp(mc.level);
 
         Camera camera = mc.gameRenderer.getMainCamera();
-        Vec3 cam = camera.getPosition(), look = new Vec3(camera.getLookVector()), up = new Vec3(camera.getUpVector()),
-                left = new Vec3(camera.getLeftVector());
+        Vec3 cam = camera.getPosition(), up = new Vec3(camera.getUpVector());
         AABB in = interior();
 
         double near = 0.6 * cam.distanceTo(in.getCenter());
@@ -812,19 +846,7 @@ public final class ChestView {
         glowRadius = (float) Mth.clamp(1.8 * (lit != null ? Math.hypot(lit.hx(), lit.hz()) : carrying ? Math.hypot(carriedLook.hx(), carriedLook.hz()) : 0),
                 0.12, 0.35);
 
-        // The arms come from the screen's lower corners' side (the anchors are off screen, between camera and chest).
-        Window window = mc.getWindow();
-        double tan = Math.tan(Math.toRadians(fov) / 2), depth = 0.55 * cam.distanceTo(in.getCenter());
-        double side = tan * window.getWidth() / window.getHeight() * depth * 1.3, down = tan * depth * 1.35;
-        // The open lid stands at the chest's back: with that on the camera's right the arms swap sides, so that the
-        // busy one does not reach through the lid.
-        // By where the camera comes to, not where it is on the way: else a hand crosses the chest while it turns in.
-        Vec3 ends = new Vec3(Math.cos(Math.toRadians(yaw)), 0, Math.sin(Math.toRadians(yaw)));
-        armsSwapped = !holdsLid() && ends.x * facing.getStepX() + ends.z * facing.getStepZ() > 0.5;
-        Vec3 l = ends.scale(armsSwapped ? -1 : 1);
-        Vec3 sideways = left.scale(armsSwapped ? -side : side);
-        handAnchor = cam.add(look.scale(depth)).subtract(sideways).subtract(up.scale(down));
-        lightAnchor = cam.add(look.scale(depth)).add(sideways).subtract(up.scale(down));
+        Vec3 l = anchorArms();
         double ex = Math.abs(l.x) * in.getXsize() / 2 + Math.abs(l.z) * in.getZsize() / 2;
 
         // the right hand: the carried item at its fingertips; beside what is pointed at, not over it; else holding on to
@@ -841,8 +863,8 @@ public final class ChestView {
             Vec3 back = handAnchor.subtract(held).multiply(1, 0, 1).normalize();
             handTarget = held.add(back.scale(carriedTarget != null ? 0.1 : 0.15)).add(0, carriedTarget != null ? 0.03 : 0.08, 0);
         }
-        Vec3 before = hand;
-        hand = hand == null ? handTarget : hand.lerp(handTarget, 1 - (float) Math.exp(-dt * 16));
+        Vec3 atLid = lifts ? lidHand(onLid(l.scale(-1)), handAnchor, handAtClose) : null;
+        hand = atLid != null ? atLid : hand == null ? handTarget : hand.lerp(handTarget, 1 - (float) Math.exp(-dt * 16));
         // The swing that throws is the mouse's, not the item's: among the others that one is slow to follow.
         Vec3 swung = swing;
         swing = carriedTarget == null ? null : swing == null ? carriedTarget : swing.lerp(carriedTarget, 1 - (float) Math.exp(-dt * 8));
@@ -867,7 +889,8 @@ public final class ChestView {
             // holding on to the rim on the other hand's side, off the floor's view; before the upper corner of a box open at its front
             Vec3 lightTarget = this.side ? new Vec3(in.getCenter().x, in.maxY - 0.1, in.getCenter().z).add(l.scale(ex)).subtract(away.scale(ez + 0.25))
                     : !lids.isEmpty() ? onLid(l) : onRim(in, l.subtract(away.scale(0.35)));
-            lightHand = lightHand == null ? lightTarget : lightHand.lerp(lightTarget, k);
+            Vec3 lightLid = lifts ? lightAtLid(l) : null;
+            lightHand = lightLid != null ? lightLid : lightHand == null ? lightTarget : lightHand.lerp(lightTarget, k);
             lightPos = lightHand.add(0, 0.1, 0);
         } else {
             lightHand = lightPos = null;
@@ -899,15 +922,122 @@ public final class ChestView {
         }
     }
 
-    /** On top of the open lid, at its corner farthest {@code toward}: where a hand holds it open. */
+    /**
+     * Puts the arms' anchors where the arms come from as the camera is now: the screen's lower corners' side, off screen
+     * between camera and chest. Gives the light hand's side, level: the camera's left where it comes to, its right with
+     * the arms swapped.
+     */
+    private Vec3 anchorArms() {
+        Minecraft mc = Minecraft.getInstance();
+        Camera camera = mc.gameRenderer.getMainCamera();
+        Vec3 cam = camera.getPosition(), look = new Vec3(camera.getLookVector()), up = new Vec3(camera.getUpVector());
+        Window window = mc.getWindow();
+        double tan = Math.tan(Math.toRadians(fov) / 2), depth = 0.55 * cam.distanceTo(interior().getCenter());
+        double side = tan * window.getWidth() / window.getHeight() * depth * 1.3, down = tan * depth * 1.35;
+        // The open lid stands at the chest's back: with that on the camera's right the arms swap sides, so that the
+        // busy one does not reach through the lid.
+        // By where the camera comes to, not where it is on the way: else a hand crosses the chest while it turns in.
+        Vec3 ends = new Vec3(Math.cos(Math.toRadians(yaw)), 0, Math.sin(Math.toRadians(yaw)));
+        armsSwapped = !holdsLid() && ends.x * facing.getStepX() + ends.z * facing.getStepZ() > 0.5;
+        Vec3 sideways = new Vec3(camera.getLeftVector()).scale(armsSwapped ? -side : side);
+        handAnchor = cam.add(look.scale(depth)).subtract(sideways).subtract(up.scale(down));
+        lightAnchor = cam.add(look.scale(depth)).add(sideways).subtract(up.scale(down));
+        return ends.scale(armsSwapped ? -1 : 1);
+    }
+
+    /**
+     * Where a hand that holds the open lid at {@code hold} is while it opens or shuts it, as the lid is now ({@link #lid});
+     * null: it is not at that. Opening, it comes from {@code anchor}'s side to the lid's front edge, low on it, and lifts
+     * it by that up to where it holds it open ({@link #onLid}); shutting, it comes from where it was at the close to that
+     * place, takes the lid down and lets go. Going up and down it is where the lid's edge is, not after it: the lid does not
+     * get ahead of the hand.
+     */
+    @Nullable
+    private Vec3 lidHand(Vec3 hold, Vec3 anchor, @Nullable Vec3 atClose) {
+        Vec3 grip = onLid(hold, lid());
+        if (closedAt < 0) {
+            long t = Util.getMillis() - openedAt;
+            // not from the anchor itself: a hand there would have no way to point
+            return t >= REACH_MS + LIFT_MS ? null : t >= REACH_MS ? grip : anchor.lerp(grip, 0.3 + 0.7 * ease(t / (float) REACH_MS));
+        }
+        long t = Util.getMillis() - closedAt;
+        if (t < CLOSE_REACH_MS) return (atClose != null ? atClose : anchor.lerp(grip, 0.3)).lerp(grip, ease(t / (float) CLOSE_REACH_MS));
+        // down with the lid, then off toward the screen's corner as the camera goes back
+        return grip.lerp(anchor, 0.7 * ease(Mth.clamp((t - CLOSE_REACH_MS - LOWER_MS) / (float) (CLOSE_MS - CLOSE_REACH_MS - LOWER_MS), 0, 1)));
+    }
+
+    /**
+     * Where the hand with a light is while the lid goes up or down, or null: as it is otherwise. Holding the open lid at its
+     * front edge too (the chest seen from its front), it lifts it with the other; at its back (seen from a side), it waits
+     * there and the lid comes up to it, and at the close it lets go at once. {@code l}: see {@link #anchorArms}.
+     */
+    @Nullable
+    private Vec3 lightAtLid(Vec3 l) {
+        Vec3 hold = onLid(l);
+        if (v(0, hold) > -0.5) return lidHand(hold, lightAnchor, lightAtClose);
+        return closedAt < 0 || lightAtClose == null ? null : lightAtClose.lerp(lightAnchor, 0.7 * ease(Math.min(1, (Util.getMillis() - closedAt) / (float) CLOSE_MS)));
+    }
+
+    /**
+     * Where a hand that holds the open lid at {@code hold} has it with the lid {@code open} (0 shut, 1 open): turned down
+     * with the lid about its hinge, the box's top at its back wall (the model's lid: 14 px deep from it, 5 px thick). Shut,
+     * the open lid's top is its front; the hand is out of that face then, under the lid's front edge: it comes at it from the side.
+     */
+    private Vec3 onLid(Vec3 hold, double open) {
+        double a = (1 - open) * Math.PI / 2, v = v(0, hold) + 7 / 16.0, y = hold.y - blocks[0].getY() - 9 / 16.0 + 0.04 * (1 - open); // off the hinge
+        return at(blocks[0], u(0, hold), -7 / 16.0 + v * Math.cos(a) + y * Math.sin(a), 9 / 16.0 - v * Math.sin(a) + y * Math.cos(a));
+    }
+
+    /**
+     * For the demo: how deep in the lid or the box's walls the hand's arm is at most, along its middle, as the hand has the
+     * lid now (blocks; the fingertips' 4 cm are let be: they hold on to it); -1: the hand is not at the lid.
+     */
+    double armInLid() {
+        if (!lifts) return -1;
+        Vec3 l = anchorArms(), tip = lidHand(onLid(l.scale(-1)), handAnchor, handAtClose), light = lightHand == null ? null : lightAtLid(l);
+        if (tip == null) return -1;
+        if (lightHand != null) light = light != null ? light : lightHand; // waiting for the lid, the lid is not to go through it
+        return Math.max(armIn(handAnchor, tip), light == null ? 0 : armIn(lightAnchor, light));
+    }
+
+    /** How deep in the lid as the hand has it now, or in the box's walls, the arm from {@code anchor}'s side to {@code tip} is at most (see armInLid). */
+    private double armIn(Vec3 anchor, Vec3 tip) {
+        Vec3 dir = armDir(anchor, tip);
+        double a = lid() * Math.PI / 2, far = blocks.length - 1 + 7 / 16.0, deepest = 0; // the box's and the lid's sides, off blocks[0]'s middle
+        AABB in = interior();
+        for (double s = 0.04; s <= ARM * ARM_SCALE; s += 0.005) {
+            Vec3 p = tip.subtract(dir.scale(s));
+            double u = u(0, p), v = v(0, p) + 7 / 16.0, y = p.y - blocks[0].getY();
+            // in the lid: along it from the hinge, and up through it
+            double along = v * Math.cos(a) + (y - 9 / 16.0) * Math.sin(a), across = (y - 9 / 16.0) * Math.cos(a) - v * Math.sin(a);
+            deepest = Math.max(deepest, inside(u + 7 / 16.0, far - u, along, 14 / 16.0 - along, across, 5 / 16.0 - across));
+            if (!in.contains(p)) deepest = Math.max(deepest, inside(u + 7 / 16.0, far - u, v, 14 / 16.0 - v, y, 10 / 16.0 - y));
+        }
+        return deepest;
+    }
+
+    /** How deep in a box a point is, by how far in it is from each of the box's faces; 0: outside. */
+    private static double inside(double... in) {
+        double least = Double.MAX_VALUE;
+        for (double d : in) least = Math.min(least, d);
+        return Math.max(0, least);
+    }
+
+    /**
+     * At the top of the open lid, by its corner farthest {@code toward}: where a hand holds it open, its fingertips over
+     * the edge (on the arm's side of it: the arm is not to go through the lid). Of two as far, the one at its front edge
+     * (it was lifted by that edge, down low at the front of the shut lid), and the one nearer the camera.
+     */
     private Vec3 onLid(Vec3 toward) {
+        Vec3 to = toward.add(Vec3.atLowerCornerOf(facing.getNormal()).scale(1e-3)).add(camPos.subtract(interior().getCenter()).multiply(1, 0, 1).normalize().scale(1e-4));
         Vec3 best = null;
         for (AABB lid : List.of(lids.get(0), lids.get(lids.size() - 1))) {
-            AABB top = lid.deflate(0.06, 0, 0.06);
+            // in from its ends, just off its faces
+            AABB top = right.getAxis() == Direction.Axis.X ? lid.deflate(0.06, 0, -0.01) : lid.deflate(-0.01, 0, 0.06);
             for (double x : new double[]{top.minX, top.maxX}) {
                 for (double z : new double[]{top.minZ, top.maxZ}) {
-                    Vec3 p = new Vec3(x, lid.maxY - 0.03, z);
-                    if (best == null || p.subtract(best).dot(toward) > 1e-6) best = p;
+                    Vec3 p = new Vec3(x, lid.maxY - 0.01, z);
+                    if (best == null || p.subtract(best).dot(to) > 1e-6) best = p;
                 }
             }
         }
@@ -1045,6 +1175,16 @@ public final class ChestView {
             drawItem(ps, buffers, lightAt(carriedPos, inBox(carriedPos)), carriedShown, h.look, carriedPos, origin, new Quaternionf(h.rigid.rot), -2,
                     h.top() - h.pos.y);
         }
+        if (lifts) {
+            // At the lid as it is drawn in this frame, not in the last one (the screen's frame() comes after the level); shutting,
+            // there is no screen any more, and the anchors are to go with the camera too.
+            Vec3 l = anchorArms(), atLid = lidHand(onLid(l.scale(-1)), handAnchor, handAtClose), light = lightHand != null ? lightAtLid(l) : null;
+            if (atLid != null) hand = atLid;
+            if (light != null) {
+                lightHand = light;
+                lightPos = light.add(0, 0.1, 0);
+            }
+        }
         boolean arms = Chest3DConfig.HAND.get();
         if (arms && hand != null && handAnchor != null) drawArm(ps, buffers, origin, handAnchor, hand, !armsSwapped);
         if (lightHand != null && lightAnchor != null) {
@@ -1115,14 +1255,7 @@ public final class ChestView {
      * from its shoulder joint along +y, 10 px down to the hand.
      */
     private void drawArm(PoseStack ps, MultiBufferSource buffers, Vec3 origin, Vec3 anchor, Vec3 tip, boolean rightArm) {
-        Vec3 dir = tip.subtract(anchor).normalize();
-        if (!side) { // reaching in, it goes over the wall, not through it: as steep as the way from the fingertips to the rim needs
-            AABB in = interior();
-            double x = dir.x > 0 ? tip.x - in.minX : in.maxX - tip.x, z = dir.z > 0 ? tip.z - in.minZ : in.maxZ - tip.z, flat = dir.horizontalDistance();
-            double way = flat < 1e-3 || x <= 0 || z <= 0 ? 0 : Math.min(x / Math.max(1e-6, Math.abs(dir.x)), z / Math.max(1e-6, Math.abs(dir.z))) * flat + wall;
-            double up = in.maxY + 0.11 * ARM_SCALE / 0.8 - tip.y;
-            if (way > 0 && up > 0 && way < ARM * ARM_SCALE && -dir.y / flat < up / way) dir = new Vec3(dir.x / flat, -up / way, dir.z / flat).normalize();
-        }
+        Vec3 dir = armDir(anchor, tip);
         Vec3 shoulder = tip.subtract(dir.scale(ARM * ARM_SCALE));
         ps.pushPose();
         ps.translate(shoulder.x - origin.x, shoulder.y - origin.y, shoulder.z - origin.z);
@@ -1132,6 +1265,19 @@ public final class ChestView {
         ps.translate((rightArm ? 6 : -6) / 16f, -2 / 16f, 0);
         Mc.drawArm(ps, buffers, lightAt(tip, false), rightArm);
         ps.popPose();
+    }
+
+    /** Which way an arm from {@code anchor}'s side points, shoulder to fingertips at {@code tip}. */
+    private Vec3 armDir(Vec3 anchor, Vec3 tip) {
+        Vec3 dir = tip.subtract(anchor).normalize();
+        if (!side) { // reaching in, it goes over the wall, not through it: as steep as the way from the fingertips to the rim needs
+            AABB in = interior();
+            double x = dir.x > 0 ? tip.x - in.minX : in.maxX - tip.x, z = dir.z > 0 ? tip.z - in.minZ : in.maxZ - tip.z, flat = dir.horizontalDistance();
+            double way = flat < 1e-3 || x <= 0 || z <= 0 ? 0 : Math.min(x / Math.max(1e-6, Math.abs(dir.x)), z / Math.max(1e-6, Math.abs(dir.z))) * flat + wall;
+            double up = in.maxY + 0.11 * ARM_SCALE / 0.8 - tip.y;
+            if (way > 0 && up > 0 && way < ARM * ARM_SCALE && -dir.y / flat < up / way) dir = new Vec3(dir.x / flat, -up / way, dir.z / flat).normalize();
+        }
+        return dir;
     }
 
     /**
@@ -1147,7 +1293,10 @@ public final class ChestView {
         });
     }
 
-    /** Self-check of the layout: every cell inside the box and apart from the others, for every facing and both sizes. */
+    /**
+     * Self-check of the layout: every cell inside the box and apart from the others, for every facing and both sizes; and
+     * of the hand's hold on the lid: where it holds it open with the lid open, before its front's lower edge with it shut.
+     */
     static void selfCheck() {
         for (Direction f : Direction.Plane.HORIZONTAL) {
             for (int n = 1; n <= 2; n++) {
@@ -1158,6 +1307,13 @@ public final class ChestView {
                     if (!v.inInterior(c, Pile.RADIUS * 0.9)) throw new IllegalStateException("layout: cell " + i + " off the floor, " + f + " size " + n);
                     for (int j = 0; j < i; j++) {
                         if (c.distanceTo(v.cellCenter(j)) < 0.09) throw new IllegalStateException("layout: cells " + j + ", " + i + " overlap, " + f);
+                    }
+                }
+                for (Direction side : new Direction[]{f.getClockWise(), f.getCounterClockWise()}) {
+                    Vec3 hold = v.onLid(Vec3.atLowerCornerOf(side.getNormal())), shut = v.onLid(hold, 0);
+                    double front = v.v(0, shut) - 7 / 16.0, low = shut.y - a.getY() - 9 / 16.0;
+                    if (v.onLid(hold, 1).distanceTo(hold) > 1e-9 || front < 0 || front > 0.05 || Math.abs(low) > 0.03) {
+                        throw new IllegalStateException("lid: the hand's hold on it shut " + shut + " is not before its front's lower edge, " + f + " size " + n);
                     }
                 }
             }
