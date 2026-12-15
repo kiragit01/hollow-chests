@@ -50,10 +50,35 @@ def inner_version(jar):
                     return found.group(1)
 
 
-def metadata(build, v, text):
+def versions(token):
+    """CurseForge's own names of game versions, loaders, Java and sides, by their numbers (it takes the numbers)."""
+    request = urllib.request.Request(f"{SITE}/api/game/versions", headers={"X-Api-Token": token, "User-Agent": "upload-script"})
+    with urllib.request.urlopen(request, timeout=60) as answer:
+        return json.load(answer)
+
+
+def version_ids(build, known):
+    """The numbers of a build's game version, loader, Java and sides. A game version or loader CurseForge does not know
+    stops it all (nothing goes up wrong); Java or a side it does not know is only left out."""
+    _, game, loader, java, _ = build
+    ids = []
+    for name, needed in ((game, True), (loader, True), (f"Java {java}", False), ("Client", False), ("Server", False)):
+        found = [k["id"] for k in known if k["name"].lower() == name.lower()]
+        if found:
+            ids.append(found[0])
+        elif needed:
+            near = sorted({k["name"] for k in known if k["name"].lower().startswith(name.lower().split(".")[0])})[:15]
+            sys.exit(f"  CurseForge не знает версию «{name}». Похожие у него: {', '.join(near) or 'нет'}.\n"
+                     f"  Если версии там ещё нет, её добавляют сами CurseForge; до тех пор этот файл не загрузить.")
+        else:
+            print(f"  (CurseForge не знает «{name}», без неё)")
+    return ids
+
+
+def metadata(build, v, text, ids):
     _, game, loader, java, kind = build
     m = {"changelog": text, "changelogType": "markdown", "displayName": f"Hollow Chests {v} ({loader} {game})", "releaseType": kind,
-         "gameVersionNames": [game, loader, f"Java {java}", "Client", "Server"]}
+         "gameVersions": ids}
     if loader == "Fabric":
         m["relations"] = {"projects": [{"slug": "fabric-api", "type": "requiredDependency"}]}
     return m
@@ -109,11 +134,19 @@ def main():
         todo = []
     if not todo:
         sys.exit("Ничего не загружено.")
+    try:
+        known = versions(s["token"])
+    except urllib.error.HTTPError as e:
+        sys.exit(f"  Список версий CurseForge: ответ {e.code} {e.reason}. {e.read().decode('utf-8', 'replace')[:500]}\n"
+                 f"  Если дело в токене, удали {SETTINGS} и запусти снова.")
+    ids = {jar.name: version_ids(build, known) for build, jar in todo}  # all checked first: nothing goes up if one is wrong
     for build, jar in todo:
         try:
-            done[jar.name] = upload(jar, metadata(build, v, text), s["token"], s["project"])
+            done[jar.name] = upload(jar, metadata(build, v, text, ids[jar.name]), s["token"], s["project"])
         except urllib.error.HTTPError as e:
-            sys.exit(f"  {jar.name}: CurseForge ответил {e.code}: {e.read().decode('utf-8', 'replace')[:500]}\n"
+            said = e.read().decode('utf-8', 'replace')[:1000] or "(без текста)"
+            sys.exit(f"  {jar.name}: CurseForge ответил {e.code} {e.reason}: {said}\n"
+                     f"  Отправлено: {json.dumps(metadata(build, v, '…', ids[jar.name]), ensure_ascii=False)}\n"
                      f"Остальные не загружены. Если дело в токене или номере проекта, удали {SETTINGS} и запусти снова.")
         DONE.write_text(json.dumps(done, indent=2) + "\n", encoding="utf-8")  # after each: a second run goes on from here
         print(f"  загружен  {jar.name}  (файл {done[jar.name]})")
