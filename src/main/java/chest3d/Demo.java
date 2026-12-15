@@ -283,14 +283,13 @@ final class Demo {
     }
 
     /**
-     * gradlew runDemo -Pchest3d_shulker=true: the shulker box with each way its lid opens: opening, open, closing; and
-     * seen from beside it, by the player's own eyes, open.
+     * gradlew runDemo -Pchest3d_shulker=true: the shulker box opening, open, an item pointed at, closing; and seen from
+     * beside it, by the player's own eyes, open.
      */
     private static void shulkers() {
         BlockPos box = new BlockPos(56, -60, 0);
-        for (ShulkerViewRenderer.Lid lid : ShulkerViewRenderer.Lid.values()) {
-            String n = "sh_" + lid.name().toLowerCase();
-            plan.add(() -> ShulkerViewRenderer.LID = lid);
+        {
+            String n = "sh";
             cmd("tp @p 56.5 -60 2.5 180 40");
             wait(10);
             plan.add(() -> {

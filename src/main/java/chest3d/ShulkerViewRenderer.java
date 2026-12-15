@@ -2,7 +2,6 @@ package chest3d;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import net.minecraft.client.model.ShulkerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -18,19 +17,11 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The vanilla shulker box renderer, except for the box open in the world: its base is drawn hollow with its contents,
- * with the teeth of its walls, and its lid comes up turning, as the game's does, only higher: out of the way of the look inside.
+ * with the teeth of its walls, and its lid lifted straight up by the player's hands, out of the way of the look inside.
  */
 final class ShulkerViewRenderer extends ShulkerBoxRenderer {
-    /** How the lid opens. shortcut: one of these stays once chosen; the others go then. */
-    enum Lid {
-        BACK(0), UP(20), HIGH(44), HOLD(22);
-        /** Pixels it comes up by. */
-        final int rise;
-        Lid(int rise) { this.rise = rise; }
-    }
-    static Lid LID = Lid.valueOf(System.getProperty("chest3d.shulker.lid", "HOLD"));
-    /** HOLD: degrees the lid held up is tipped back, about its bottom back edge (0: lifted straight up). */
-    static final float TIP = 0;
+    /** Pixels the lid is lifted by when all open, held up by the player's hands (see ChestView). */
+    static final int LIFT = 22;
     private final ModelPart lid, base;
 
     ShulkerViewRenderer(BlockEntityRendererProvider.Context context) {
@@ -59,38 +50,16 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
         HollowChest.render(faces, 0, 0, 0, 16, 4, 16, view.storage.walls, view.storage.floorPx, true, poseStack.last(), vc, overlay, view, world);
         HollowChest.teeth(faces, 4, view.storage.rimPx, view.storage.walls, poseStack.last(), vc, overlay, view, world);
 
-        float open = box.getProgress(partialTick), rim = view.storage.rimPx / 16f;
+        // The lid: lifted straight up by the hands, as far as the camera has come in; from there on as the vanilla
+        // renderer draws the model: upside down, its foot 24 px down.
+        float open = view == ChestView.current ? view.blend() : box.getProgress(partialTick);
         poseStack.pushPose();
-        if (LID == Lid.BACK) {
-            // shut it reaches 4 px down over the base: it comes up by those, and goes over backward about the base's
-            // upper back edge. From there on as the vanilla renderer draws the model: upside down, its foot 24 px down.
-            poseStack.translate(0.5f, 0, 0.5f);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-view.facing.toYRot()));
-            poseStack.translate(0, rim, -0.5f);
-            poseStack.mulPose(Axis.XP.rotationDegrees(-90 * open));
-            poseStack.translate(0, -rim + 4 / 16f * open, 0.5f);
-            poseStack.translate(0, 0.5f, 0);
-            lid.yRot = 0;
-        } else if (LID == Lid.HOLD) {
-            // lifted by the player's hands at its sides, as far as the camera has come in: up, and tipped back over the box's back
-            open = view == ChestView.current ? view.blend() : open;
-            poseStack.translate(0.5f, 0, 0.5f);
-            poseStack.mulPose(Axis.YP.rotationDegrees(-view.facing.toYRot()));
-            poseStack.translate(0, (4 + LID.rise * open) / 16f, -0.5f);
-            poseStack.mulPose(Axis.XP.rotationDegrees(-TIP * open));
-            poseStack.translate(0, -4 / 16f + 0.5f, 0.5f);
-            lid.yRot = 0;
-        } else {
-            // as the game opens it, turning as it comes up; only higher up, out of the camera's way
-            poseStack.translate(0.5f, 0.5f, 0.5f);
-            lid.yRot = 1.5f * (float) Math.PI * open;
-        }
+        poseStack.translate(0.5f, 0.5f + LIFT / 16f * open, 0.5f);
         poseStack.scale(1, -1, -1);
         poseStack.translate(0, -1, 0);
-        float up = 1 - (1 - open) * (1 - open) * (1 - open); // up early, out of the way of the camera coming in
-        lid.setPos(0, 24 - (LID == Lid.BACK || LID == Lid.HOLD ? 0 : LID.rise) * up, 0);
-        lid.render(poseStack, vc, view.lightAt(view.at(pos, 0, 0, rim + LID.rise / 16.0 * open), false), overlay);
+        lid.setPos(0, 24, 0);
         lid.yRot = 0;
+        lid.render(poseStack, vc, view.lightAt(view.at(pos, 0, 0, (16 + LIFT * open) / 16.0), false), overlay);
         poseStack.popPose();
 
         view.renderContents(pos, poseStack, buffers);
