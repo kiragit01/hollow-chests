@@ -3,7 +3,7 @@ plugins {
 }
 
 apply from: '../26/renames.gradle'
-layered(['26', 'neoforge-26.4'], [], [:], renames)
+layered(['26', 'neoforge-26.4'], ['ModChestRenderer.java', 'Tape.java'], [:], renames)
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 

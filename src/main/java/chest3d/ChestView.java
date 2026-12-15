@@ -240,6 +240,7 @@ public final class ChestView {
         } else {
             return null;
         }
+        for (BlockPos block : blocks) if (!ModStorages.shown(level, block, facing)) return null;
         return new ChestView(blocks, storage, facing, side, menu);
     }
 
@@ -742,15 +743,16 @@ public final class ChestView {
         lightAnchor = cam.add(look.scale(depth)).add(sideways).subtract(up.scale(down));
         double ex = Math.abs(l.x) * in.getXsize() / 2 + Math.abs(l.z) * in.getZsize() / 2;
 
-        // the right hand: the carried item at its fingertips; beside what is pointed at, not over it; else resting
-        // on the rim's near right corner (before the lower right corner of a box open at its front)
+        // the right hand: the carried item at its fingertips; beside what is pointed at, not over it; else holding on to
+        // the rim, near and right (before the lower right corner of a box open at its front)
         Vec3 held = carriedTarget != null && carriedPos != null ? carriedPos : carriedTarget != null ? carriedTarget
                 : target.kind() == Kind.BODY || target.kind() == Kind.FLOOR ? target.point() : null;
         Vec3 away = new Vec3(up.x, 0, up.z).normalize();
         double ez = Math.abs(away.x) * in.getXsize() / 2 + Math.abs(away.z) * in.getZsize() / 2;
         Vec3 handTarget;
         if (held == null) {
-            handTarget = new Vec3(in.getCenter().x, (this.side ? in.minY : in.maxY) + 0.1, in.getCenter().z).subtract(l.scale(ex)).subtract(away.scale(ez + 0.12));
+            handTarget = this.side ? new Vec3(in.getCenter().x, in.minY + 0.1, in.getCenter().z).subtract(l.scale(ex)).subtract(away.scale(ez + 0.12))
+                    : onRim(in, l.add(away).scale(-1));
         } else {
             Vec3 back = handAnchor.subtract(held).multiply(1, 0, 1).normalize();
             handTarget = held.add(back.scale(carriedTarget != null ? 0.1 : 0.15)).add(0, carriedTarget != null ? 0.03 : 0.08, 0);
@@ -774,9 +776,9 @@ public final class ChestView {
             }
         }
         if (lightEmission > 0) {
-            // held over the chest's edge on the other hand's side, off the floor's view; before the upper corner of a box open at its front
+            // holding on to the rim on the other hand's side, off the floor's view; before the upper corner of a box open at its front
             Vec3 lightTarget = this.side ? new Vec3(in.getCenter().x, in.maxY - 0.1, in.getCenter().z).add(l.scale(ex)).subtract(away.scale(ez + 0.25))
-                    : new Vec3(in.getCenter().x, in.maxY + 0.2, in.getCenter().z).add(l.scale(ex + 0.1));
+                    : onRim(in, l.subtract(away.scale(0.35)));
             lightHand = lightHand == null ? lightTarget : lightHand.lerp(lightTarget, k);
             lightPos = lightHand.add(0, 0.1, 0);
         } else {
@@ -807,6 +809,23 @@ public final class ChestView {
             pile.wentOut = false;
             screen.throwOut();
         }
+    }
+
+    /** The place on top of the walls farthest {@code toward}, for a hand to hold on to: not at the back, where the open lid stands. */
+    private Vec3 onRim(AABB in, Vec3 toward) {
+        Vec3 f = Vec3.atLowerCornerOf(facing.getNormal()), s = Vec3.atLowerCornerOf(right.getNormal()), c = new Vec3(in.getCenter().x, in.maxY + 0.05, in.getCenter().z), best = null;
+        double hf = (Math.abs(f.x) * in.getXsize() + Math.abs(f.z) * in.getZsize()) / 2, hs = (Math.abs(s.x) * in.getXsize() + Math.abs(s.z) * in.getZsize()) / 2;
+        for (int i = -4; i <= 4; i++) {
+            Vec3[] places = {c.add(f.scale(hf + wall0())).add(s.scale(hs * i / 4)), // the front wall; the sides', from their middle on
+                    c.add(s.scale(hs + wall0())).add(f.scale(hf * Math.max(i, 0) / 4)), c.subtract(s.scale(hs + wall0())).add(f.scale(hf * Math.max(i, 0) / 4))};
+            for (Vec3 p : places) if (best == null || p.subtract(best).dot(toward) > 1e-6) best = p;
+        }
+        return best;
+    }
+
+    /** Half a wall's thickness: from the inside to the rim's middle. */
+    private double wall0() {
+        return storage.walls / 32.0;
     }
 
     // ---- light
@@ -963,6 +982,13 @@ public final class ChestView {
      */
     private void drawArm(PoseStack ps, MultiBufferSource buffers, Vec3 origin, Vec3 anchor, Vec3 tip, boolean rightArm) {
         Vec3 dir = tip.subtract(anchor).normalize();
+        if (!side) { // reaching in, it goes over the wall, not through it: as steep as the way from the fingertips to the rim needs
+            AABB in = interior();
+            double x = dir.x > 0 ? tip.x - in.minX : in.maxX - tip.x, z = dir.z > 0 ? tip.z - in.minZ : in.maxZ - tip.z, flat = dir.horizontalDistance();
+            double way = flat < 1e-3 || x <= 0 || z <= 0 ? 0 : Math.min(x / Math.max(1e-6, Math.abs(dir.x)), z / Math.max(1e-6, Math.abs(dir.z))) * flat + wall;
+            double up = in.maxY + 0.11 * ARM_SCALE / 0.8 - tip.y;
+            if (way > 0 && up > 0 && way < ARM * ARM_SCALE && -dir.y / flat < up / way) dir = new Vec3(dir.x / flat, -up / way, dir.z / flat).normalize();
+        }
         Vec3 shoulder = tip.subtract(dir.scale(ARM * ARM_SCALE));
         ps.pushPose();
         ps.translate(shoulder.x - origin.x, shoulder.y - origin.y, shoulder.z - origin.z);

@@ -56,7 +56,7 @@ final class Pile {
     /** A worn armor model's size (16 of its pixels): about what it is on a player next to a sword; boots, small as they are, larger. */
     private static final float ARMOR = 0.22f, BOOTS = 0.26f, SHIELD = 0.3f;
     private static final float DIAGONAL = (float) Math.sqrt(0.5);
-    private static final long EXPECT_MS = 1500, REMEMBER_MS = 1000;
+    private static final long EXPECT_MS = 1500, REMEMBER_MS = 1000, ANSWER_MS = 1000;
     static final long FLIGHT_MS = 220;
     /** The carried item is slippery: pulled out from under others, it leaves them where they are. */
     private static final double HELD_GRIP = 0.25;
@@ -396,8 +396,6 @@ final class Pile {
         }
     }
 
-    /** How a slot's item lay when the chest was closed. {@code size}: its look's, {@code still}: it was at rest. */
-    private record Saved(Item item, float size, Vec3 pos, Quaterniond rot, boolean still) {}
 
     /** Where and how an item put into a slot is to appear: at a place turned by {@code yaw}, or as {@code from} (its body itself, or one like it). */
     private record Spot(Vec3 at, float yaw, @Nullable Body from, long when) {}
@@ -406,7 +404,7 @@ final class Pile {
      * Where the items of chests lay when they were closed, by world, dimension and the chest's first block; the last
      * closed last. Kept in a file in the game's folder: read at the first chest opened, written at every one closed.
      */
-    private static final Map<String, Saved[]> REMEMBERED = new LinkedHashMap<>();
+    private static final Map<String, Layouts.Saved[]> REMEMBERED = new LinkedHashMap<>();
     private static final int REMEMBERED_MOST = 2000;
     private static boolean loaded;
 
@@ -426,7 +424,13 @@ final class Pile {
     /** Where an item put into a slot is to appear, and from when (it is still flying in before). */
     private final Spot[] expected;
     private final long[] arriving;
-    private final long createdAt = Util.getMillis();
+    /** When the chest was opened; once the server has answered, when it did. */
+    private long createdAt = Util.getMillis();
+    /** The server was asked how the items lie here; it has answered, or there is nothing to wait for. Nothing lies there before. */
+    private boolean asked;
+    boolean answered;
+    /** As the one who last had the chest open left it, by the server; null: it knows nothing. */
+    private Layouts.Saved[] shared;
     /** The chest holds just what it held when it was closed (null: not looked at yet). */
     @Nullable private Boolean asLeft;
     /** By the chest's place: opened afresh, a chest's items fall in the same way every time. */
@@ -473,18 +477,8 @@ final class Pile {
         loaded = true;
         try {
             CompoundTag root = Mc.read(file());
-            for (String key : Mc.keys(root)) {
-                CompoundTag chest = root.getCompound(key);
-                Saved[] saved = new Saved[Mth.clamp(chest.getInt("slots"), 0, 54)];
-                for (Tag tag : chest.getList("items", Tag.TAG_COMPOUND)) {
-                    CompoundTag t = (CompoundTag) tag;
-                    ResourceLocation id = ResourceLocation.tryParse(t.getString("item"));
-                    int slot = t.getInt("slot");
-                    if (id == null || slot < 0 || slot >= saved.length) continue;
-                    saved[slot] = new Saved(BuiltInRegistries.ITEM.get(id), t.getFloat("size"), new Vec3(t.getDouble("x"), t.getDouble("y"), t.getDouble("z")),
-                            new Quaterniond(t.getDouble("qx"), t.getDouble("qy"), t.getDouble("qz"), t.getDouble("qw")).normalize(), t.getBoolean("still"));
-                }
-                REMEMBERED.put(key, saved);
+            for (String key : Stacks.keys(root)) {
+                REMEMBERED.put(key, Layouts.readChest(root.getCompound(key)));
             }
         } catch (IOException | RuntimeException e) {
             // no file yet, or not one of ours: chests start afresh
@@ -494,30 +488,7 @@ final class Pile {
     /** Writes what is remembered; the file itself off the game's thread. */
     private static void save() {
         CompoundTag root = new CompoundTag();
-        REMEMBERED.forEach((key, saved) -> {
-            ListTag items = new ListTag();
-            for (int i = 0; i < saved.length; i++) {
-                Saved s = saved[i];
-                if (s == null) continue;
-                CompoundTag t = new CompoundTag();
-                t.putInt("slot", i);
-                t.putString("item", BuiltInRegistries.ITEM.getKey(s.item).toString());
-                t.putFloat("size", s.size);
-                t.putDouble("x", s.pos.x);
-                t.putDouble("y", s.pos.y);
-                t.putDouble("z", s.pos.z);
-                t.putDouble("qx", s.rot.x);
-                t.putDouble("qy", s.rot.y);
-                t.putDouble("qz", s.rot.z);
-                t.putDouble("qw", s.rot.w);
-                t.putBoolean("still", s.still);
-                items.add(t);
-            }
-            CompoundTag chest = new CompoundTag();
-            chest.putInt("slots", saved.length);
-            chest.put("items", items);
-            root.put(key, chest);
-        });
+        REMEMBERED.forEach((key, saved) -> root.put(key, Layouts.write(saved)));
         Path file = file();
         Util.ioPool().execute(() -> {
             synchronized (REMEMBERED) { // one write at a time
@@ -566,16 +537,25 @@ final class Pile {
     void sync(ChestView view, ChestViewScreen screen) {
         if (world.bodies.isEmpty()) walls(view);
         long now = Util.getMillis();
+        if (!asked) {
+            asked = true;
+            answered = !Onlooker.ask(view);
+        }
+        if (!answered) {
+            if (now - createdAt < ANSWER_MS) return;
+            answered = true;
+            createdAt = now;
+        }
         boolean physics = Chest3DConfig.PHYSICS.get();
         flights.removeIf(f -> now >= f.start + FLIGHT_MS);
         if (!loaded) load();
-        Saved[] saved = now - createdAt < REMEMBER_MS ? REMEMBERED.get(key(view)) : null;
+        Layouts.Saved[] saved = now - createdAt < REMEMBER_MS ? shared != null ? shared : REMEMBERED.get(key(view)) : null;
         if (asLeft == null) {
             // Everything as it was left: what lay at rest sleeps on. Else something may be gone from under it.
             asLeft = saved != null && saved.length == bodies.length;
             for (int i = 0; asLeft && i < bodies.length; i++) {
                 ItemStack s = view.menu.getSlot(i).getItem();
-                asLeft = saved[i] == null ? s.isEmpty() : saved[i].item == s.getItem();
+                asLeft = saved[i] == null ? s.isEmpty() : saved[i].item() == s.getItem();
             }
         }
         ItemStack carried = screen.shownCarried();
@@ -601,9 +581,9 @@ final class Pile {
             Spot spot = expected[i] != null && now - expected[i].when < EXPECT_MS ? expected[i] : null;
             expected[i] = null;
             // (what is put down in the chest's first moment is where it is put, not where its kind lay when the chest was left)
-            if (spot == null && saved != null && i < saved.length && saved[i] != null && saved[i].item == s.getItem() && saved[i].size == Look.of(s).size()) {
-                b = new Body(s, saved[i].pos, saved[i].rot);
-                b.rigid.asleep = physics && asLeft && saved[i].still; // as it lay: nothing moves until something comes to it
+            if (spot == null && saved != null && i < saved.length && saved[i] != null && saved[i].item() == s.getItem() && saved[i].size() == Look.of(s).size()) {
+                b = new Body(s, saved[i].pos(), saved[i].rot());
+                b.rigid.asleep = physics && asLeft && saved[i].still(); // as it lay: nothing moves until something comes to it
             } else if (spot != null && spot.from != null && physics && !java.util.Arrays.asList(bodies).contains(spot.from)) { // not one that lies in a slot by now
                 if (spot.from == held && !carried.isEmpty()) {
                     // one of the carried ones put down: a body like the held one, where that is; the two part as this one falls
@@ -730,11 +710,34 @@ final class Pile {
         }
     }
 
+    /** The server's answer: the places from {@code origin}, what lies at each. */
+    void answer(ChestView view, Vec3 origin, List<Rummage.Place> places, List<ItemStack> stacks) {
+        if (answered) return; // too late: they have fallen by themselves
+        answered = true;
+        createdAt = Util.getMillis();
+        AABB in = view.interior().inflate(0.5); // (stood on end, they reach over the rim)
+        for (int i = 0; i < Math.min(places.size(), stacks.size()); i++) {
+            Rummage.Place p = places.get(i);
+            Vec3 at = origin.add(p.at());
+            if (p.slot() < 0 || p.slot() >= bodies.length || !in.contains(at)) continue;
+            if (shared == null) shared = new Layouts.Saved[bodies.length];
+            shared[p.slot()] = new Layouts.Saved(stacks.get(i).getItem(), p.size(), at, new Quaterniond(p.rot()).normalize(), p.still());
+        }
+    }
+
+    /** For the demo: how many items lie where the server said. */
+    int asTold() {
+        int n = 0;
+        for (int i = 0; shared != null && i < bodies.length; i++) if (shared[i] != null && bodies[i] != null && bodies[i].pos.distanceTo(shared[i].pos()) < 0.005) n++;
+        return n;
+    }
+
     void remember(ChestView view) {
+        if (!answered) return; // shut before anything lay there
         if (!Chest3DConfig.PHYSICS.get()) return; // laid out by their slots: not a layout of one's own, and the last one is kept
-        Saved[] saved = new Saved[bodies.length];
+        Layouts.Saved[] saved = new Layouts.Saved[bodies.length];
         for (int i = 0; i < bodies.length; i++) {
-            if (bodies[i] != null) saved[i] = new Saved(bodies[i].item, bodies[i].look.size(), bodies[i].pos, new Quaterniond(bodies[i].rigid.rot), bodies[i].rigid.asleep);
+            if (bodies[i] != null) saved[i] = new Layouts.Saved(bodies[i].item, bodies[i].look.size(), bodies[i].pos, new Quaterniond(bodies[i].rigid.rot), bodies[i].rigid.asleep);
         }
         String key = key(view);
         REMEMBERED.remove(key);

@@ -2,6 +2,7 @@ package chest3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -55,5 +56,9 @@ final class Stacks {
 
     static List<ItemStack> readStacks(FriendlyByteBuf b) {
         return b.readCollection(ArrayList::new, FriendlyByteBuf::readItem);
+    }
+
+    static Set<String> keys(CompoundTag tag) {
+        return tag.getAllKeys();
     }
 }

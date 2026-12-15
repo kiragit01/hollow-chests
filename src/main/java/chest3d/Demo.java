@@ -54,6 +54,10 @@ final class Demo {
         Chest3D.LOGGER.info("[demo] layout self-check passed");
         try {
             java.nio.file.Files.deleteIfExists(Pile.file()); // every run from chests not opened yet, not from the last run's layouts
+            java.nio.file.Path world = Pile.file().resolveSibling("saves").resolve(WORLD);
+            if (ROLE.isEmpty() && java.nio.file.Files.exists(world)) try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(world)) {
+                for (java.nio.file.Path p : files.filter(p -> p.toString().contains(Rummage.MODID) && p.toString().endsWith("layouts.dat")).toList()) java.nio.file.Files.delete(p);
+            }
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }
@@ -122,6 +126,10 @@ final class Demo {
         cmd("time set noon");
         if (Boolean.getBoolean("chest3d.demo.icon")) {
             icon();
+            return;
+        }
+        if (Boolean.getBoolean("chest3d.demo.mods")) {
+            mods();
             return;
         }
         String films = System.getProperty("chest3d.demo.film", "");
@@ -242,6 +250,26 @@ final class Demo {
         cmd("time set midnight");
         cmd("item replace entity @p weapon.offhand with minecraft:torch");
         scene("4_dark_torch", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
+        // used from its sides, with the open lid on the left and on the right: the hands hold on to the rim and not to the lid
+        cmd("fill 40 -60 7 52 -56 15 air");
+        cmd("time set noon");
+        cmd("setblock 42 -60 10 chest[facing=east,type=left]" + items(0, Items.COAL, 30, Items.EMERALD, 3));
+        cmd("setblock 42 -60 11 chest[facing=east,type=right]" + items(0, Items.CARROT, 14, Items.PUMPKIN, 2));
+        cmd("setblock 48 -60 11 chest[facing=west,type=left]" + items(0, Items.COAL, 30, Items.EMERALD, 3));
+        cmd("setblock 48 -60 10 chest[facing=west,type=right]" + items(0, Items.CARROT, 14, Items.PUMPKIN, 2));
+        scene("4_side_left", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11), -1);
+        scene("4_side_left_in", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11), 2);
+        scene("4_side_right", "48.5 -60 13.6 180 35", new BlockPos(48, -60, 11), -1);
+        scene("4_side_right_in", "48.5 -60 13.6 180 35", new BlockPos(48, -60, 11), 2);
+        scene("4_front", "44.6 -60 11 90 35", new BlockPos(42, -60, 11), -1);
+        for (String[] it : new String[][]{{"9_barrel", "48.5 -60 2.5 180 40", "48"}, {"4_side_left", "42.5 -60 13.6 180 35", "42"}}) {
+            BlockPos at = new BlockPos(Integer.parseInt(it[2]), -60, it[0].startsWith("9") ? 0 : 11);
+            open(it[1], at);
+            wait(30);
+            plan.add(() -> Minecraft.getInstance().player.closeContainer());
+            for (int t = 0; t < 12; t++) shot("shut_" + it[0] + "_" + t);
+            wait(10);
+        }
         plan.add(() -> Chest3DConfig.HAND.set(false));
         scene("4_dark_torch_no_hand", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
         plan.add(() -> Chest3DConfig.HAND.set(true));
@@ -287,6 +315,40 @@ final class Demo {
         finish();
     }
 
+    /**
+     * gradlew runDemo -Pchest3d_mods=true: the chests and barrels of other mods, eight of a mod at most and the first two
+     * double as well: each opened and shot; which are shown in the world, and that those have all their items in it.
+     */
+    private static void mods() {
+        plan.add(() -> {
+            java.util.Map<String, Integer> of = new java.util.HashMap<>();
+            int x = 0;
+            for (net.minecraft.world.level.block.Block block : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
+                var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
+                if (id.getNamespace().equals("minecraft") || !(block instanceof net.minecraft.world.level.block.AbstractChestBlock<?> || block instanceof net.minecraft.world.level.block.BarrelBlock
+                        || block instanceof net.minecraft.world.level.block.ShulkerBoxBlock)) continue;
+                int n = of.merge(id.getNamespace(), 1, Integer::sum);
+                if (n > 8) continue;
+                boolean barrel = block instanceof net.minecraft.world.level.block.BarrelBlock;
+                boolean two = n <= 2 && block instanceof net.minecraft.world.level.block.ChestBlock;
+                for (int halves = 1; halves <= (two ? 2 : 1); halves++) {
+                    x += 6;
+                    BlockPos at = new BlockPos(x, -60, 20);
+                    String name = "m_" + id.getNamespace() + "_" + id.getPath() + (halves == 2 ? "_double" : ""), facing = barrel ? "[facing=up]" : block instanceof net.minecraft.world.level.block.ChestBlock
+                            ? "[facing=south" + (halves == 2 ? ",type=right]" : "]") : "";
+                    cmd("fill " + (x - 2) + " -60 18 " + (x + 3) + " -57 24 air");
+                    cmd("setblock " + x + " -60 20 " + id + facing);
+                    if (halves == 2) cmd("setblock " + (x + 1) + " -60 20 " + id + "[facing=south,type=left]");
+                    DemoFilms.put(x + " -60 20", 3, Items.DIAMOND, 12, Items.IRON_SWORD, 1, Items.APPLE, 5, Items.OAK_LOG, 64);
+                    if (halves == 2) DemoFilms.put((x + 1) + " -60 20", 3, Items.CARROT, 12, Items.PUMPKIN, 3);
+                    shot(name + "_shut");
+                    scene(name, (x + halves / 2.0) + " -60 22.5 180 40", at, 0);
+                }
+            }
+            finish();
+        });
+    }
+
     private static void open(String tp, BlockPos chest) {
         cmd("tp @p " + tp);
         wait(10);
@@ -299,7 +361,8 @@ final class Demo {
 
     private static void closeChest() {
         plan.add(() -> {
-            if (Minecraft.getInstance().screen instanceof ChestViewScreen) Minecraft.getInstance().player.closeContainer();
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer(); // another mod's chest may have come up in a plain screen
         });
         wait(15);
     }
@@ -1344,7 +1407,7 @@ final class Demo {
 
     private static void fail(String what) {
         failures++;
-        Chest3D.LOGGER.error("[demo] FAIL {}", what);
+        Chest3D.LOGGER.error("[demo] FAIL {} [{} fps]", what, Minecraft.getInstance().getFps());
     }
 
     static void cmd(String command) {

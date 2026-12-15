@@ -20,18 +20,33 @@ def offline(name):
 json.dump([{"uuid": offline(n), "name": n, "level": 4, "bypassesPlayerLimit": False} for n in ("Alice", "Bob")], open("run/ops.json", "w"))
 P
 : > run/console.in
-tail -f run/console.in | gradle runServer > run/server.out 2>&1 &
-for _ in $(seq 150); do grep -q 'Done (' run/server.out && break; sleep 2; done
-if ! grep -q 'Done (' run/server.out; then
+rm -f run-bob/again
+serve() {
+  tail -f run/console.in | gradle runServer > run/server.out 2>&1 &
+  for _ in $(seq 150); do grep -q 'Done (' run/server.out && return; sleep 2; done
   echo "the server did not start"
   tail -40 run/server.out
   exit 1
-fi
+}
+halt() {
+  echo stop >> run/console.in
+  sleep 10
+  echo >> run/console.in # the feeding tail ends on its next write
+}
+serve
 gradle runAlice > run/alice.out 2>&1 & A=$!
 sleep 15
 gradle runBob > run/bob.out 2>&1 & B=$!
 wait $A $B
-echo stop >> run/console.in
-sleep 10
-echo >> run/console.in # the feeding tail ends on its next write
+halt
 grep -hE '\[demo\] (PASS|FAIL|finished)|film done' run-alice/logs/latest.log run-bob/logs/latest.log
+# the server once more, on the same world: it remembers how the items lay
+sleep 5
+: > run/console.in
+: > run/server.out
+serve
+touch run-bob/again
+gradle runBob > run/bob.out 2>&1
+rm -f run-bob/again
+halt
+grep -hE '\[demo\] (PASS|FAIL|finished)' run-bob/logs/latest.log

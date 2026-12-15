@@ -83,10 +83,6 @@ final class Mc {
         NbtIo.writeCompressed(tag, file.toFile());
     }
 
-    static Set<String> keys(CompoundTag tag) {
-        return tag.getAllKeys();
-    }
-
     static boolean isArmor(EquipmentSlot slot) {
         return slot.getType() == EquipmentSlot.Type.ARMOR;
     }

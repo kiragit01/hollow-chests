@@ -72,7 +72,7 @@ final class HollowChest {
     }
 
     /** The six faces by their side of the box: down, up, north (-z), south, west (-x), east. Each corner: x, y, z, u, v. */
-    private static Face[] faces(List<float[][]> quads) {
+    static Face[] faces(List<float[][]> quads) {
         float[] lo = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE}, hi = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
         for (float[][] q : quads) {
             for (float[] c : q) {
