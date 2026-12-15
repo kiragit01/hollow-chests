@@ -94,13 +94,26 @@ def upload(jar, m, token, project):
         return json.load(answer)["id"]
 
 
+def token_shape(token):
+    """A CurseForge token is letters, digits and dashes (36 of them, as 8-4-4-4-12). Ctrl+V into a hidden prompt on
+    Windows gives a control character instead of what was copied: CurseForge answers that with a bare 400."""
+    return re.fullmatch(r"[0-9A-Za-z-]{20,}", token) is not None
+
+
 def settings():
     if SETTINGS.exists():
-        return json.loads(SETTINGS.read_text(encoding="utf-8"))
+        s = json.loads(SETTINGS.read_text(encoding="utf-8"))
+        if s.get("project", "").isdigit() and token_shape(s.get("token", "")):
+            return s
+        print(f"  Сохранённый токен не похож на токен CurseForge (его вставили не тем способом?). Введи заново.")
+        SETTINGS.unlink()
     print("Первый запуск. Токен: https://authors.curseforge.com/#/settings/api-tokens, номер проекта (Project ID): справа на странице мода.")
+    print("В PowerShell вставляй правой кнопкой мыши: Ctrl+V в скрытое поле вставляет не токен.")
     s = {"project": input("Project ID: ").strip(), "token": getpass.getpass("Токен (при вводе не виден): ").strip()}
-    if not s["project"].isdigit() or not s["token"]:
-        sys.exit("Нужны номер проекта цифрами и токен.")
+    if not s["project"].isdigit():
+        sys.exit("Нужен номер проекта цифрами.")
+    if not token_shape(s["token"]):
+        sys.exit(f"Это не похоже на токен ({len(s['token'])} знаков, а в токене около 36 из букв, цифр и дефисов). Запусти снова и вставь правой кнопкой.")
     with os.fdopen(os.open(SETTINGS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # its owner's alone
         json.dump(s, f)
     return s
