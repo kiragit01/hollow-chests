@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Fixed: opened from the side, a hand holding the lid jumped across the chest for a moment.
+
 ## 1.2.0
 
 - Chests and barrels of other mods open in the world too, when they are built on the vanilla ones (Quark, Lootr, More Chest Variants and the like). The rest keep their own screen.

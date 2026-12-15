@@ -817,8 +817,10 @@ public final class ChestView {
         double side = tan * window.getWidth() / window.getHeight() * depth * 1.3, down = tan * depth * 1.35;
         // The open lid stands at the chest's back: with that on the camera's right the arms swap sides, so that the
         // busy one does not reach through the lid.
-        armsSwapped = !holdsLid() && left.x * facing.getStepX() + left.z * facing.getStepZ() > 0.5;
-        Vec3 l = new Vec3(left.x, 0, left.z).normalize().scale(armsSwapped ? -1 : 1);
+        // By where the camera comes to, not where it is on the way: else a hand crosses the chest while it turns in.
+        Vec3 ends = new Vec3(Math.cos(Math.toRadians(yaw)), 0, Math.sin(Math.toRadians(yaw)));
+        armsSwapped = !holdsLid() && ends.x * facing.getStepX() + ends.z * facing.getStepZ() > 0.5;
+        Vec3 l = ends.scale(armsSwapped ? -1 : 1);
         Vec3 sideways = left.scale(armsSwapped ? -side : side);
         handAnchor = cam.add(look.scale(depth)).subtract(sideways).subtract(up.scale(down));
         lightAnchor = cam.add(look.scale(depth)).add(sideways).subtract(up.scale(down));

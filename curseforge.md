@@ -122,15 +122,15 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 - Game Versions: **1.21.1**; Mod Loader: **NeoForge**; Environment: **Client** и **Server** (на сервере не обязателен); Java: **21**
 - Related Projects: ничего; у файлов для Fabric — **Fabric API**, Required Dependency
 
-Файлы 1.2.0 (каждый грузится отдельно, Environment и Changelog у всех одни):
+Файлы 1.2.1 (каждый грузится отдельно, Environment и Changelog у всех одни):
 
 | Файл | Game Version | Mod Loader | Java |
 |---|---|---|---|
-| `build/libs/hollowchests-1.2.0.jar` | 1.21.1 | NeoForge | 21 |
-| `ports/fabric-1.21.1/build/libs/hollowchests-fabric-1.21.1-1.2.0.jar` | 1.21.1 | Fabric | 21 |
-| `ports/forge-1.20.1/build/libs/hollowchests-forge-1.20.1-1.2.0.jar` | 1.20.1 | Forge | 17 |
-| `ports/fabric-1.20.1/build/libs/hollowchests-fabric-1.20.1-1.2.0.jar` | 1.20.1 | Fabric | 17 |
-| `ports/neoforge-26.4/build/libs/hollowchests-neoforge-26.4-1.2.0.jar` | 26.4 | NeoForge | 25 |
-| `ports/fabric-26.4/build/libs/hollowchests-fabric-26.4-1.2.0.jar` | 26.4 | Fabric | 25 |
+| `build/libs/hollowchests-1.2.1.jar` | 1.21.1 | NeoForge | 21 |
+| `ports/fabric-1.21.1/build/libs/hollowchests-fabric-1.21.1-1.2.1.jar` | 1.21.1 | Fabric | 21 |
+| `ports/forge-1.20.1/build/libs/hollowchests-forge-1.20.1-1.2.1.jar` | 1.20.1 | Forge | 17 |
+| `ports/fabric-1.20.1/build/libs/hollowchests-fabric-1.20.1-1.2.1.jar` | 1.20.1 | Fabric | 17 |
+| `ports/neoforge-26.4/build/libs/hollowchests-neoforge-26.4-1.2.1.jar` | 26.4 | NeoForge | 25 |
+| `ports/fabric-26.4/build/libs/hollowchests-fabric-26.4-1.2.1.jar` | 26.4 | Fabric | 25 |
 
 - Changelog: раздел версии в `CHANGELOG.md`
