@@ -4,7 +4,8 @@
 
 - Chests and barrels of other mods open in the world too, when they are built on the vanilla ones (Quark, Lootr, More Chest Variants and the like). The rest keep their own screen.
 - The shulker box opens its own way: the hands lift its lid straight up and hold it there, one lets go to take an item. Its walls have the teeth the game's has.
-- Iron Chests' chests open in the world: their items a little smaller in the iron and gold ones, more so in the diamond, crystal and obsidian ones.
+- Iron Chests' chests open in the world: their items a little smaller in the iron and gold ones, more so in the diamond, crystal and obsidian ones, spread over the whole floor. Their layouts are kept by the server too.
+- The crystal chest, and other mods' chests of glass, look into their own glass inside, a lower floor; shut, they show the items as you left them.
 - Settings to keep the usual screen for chests, ender chests, barrels, shulker boxes or other mods' storages, and for blocks or mods by name ("excluded").
 - Fixed: Lootr's chests showed a black hole when opened.
 - Fixed: on 26.4 a barrel was gone for a moment after it was shut.
