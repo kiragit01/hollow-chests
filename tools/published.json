@@ -2,5 +2,11 @@
   "hollowchests-1.1.1.jar": "by hand",
   "hollowchests-fabric-1.21.1-1.1.1.jar": "by hand",
   "hollowchests-forge-1.20.1-1.1.1.jar": "by hand",
-  "hollowchests-fabric-1.20.1-1.1.1.jar": "by hand"
+  "hollowchests-fabric-1.20.1-1.1.1.jar": "by hand",
+  "hollowchests-1.2.0.jar": 10325799,
+  "hollowchests-fabric-1.21.1-1.2.0.jar": 10325800,
+  "hollowchests-forge-1.20.1-1.2.0.jar": 10325802,
+  "hollowchests-fabric-1.20.1-1.2.0.jar": 10325803,
+  "hollowchests-neoforge-26.4-1.2.0.jar": 10325831,
+  "hollowchests-fabric-26.4-1.2.0.jar": 10325832
 }
