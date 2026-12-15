@@ -122,7 +122,9 @@ public final class ChestView {
      */
     final boolean side;
     /** Heights of the inside's floor and of the rim; from a block's edge to the inside of the wall (all in the block). */
-    final double floor, rim;
+    /** The inside's floor and the rim, over the block's bottom. The floor is lower in a glass chest (ModChestRenderer). */
+    double floor;
+    final double rim;
     private final double wall, vMin, vMax;
     /** Where the open lids stand, see the constructor. */
     private final List<AABB> lids = new ArrayList<>();
@@ -252,7 +254,9 @@ public final class ChestView {
         if (!wanted(storage, state)) return null;
         for (BlockPos block : blocks) if (!ModStorages.shown(level, block, facing)) return null;
         int perBlock = blocks.length == 1 && level.getBlockEntity(pos) instanceof net.minecraft.world.Container c ? Math.max(27, c.getContainerSize()) : 27;
-        return new ChestView(blocks, storage, facing, side, menu, perBlock);
+        ChestView view = new ChestView(blocks, storage, facing, side, menu, perBlock);
+        if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
+        return view;
     }
 
     /** Whether the settings have this kind of storage, and this block, opened in the world. */
@@ -342,10 +346,26 @@ public final class ChestView {
      */
     Vec3 cellCenter(int slot) {
         int cols = (int) Math.ceil(Math.sqrt(perBlock)), rows = (perBlock + cols - 1) / cols;
-        int b = slot / perBlock, j = slot % perBlock, row = j / cols, col = j % cols;
+        int b = slot / perBlock, j = scatter(slot % perBlock), row = j / cols, col = j % cols;
         double shift = row == rows - 1 ? (cols - (perBlock - (rows - 1) * cols)) / 2.0 : 0;
         return at(blocks[b], uMin(b) + (col + shift + 0.5) * (uMax(b) - uMin(b)) / cols,
                 vMin + (row + 0.5) * (vMax - vMin) / rows, floor);
+    }
+
+    /**
+     * The cell of a block's {@code j}th slot. 27: in order. More (Iron Chests'): spread over the floor, so that the first
+     * few, as most chests have, do not all lie along the back wall: a step through the cells about 0.618 of them long,
+     * that has no divisor in common with their number (every cell once).
+     */
+    private int scatter(int j) {
+        if (perBlock <= 27) return j;
+        int step = (int) Math.round(perBlock * 0.618);
+        while (gcd(step, perBlock) != 1) step++;
+        return j * step % perBlock;
+    }
+
+    private static int gcd(int a, int b) {
+        return b == 0 ? a : gcd(b, a % b);
     }
 
     /** How much smaller than in a chest of 27 its items are drawn. */
@@ -947,6 +967,29 @@ public final class ChestView {
     }
 
     // ---- drawing, from the block entity renderer of one of the blocks
+
+    /**
+     * In a shut glass chest (ModChestRenderer), the items as one last left them there; false: none remembered.
+     * shortcut: by their kinds alone, as remembered (not their counts, nor what has changed since).
+     */
+    static boolean drawRemembered(net.minecraft.world.level.Level level, BlockPos pos, PoseStack ps, MultiBufferSource buffers) {
+        Layouts.Saved[] saved = Pile.remembered(pos);
+        if (saved == null || !(level instanceof ClientLevel client)) return false;
+        Direction facing = level.getBlockState(pos).getValue(BlockStateProperties.HORIZONTAL_FACING);
+        ChestView ghost = of(client, pos, facing, null);
+        if (ghost == null) return false;
+        ghost.lightUp(client);
+        Vec3 origin = Vec3.atLowerCornerOf(pos);
+        MultiBufferSource moving = ShaderCompat.asEntities(buffers);
+        for (int i = 0; i < saved.length; i++) {
+            Layouts.Saved s = saved[i];
+            if (s == null) continue;
+            ItemStack stack = new ItemStack(s.item());
+            Vec3 c = s.pos().add(0, i * 7 % 54 * 0.00025, 0);
+            ghost.drawItem(ps, moving, ghost.lightAt(c, true), stack, Pile.Look.of(stack).sized(s.size()), c, origin, new Quaternionf().set(s.rot()), i, -1);
+        }
+        return true;
+    }
 
     void renderContents(BlockPos pos, PoseStack ps, MultiBufferSource given) {
         drawnLast = pos;

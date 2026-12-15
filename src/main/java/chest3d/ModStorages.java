@@ -54,6 +54,12 @@ final class ModStorages {
                 && level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.LidBlockEntity && level.getBlockEntity(pos) instanceof net.minecraft.world.Container;
     }
 
+    /** Whether the chest at {@code pos} is another mod's of glass (ModChestRenderer). */
+    static boolean glass(Level level, BlockPos pos) {
+        BlockEntity storage = level.getBlockEntity(pos);
+        return storage != null && Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(storage) instanceof ModChestRenderer<?> chest && chest.glass();
+    }
+
     private static void put(BlockEntityRenderDispatcher all, BlockEntityType<?> type, BlockEntityRenderer<?> renderer) {
         Map<BlockEntityType<?>, BlockEntityRenderer<?>> renderers = new HashMap<>(all.renderers);
         renderers.put(type, renderer);

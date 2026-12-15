@@ -18,6 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -455,12 +456,22 @@ final class Pile {
         expected[slot] = new Spot(from.pos, from.yaw(), from, Util.getMillis());
     }
 
+    /** What one last left in the chest whose first block is {@code first}, as remembered here; null: nothing. */
+    @Nullable
+    static Layouts.Saved[] remembered(BlockPos first) {
+        return REMEMBERED.get(key(first));
+    }
+
     private static String key(ChestView view) {
+        return key(view.blocks[0]);
+    }
+
+    private static String key(BlockPos first) {
         Minecraft mc = Minecraft.getInstance();
         // a world of one's own by its folder, a server by its address
         String world = mc.getSingleplayerServer() != null ? mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString()
                 : mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "";
-        return world + " " + mc.level.dimension().location() + " " + view.blocks[0].toShortString();
+        return world + " " + mc.level.dimension().location() + " " + first.toShortString();
     }
 
     static Path file() {
