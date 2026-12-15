@@ -122,7 +122,9 @@ public final class ChestView {
      */
     final boolean side;
     /** Heights of the inside's floor and of the rim; from a block's edge to the inside of the wall (all in the block). */
-    final double floor, rim;
+    /** The inside's floor and the rim, over the block's bottom. The floor is lower in a glass chest (ModChestRenderer). */
+    double floor;
+    final double rim;
     private final double wall, vMin, vMax;
     /** Where the open lids stand, see the constructor. */
     private final List<AABB> lids = new ArrayList<>();
@@ -252,7 +254,9 @@ public final class ChestView {
         if (!wanted(storage, state)) return null;
         for (BlockPos block : blocks) if (!ModStorages.shown(level, block, facing)) return null;
         int perBlock = blocks.length == 1 && level.getBlockEntity(pos) instanceof net.minecraft.world.Container c ? Math.max(27, c.getContainerSize()) : 27;
-        return new ChestView(blocks, storage, facing, side, menu, perBlock);
+        ChestView view = new ChestView(blocks, storage, facing, side, menu, perBlock);
+        if (ModChestRenderer.glassStyle >= 2 && ModStorages.glass(level, pos)) view.floor = 1 / 16.0;
+        return view;
     }
 
     /** Whether the settings have this kind of storage, and this block, opened in the world. */
@@ -947,6 +951,29 @@ public final class ChestView {
     }
 
     // ---- drawing, from the block entity renderer of one of the blocks
+
+    /**
+     * In a shut glass chest (ModChestRenderer's style 3), the items as one last left them there; false: none remembered.
+     * shortcut: by their kinds alone, as remembered (not their counts, nor what has changed since).
+     */
+    static boolean drawRemembered(net.minecraft.world.level.Level level, BlockPos pos, PoseStack ps, MultiBufferSource buffers) {
+        Layouts.Saved[] saved = Pile.remembered(pos);
+        if (saved == null || !(level instanceof ClientLevel client)) return false;
+        Direction facing = level.getBlockState(pos).getValue(BlockStateProperties.HORIZONTAL_FACING);
+        ChestView ghost = of(client, pos, facing, null);
+        if (ghost == null) return false;
+        ghost.lightUp(client);
+        Vec3 origin = Vec3.atLowerCornerOf(pos);
+        MultiBufferSource moving = ShaderCompat.asEntities(buffers);
+        for (int i = 0; i < saved.length; i++) {
+            Layouts.Saved s = saved[i];
+            if (s == null) continue;
+            ItemStack stack = new ItemStack(s.item());
+            Vec3 c = s.pos().add(0, i * 7 % 54 * 0.00025, 0);
+            ghost.drawItem(ps, moving, ghost.lightAt(c, true), stack, Pile.Look.of(stack).sized(s.size()), c, origin, new Quaternionf().set(s.rot()), i, -1);
+        }
+        return true;
+    }
 
     void renderContents(BlockPos pos, PoseStack ps, MultiBufferSource given) {
         drawnLast = pos;

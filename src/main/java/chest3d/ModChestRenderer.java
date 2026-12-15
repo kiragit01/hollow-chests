@@ -11,6 +11,8 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -29,7 +31,7 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
      * The box by the chest's facing, found with the lid shut: the moving lid, open, could be taken for part of it, and
      * the box come out wrong or not at all (frames without it).
      */
-    private final java.util.Map<Direction, Box> boxes = new java.util.EnumMap<>(Direction.class);
+    private final java.util.Map<String, Box> boxes = new java.util.HashMap<>();
     /** The box's glass color (RGB), when its floor is mostly see-through (Iron Chests' crystal chest); -1 none; null: not looked at yet. */
     @Nullable private Integer glass;
     private static final net.minecraft.resources.ResourceLocation WHITE = Stacks.id("textures/white.png");
@@ -39,9 +41,17 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
     }
 
     boolean hasBox(T chest, Direction facing) {
-        Box box = boxes.get(facing);
-        if (box == null && (box = box(record(chest, 0, 0, 0), facing, new ArrayList<>())) != null) boxes.put(facing, box);
-        return box != null;
+        return boxOf(chest, facing) != null;
+    }
+
+    /** The box of a chest facing so; by its half too: a double chest's two have boxes of their own. */
+    @Nullable
+    private Box boxOf(T chest, Direction facing) {
+        BlockState state = chest.getBlockState();
+        String key = facing + (state.hasProperty(BlockStateProperties.CHEST_TYPE) ? " " + state.getValue(BlockStateProperties.CHEST_TYPE) : "");
+        Box box = boxes.get(key);
+        if (box == null && (box = box(record(chest, 0, 0, 0), facing, new ArrayList<>())) != null) boxes.put(key, box);
+        return box;
     }
 
     private Tape record(T chest, float partialTick, int light, int overlay) {
@@ -155,18 +165,48 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
         return (int) (r / solid) << 16 | (int) (g / solid) << 8 | (int) (b / solid);
     }
 
-    /** Behind a glass box's floor and inner walls: the floor in its color, solid; the walls tinted glass. Pixels of the box, as it faces +z. */
-    private static void backing(Box box, int rgb, float wall, float floorY, PoseStack.Pose pose, MultiBufferSource buffers, int overlay, int light) {
+    /**
+     * How a glass box (Iron Chests' crystal chest) looks, to choose from (the demo shows each). shortcut: one stays once chosen.
+     * 1: a solid floor and tinted walls behind its glass, while it is open, fading as it shuts.
+     * 2: a frosted floor, lower, clear toward its middle, fading as it shuts.
+     * 3: as 2, and shut it stays so, its items lying there as one last left them (the mod's own show of them left out).
+     */
+    static int glassStyle = Integer.getInteger("chest3d.glass", 3);
+
+    /** Behind a glass box's floor (and with style 1 its inner walls), in its color, as much as {@code shown}. Pixels of the box, as it faces +z. */
+    private static void backing(Box box, int rgb, float wall, float floorY, float shown, PoseStack.Pose pose, MultiBufferSource buffers, int overlay, int light) {
+        if (shown <= 0.01f) return;
         int r = rgb >> 16 & 0xff, g = rgb >> 8 & 0xff, b = rgb & 0xff;
         float x0 = box.lo[0] + wall, x1 = box.hi[0] - wall, z0 = box.lo[2] + wall, z1 = box.hi[2] - wall, y0 = floorY - 0.02f, y1 = box.hi[1], e = 0.02f;
-        var floor = buffers.getBuffer(RenderType.entitySolid(WHITE));
-        quad(floor, pose, new float[][]{{x0, y0, z0}, {x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}}, lighter(r), lighter(g), lighter(b), 255, overlay, light, 0, 1, 0);
-        var walls = buffers.getBuffer(RenderType.entityTranslucent(WHITE));
-        int a = 110;
-        quad(walls, pose, new float[][]{{x0, y0, z0 - e}, {x1, y0, z0 - e}, {x1, y1, z0 - e}, {x0, y1, z0 - e}}, r, g, b, a, overlay, light, 0, 0, 1);
-        quad(walls, pose, new float[][]{{x0, y0, z1 + e}, {x0, y1, z1 + e}, {x1, y1, z1 + e}, {x1, y0, z1 + e}}, r, g, b, a, overlay, light, 0, 0, -1);
-        quad(walls, pose, new float[][]{{x0 - e, y0, z0}, {x0 - e, y1, z0}, {x0 - e, y1, z1}, {x0 - e, y0, z1}}, r, g, b, a, overlay, light, 1, 0, 0);
-        quad(walls, pose, new float[][]{{x1 + e, y0, z0}, {x1 + e, y0, z1}, {x1 + e, y1, z1}, {x1 + e, y1, z0}}, r, g, b, a, overlay, light, -1, 0, 0);
+        var glass = buffers.getBuffer(RenderType.entityTranslucent(WHITE));
+        int cells = 8;
+        float half = Math.min(x1 - x0, z1 - z0) / 2;
+        for (int i = 0; i < cells; i++) {
+            for (int j = 0; j < cells; j++) {
+                for (int[] d : new int[][]{{0, 0}, {0, 1}, {1, 1}, {1, 0}}) {
+                    float x = x0 + (x1 - x0) * (i + d[0]) / cells, z = z0 + (z1 - z0) * (j + d[1]) / cells;
+                    float edge = Math.min(Math.min(x - x0, x1 - x), Math.min(z - z0, z1 - z)) / half; // 0 at the walls, 1 in the middle
+                    int alpha = glassStyle == 1 ? 255 : (int) (240 - 170 * Math.min(1, edge * 1.6f));
+                    Mc.vertex(glass, pose, x / 16, y0 / 16, z / 16, lighter(r), lighter(g), lighter(b), (int) (alpha * shown), 0.5f, 0.5f, overlay, light, 0, 1, 0);
+                }
+            }
+        }
+        if (glassStyle != 1) return;
+        int a = (int) (110 * shown);
+        quad(glass, pose, new float[][]{{x0, y0, z0 - e}, {x1, y0, z0 - e}, {x1, y1, z0 - e}, {x0, y1, z0 - e}}, r, g, b, a, overlay, light, 0, 0, 1);
+        quad(glass, pose, new float[][]{{x0, y0, z1 + e}, {x0, y1, z1 + e}, {x1, y1, z1 + e}, {x1, y0, z1 + e}}, r, g, b, a, overlay, light, 0, 0, -1);
+        quad(glass, pose, new float[][]{{x0 - e, y0, z0}, {x0 - e, y1, z0}, {x0 - e, y1, z1}, {x0 - e, y0, z1}}, r, g, b, a, overlay, light, 1, 0, 0);
+        quad(glass, pose, new float[][]{{x1 + e, y0, z0}, {x1 + e, y0, z1}, {x1 + e, y1, z1}, {x1 + e, y1, z0}}, r, g, b, a, overlay, light, -1, 0, 0);
+    }
+
+    /** Whether the chest is of glass (see {@link #glass}): its floor lies lower then, with styles 2 and 3. */
+    boolean glass() {
+        if (glass == null) {
+            Box box = boxes.values().stream().findFirst().orElse(null);
+            if (box == null) return false;
+            glass = glass(box);
+        }
+        return glass >= 0;
     }
 
     /** The floor's: the glass's own color is that of its edges, darker than the glass shows. */
@@ -220,11 +260,30 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
     public void render(T chest, float partialTick, PoseStack ps, MultiBufferSource buffers, int light, int overlay) {
         BlockPos pos = chest.getBlockPos();
         ChestView view = ChestView.at(pos);
+        float open = chest instanceof net.minecraft.world.level.block.entity.LidBlockEntity lid ? lid.getOpenNess(partialTick) : 1;
         if (view == null) {
-            original.render(chest, partialTick, ps, buffers, light, overlay);
+            Direction facing = chest.getBlockState().hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)
+                    ? chest.getBlockState().getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING) : Direction.NORTH;
+            Box box = glassStyle == 3 && glass() ? boxOf(chest, facing) : null;
+            if (box == null || !ChestView.drawRemembered(chest.getLevel(), pos, ps, buffers)) {
+                if (box != null) { // nothing of ours to show in it: its mod's own show, with the floor as it is open
+                    original.render(chest, partialTick, ps, buffers, light, overlay);
+                    return;
+                }
+                original.render(chest, partialTick, ps, buffers, light, overlay);
+                return;
+            }
+            // shut, as open: the glass floor, and the items as they were left (drawn above), not the mod's own show of them
+            for (Tape.Quad quad : record(chest, partialTick, light, overlay).quads) if (!shownInside(quad, facing, box)) quad.draw(ps.last(), buffers);
+            ps.pushPose();
+            ps.translate(0.5F, 0.5F, 0.5F);
+            ps.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
+            ps.translate(-0.5F, -0.5F, -0.5F);
+            backing(box, glass, 1, 1, 1, ps.last(), buffers, overlay, light);
+            ps.popPose();
             return;
         }
-        Box box = hasBox(chest, view.facing) ? boxes.get(view.facing) : null;
+        Box box = boxOf(chest, view.facing);
         for (Tape.Quad quad : record(chest, partialTick, light, overlay).quads) {
             if (box == null || !ofBox(quad, view.facing, box) && !shownInside(quad, view.facing, box)) quad.draw(ps.last(), buffers);
         }
@@ -233,10 +292,10 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
             ps.translate(0.5F, 0.5F, 0.5F);
             ps.mulPose(Axis.YP.rotationDegrees(-view.facing.toYRot()));
             ps.translate(-0.5F, -0.5F, -0.5F);
-            HollowChest.render(box.faces, box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2], view.storage.walls, view.storage.floorPx, true,
+            HollowChest.render(box.faces, box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2], view.storage.walls, (float) (view.floor * 16), true,
                     ps.last(), buffers.getBuffer(box.type), overlay, view, at -> view.at(pos, at.x / 16 - 0.5, at.z / 16 - 0.5, at.y / 16));
-            if (glass == null) glass = glass(box);
-            if (glass >= 0) backing(box, glass, view.storage.walls, view.storage.floorPx, ps.last(), buffers, overlay, view.lightAt(view.at(pos, 0, 0, 0.3), true));
+            if (glass()) backing(box, glass, view.storage.walls, (float) (view.floor * 16), glassStyle == 3 ? 1 : open, ps.last(), buffers, overlay,
+                    view.lightAt(view.at(pos, 0, 0, 0.3), true));
             ps.popPose();
         }
         view.renderContents(pos, ps, buffers);

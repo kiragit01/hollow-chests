@@ -402,7 +402,8 @@ final class Demo {
             for (net.minecraft.world.level.block.Block block : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
                 var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
                 if (id.getNamespace().equals("minecraft") || !(block instanceof net.minecraft.world.level.block.AbstractChestBlock<?> || block instanceof net.minecraft.world.level.block.BarrelBlock
-                        || block instanceof net.minecraft.world.level.block.ShulkerBoxBlock)) continue;
+                        || block instanceof net.minecraft.world.level.block.ShulkerBoxBlock || block instanceof net.minecraft.world.level.block.EntityBlock && id.getPath().contains("chest")
+                        && block.defaultBlockState().hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING))) continue;
                 int n = of.merge(id.getNamespace(), 1, Integer::sum);
                 if (n > 8) continue;
                 boolean barrel = block instanceof net.minecraft.world.level.block.BarrelBlock;
@@ -411,7 +412,8 @@ final class Demo {
                     x += 6;
                     BlockPos at = new BlockPos(x, -60, 20);
                     String name = "m_" + id.getNamespace() + "_" + id.getPath() + (halves == 2 ? "_double" : ""), facing = barrel ? "[facing=up]" : block instanceof net.minecraft.world.level.block.ChestBlock
-                            ? "[facing=south" + (halves == 2 ? ",type=right]" : "]") : "";
+                            ? "[facing=south" + (halves == 2 ? ",type=right]" : "]")
+                            : block.defaultBlockState().hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING) ? "[facing=south]" : "";
                     cmd("fill " + (x - 2) + " -60 18 " + (x + 3) + " -57 24 air");
                     cmd("setblock " + x + " -60 20 " + id + facing);
                     if (halves == 2) cmd("setblock " + (x + 1) + " -60 20 " + id + "[facing=south,type=left]");
@@ -419,6 +421,15 @@ final class Demo {
                     if (halves == 2) DemoFilms.put((x + 1) + " -60 20", 3, Items.CARROT, 12, Items.PUMPKIN, 3);
                     shot(name + "_shut");
                     scene(name, (x + halves / 2.0) + " -60 22.5 180 40", at, 0);
+                    // opened and shut once more, a frame every other tick: the box all along
+                    open((x + halves / 2.0) + " -60 22.5 180 40", at);
+                    wait(20);
+                    plan.add(() -> Minecraft.getInstance().player.closeContainer());
+                    for (int t = 0; t < 6; t++) {
+                        shot(name + "_closing_" + t);
+                        wait(1);
+                    }
+                    wait(15);
                 }
             }
             finish();
@@ -462,6 +473,28 @@ final class Demo {
         plan.add(() -> Minecraft.getInstance().player.closeContainer());
         for (int t = 0; t < 12; t++) shot("ic_closing_" + t);
         wait(20);
+        // the crystal chest, each way it can look: opened, items moved about, shut, and a while after
+        for (int style = 1; style <= 3; style++) {
+            int st = style;
+            plan.add(() -> ModChestRenderer.glassStyle = st);
+            cmd("tp @p 90.5 -60 32.5 180 40");
+            wait(10);
+            plan.add(() -> {
+                Minecraft mc = Minecraft.getInstance();
+                BlockPos at = new BlockPos(90, -60, 30);
+                mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
+            });
+            for (int t = 0; t < 16; t++) shot("glass" + st + "_a" + t);
+            wait(20);
+            shot("glass" + st + "_open");
+            plan.add(() -> Minecraft.getInstance().player.closeContainer());
+            for (int t = 0; t < 16; t++) shot("glass" + st + "_b" + t);
+            wait(30);
+            shot("glass" + st + "_shut");
+            cmd("tp @p 92.4 -59 32.4 135 35"); // beside it, shut
+            wait(10);
+            shot("glass" + st + "_shut_beside");
+        }
         // the server takes these chests' menus too: it answers at once how the items lie, as it keeps them
         open("84.5 -60 32.5 180 40", new BlockPos(84, -60, 30));
         plan.add(() -> {
