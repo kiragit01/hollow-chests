@@ -126,6 +126,10 @@ public final class ChestView {
     private final List<AABB> lids = new ArrayList<>();
     @Nullable final AbstractContainerMenu menu;
     final int slots;
+    /** Slots a block: 27, or another mod's larger chest's (Iron Chests: 45 to 108). */
+    final int perBlock;
+    /** How items are drawn in a chest of more than 27 slots: their size by (27 / slots) to this power. shortcut: one stays once chosen. */
+    static double crowdPower = Double.parseDouble(System.getProperty("chest3d.iron", "0.25"));
     final Pile pile;
 
     Vec3 camPos = Vec3.ZERO;
@@ -173,7 +177,7 @@ public final class ChestView {
     private int lightEmission, chestLight;
     private boolean armsSwapped;
 
-    ChestView(BlockPos[] blocks, Storage storage, Direction facing, boolean side, @Nullable AbstractContainerMenu menu) {
+    ChestView(BlockPos[] blocks, Storage storage, Direction facing, boolean side, @Nullable AbstractContainerMenu menu, int perBlock) {
         this.blocks = blocks;
         drawnLast = drawsContents = blocks[0];
         this.storage = storage;
@@ -186,7 +190,8 @@ public final class ChestView {
         this.vMin = -0.5 + wall;
         this.vMax = side ? 0.5 : 0.5 - wall;
         this.menu = menu;
-        this.slots = blocks.length * 27;
+        this.perBlock = perBlock;
+        this.slots = blocks.length * perBlock;
         this.pile = new Pile(slots, blocks[0].asLong());
         for (BlockPos p : blocks) {
             // A chest's open lid stands up from the back edge, 5 px thick behind it. A shulker box's is drawn swung back
@@ -226,6 +231,9 @@ public final class ChestView {
                 // The menu holds the RIGHT half first (ChestBlock.getBlockType), which is on the viewer's left.
                 blocks = state.getValue(ChestBlock.TYPE) == ChestType.RIGHT ? new BlockPos[]{pos, other} : new BlockPos[]{other, pos};
             }
+        } else if (ModStorages.lidded(level, pos)) {
+            storage = Storage.CHEST; // another mod's single chest of its own kind of block (Iron Chests')
+            facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
         } else if (state.getBlock() instanceof BarrelBlock) {
             // On its side it is opened at its lid, and looked into from there; with the lid up, from above.
             // shortcut: with the lid down too, at its bottom then: nobody looks into a barrel from under it.
@@ -241,7 +249,8 @@ public final class ChestView {
             return null;
         }
         for (BlockPos block : blocks) if (!ModStorages.shown(level, block, facing)) return null;
-        return new ChestView(blocks, storage, facing, side, menu);
+        int perBlock = blocks.length == 1 && level.getBlockEntity(pos) instanceof net.minecraft.world.Container c ? Math.max(27, c.getContainerSize()) : 27;
+        return new ChestView(blocks, storage, facing, side, menu, perBlock);
     }
 
     /** The view this block is drawn by: the own open chest's, or another player's ({@link Onlooker}); null: none. */
@@ -309,12 +318,21 @@ public final class ChestView {
         return (p.x - blocks[b].getX() - 0.5) * facing.getStepX() + (p.z - blocks[b].getZ() - 0.5) * facing.getStepZ();
     }
 
-    /** The middle of a slot's cell on the floor: per block 6 columns by 5 rows, back to front, the last row of 3 centered. */
+    /**
+     * The middle of a slot's cell on the floor: per block a square-ish grid, 6 columns by 5 rows for 27, back to front,
+     * the last row centered.
+     */
     Vec3 cellCenter(int slot) {
-        int b = slot / 27, j = slot % 27, row = j / COLS, col = j % COLS;
-        double shift = row == ROWS - 1 ? (COLS - (27 - (ROWS - 1) * COLS)) / 2.0 : 0;
-        return at(blocks[b], uMin(b) + (col + shift + 0.5) * (uMax(b) - uMin(b)) / COLS,
-                vMin + (row + 0.5) * (vMax - vMin) / ROWS, floor);
+        int cols = (int) Math.ceil(Math.sqrt(perBlock)), rows = (perBlock + cols - 1) / cols;
+        int b = slot / perBlock, j = slot % perBlock, row = j / cols, col = j % cols;
+        double shift = row == rows - 1 ? (cols - (perBlock - (rows - 1) * cols)) / 2.0 : 0;
+        return at(blocks[b], uMin(b) + (col + shift + 0.5) * (uMax(b) - uMin(b)) / cols,
+                vMin + (row + 0.5) * (vMax - vMin) / rows, floor);
+    }
+
+    /** How much smaller than in a chest of 27 its items are drawn. */
+    float crowding() {
+        return perBlock <= 27 ? 1 : (float) Math.pow(27.0 / perBlock, crowdPower);
     }
 
     private boolean inInterior(Vec3 p, double margin) {
@@ -1018,7 +1036,7 @@ public final class ChestView {
         for (Direction f : Direction.Plane.HORIZONTAL) {
             for (int n = 1; n <= 2; n++) {
                 BlockPos a = new BlockPos(3, 5, -7);
-                ChestView v = new ChestView(n == 1 ? new BlockPos[]{a} : new BlockPos[]{a, a.relative(f.getCounterClockWise())}, Storage.CHEST, f, false, null);
+                ChestView v = new ChestView(n == 1 ? new BlockPos[]{a} : new BlockPos[]{a, a.relative(f.getCounterClockWise())}, Storage.CHEST, f, false, null, 27);
                 for (int i = 0; i < v.slots; i++) {
                     Vec3 c = v.cellCenter(i);
                     if (!v.inInterior(c, Pile.RADIUS * 0.9)) throw new IllegalStateException("layout: cell " + i + " off the floor, " + f + " size " + n);

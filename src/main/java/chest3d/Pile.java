@@ -83,7 +83,7 @@ final class Pile {
 
         static Look of(ItemStack s) {
             // Without physics every item lies in its slot's cell: larger than 1 they would lie in each other.
-            float item = Chest3DConfig.ITEM_SCALE.get().floatValue();
+            float item = Chest3DConfig.ITEM_SCALE.get().floatValue() * (ChestView.current == null ? 1 : ChestView.current.crowding());
             if (!Chest3DConfig.PHYSICS.get()) item = Math.min(item, 1);
             // by kind: plain items, tools and weapons, armor and shields, blocks
             float[] scales = {item, item * Chest3DConfig.TOOL_SCALE.get().floatValue(), item * Chest3DConfig.ARMOR_SCALE.get().floatValue(),

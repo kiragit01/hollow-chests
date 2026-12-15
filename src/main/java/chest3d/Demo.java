@@ -128,6 +128,10 @@ final class Demo {
             icon();
             return;
         }
+        if (Boolean.getBoolean("chest3d.demo.iron")) {
+            iron();
+            return;
+        }
         if (Boolean.getBoolean("chest3d.demo.mods")) {
             mods();
             return;
@@ -347,6 +351,37 @@ final class Demo {
             }
             finish();
         });
+    }
+
+    /**
+     * gradlew runDemo -Pchest3d_iron=true: Iron Chests' chests, of 54 to 108 slots, nearly full, each with its items
+     * drawn at each size there is to choose from (ChestView.crowdPower).
+     */
+    private static void iron() {
+        Item[] kinds = {Items.DIAMOND, Items.IRON_INGOT, Items.OAK_LOG, Items.APPLE, Items.REDSTONE, Items.IRON_SWORD, Items.BREAD, Items.COBBLESTONE,
+                Items.GOLD_INGOT, Items.TORCH, Items.BOW, Items.EMERALD, Items.COAL, Items.IRON_PICKAXE, Items.ARROW, Items.GLASS, Items.WHEAT,
+                Items.LAPIS_LAZULI, Items.CARROT, Items.STONE};
+        String[] chests = {"iron_chest", "gold_chest", "diamond_chest", "crystal_chest"};
+        int[] sizes = {54, 81, 108, 108};
+        cmd("fill 70 -60 25 100 -56 35 air");
+        for (int c = 0; c < chests.length; c++) {
+            int x = 72 + 6 * c, filled = sizes[c] * 4 / 5;
+            cmd("setblock " + x + " -60 30 ironchest:" + chests[c] + "[facing=south]");
+            Object[] pairs = new Object[2 * filled];
+            for (int i = 0; i < filled; i++) {
+                pairs[2 * i] = kinds[i % kinds.length];
+                pairs[2 * i + 1] = i % 4 == 0 ? 64 : i % 4 == 1 ? 12 : 1;
+            }
+            DemoFilms.put(x + " -60 30", 1, pairs);
+        }
+        for (double power : new double[]{0, 0.25, 0.5}) {
+            plan.add(() -> ChestView.crowdPower = power);
+            for (int c = 0; c < chests.length; c++) {
+                int x = 72 + 6 * c;
+                scene("ic_" + chests[c] + "_" + (int) (power * 100), x + 0.5 + " -60 32.5 180 40", new BlockPos(x, -60, 30), -1);
+            }
+        }
+        finish();
     }
 
     private static void open(String tp, BlockPos chest) {

@@ -21,4 +21,9 @@ final class ModStorages {
         BlockEntityRenderer<?, ?> renderer = storage == null ? null : Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(storage);
         return renderer instanceof ChestViewRenderer || renderer instanceof BarrelViewRenderer || renderer instanceof ShulkerViewRenderer;
     }
+
+    /** Another mod's chest of its own kind of block: not shown here (see shown). */
+    static boolean lidded(Level level, BlockPos pos) {
+        return false;
+    }
 }

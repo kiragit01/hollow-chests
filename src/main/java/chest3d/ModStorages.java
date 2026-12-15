@@ -36,7 +36,7 @@ final class ModStorages {
                 put(all, storage.getType(), new BarrelViewRenderer<>(renderer));
                 return true;
             }
-            if (!(state.getBlock() instanceof AbstractChestBlock<?>) || renderer == null) return false;
+            if (!(state.getBlock() instanceof AbstractChestBlock<?> || lidded(level, pos)) || renderer == null) return false;
             ModChestRenderer<T> hollow = renderer instanceof ModChestRenderer<T> already ? already : new ModChestRenderer<>(renderer);
             if (!hollow.hasBox(storage, facing)) return false;
             if (hollow != renderer) put(all, storage.getType(), hollow);
@@ -45,6 +45,13 @@ final class ModStorages {
             Chest3D.LOGGER.warn("{} is not shown open in the world", state, e);
             return false;
         }
+    }
+
+    /** Another mod's chest that is no chest block of the game's kind: a block facing a side, with a lid and a container (Iron Chests'). */
+    static boolean lidded(Level level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return !(state.getBlock() instanceof AbstractChestBlock<?>) && state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)
+                && level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.LidBlockEntity && level.getBlockEntity(pos) instanceof net.minecraft.world.Container;
     }
 
     private static void put(BlockEntityRenderDispatcher all, BlockEntityType<?> type, BlockEntityRenderer<?> renderer) {
