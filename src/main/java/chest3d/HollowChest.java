@@ -154,6 +154,19 @@ final class HollowChest {
         }
     }
 
+    /** The whole box, as its model is: drawn by the renderer while the level does not draw the model yet. */
+    static void whole(Face[] f, PoseStack.Pose pose, VertexConsumer vc, int overlay, int light) {
+        for (Face face : f) {
+            Vector3f c = new Vector3f(face.b).add(face.d).sub(face.a), n = new Vector3f(face.b).sub(face.a).cross(new Vector3f(face.d).sub(face.a)).normalize();
+            if (n.dot(new Vector3f(face.a).sub(8, 8, 8)) < 0) n.negate(); // outward
+            Vector3f[] at = {face.a, face.b, c, face.d};
+            float[][] uv = {{face.au, face.av}, {face.bu, face.bv}, {face.bu + face.du - face.au, face.bv + face.dv - face.av}, {face.du, face.dv}};
+            for (int i = 0; i < 4; i++) {
+                Mc.vertex(vc, pose, at[i].x / 16, at[i].y / 16, at[i].z / 16, 255, 255, 255, 255, uv[i][0], uv[i][1], overlay, light, n.x, n.y, n.z);
+            }
+        }
+    }
+
     /** {@code p} turned {@code k} quarters about the box's upright middle line: (x, z) -> (size - z, x) each. */
     private static float[] turn(float[] p, int k, float size) {
         float x = p[0], z = p[2];

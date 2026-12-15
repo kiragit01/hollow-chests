@@ -43,6 +43,9 @@ final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRend
         ChestView view = ChestView.at(pos);
         if (view == null || view.storage != ChestView.Storage.BARREL) {
             if (original != null) original.render(barrel, partialTick, poseStack, buffers, light, overlay);
+            HollowChest.Face[] whole = ChestView.justShut(pos) ? HollowChest.faces(barrel.getBlockState(), new Quaternionf()) : null;
+            if (whole != null) HollowChest.whole(whole, poseStack.last(), buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS)),
+                    overlay, Mc.lightAt(barrel.getLevel(), pos.above()));
             return;
         }
         BlockState state = barrel.getBlockState();
