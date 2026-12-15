@@ -346,10 +346,26 @@ public final class ChestView {
      */
     Vec3 cellCenter(int slot) {
         int cols = (int) Math.ceil(Math.sqrt(perBlock)), rows = (perBlock + cols - 1) / cols;
-        int b = slot / perBlock, j = slot % perBlock, row = j / cols, col = j % cols;
+        int b = slot / perBlock, j = scatter(slot % perBlock), row = j / cols, col = j % cols;
         double shift = row == rows - 1 ? (cols - (perBlock - (rows - 1) * cols)) / 2.0 : 0;
         return at(blocks[b], uMin(b) + (col + shift + 0.5) * (uMax(b) - uMin(b)) / cols,
                 vMin + (row + 0.5) * (vMax - vMin) / rows, floor);
+    }
+
+    /**
+     * The cell of a block's {@code j}th slot. 27: in order. More (Iron Chests'): spread over the floor, so that the first
+     * few, as most chests have, do not all lie along the back wall: a step through the cells about 0.618 of them long,
+     * that has no divisor in common with their number (every cell once).
+     */
+    private int scatter(int j) {
+        if (perBlock <= 27) return j;
+        int step = (int) Math.round(perBlock * 0.618);
+        while (gcd(step, perBlock) != 1) step++;
+        return j * step % perBlock;
+    }
+
+    private static int gcd(int a, int b) {
+        return b == 0 ? a : gcd(b, a % b);
     }
 
     /** How much smaller than in a chest of 27 its items are drawn. */

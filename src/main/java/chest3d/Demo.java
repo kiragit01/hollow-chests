@@ -445,7 +445,7 @@ final class Demo {
                 Items.LAPIS_LAZULI, Items.CARROT, Items.STONE};
         String[] chests = {"iron_chest", "gold_chest", "diamond_chest", "crystal_chest"};
         int[] sizes = {54, 81, 108, 108};
-        cmd("fill 70 -60 25 100 -56 35 air");
+        cmd("fill 70 -60 25 120 -56 35 air");
         for (int c = 0; c < chests.length; c++) {
             int x = 72 + 6 * c, filled = sizes[c] * 4 / 5;
             cmd("setblock " + x + " -60 30 ironchest:" + chests[c] + "[facing=south]");
@@ -473,15 +473,22 @@ final class Demo {
         plan.add(() -> Minecraft.getInstance().player.closeContainer());
         for (int t = 0; t < 12; t++) shot("ic_closing_" + t);
         wait(20);
-        // the crystal chest, each way it can look: opened, items moved about, shut, and a while after
+        // the crystal chest, each way it can look: opened, shut, and a while after; each its own (a layout is kept at its floor's height)
         for (int style = 1; style <= 3; style++) {
-            int st = style;
+            int st = style, x = 94 + 6 * style;
+            cmd("setblock " + x + " -60 30 ironchest:crystal_chest[facing=south]");
+            Object[] pairs = new Object[2 * 30];
+            for (int i = 0; i < 30; i++) {
+                pairs[2 * i] = kinds[i % kinds.length];
+                pairs[2 * i + 1] = i % 4 == 0 ? 64 : i % 4 == 1 ? 12 : 1;
+            }
+            DemoFilms.put(x + " -60 30", 1, pairs);
             plan.add(() -> ModChestRenderer.glassStyle = st);
-            cmd("tp @p 90.5 -60 32.5 180 40");
+            cmd("tp @p " + (x + 0.5) + " -60 32.5 180 40");
             wait(10);
             plan.add(() -> {
                 Minecraft mc = Minecraft.getInstance();
-                BlockPos at = new BlockPos(90, -60, 30);
+                BlockPos at = new BlockPos(x, -60, 30);
                 mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
             });
             for (int t = 0; t < 16; t++) shot("glass" + st + "_a" + t);
@@ -491,7 +498,7 @@ final class Demo {
             for (int t = 0; t < 16; t++) shot("glass" + st + "_b" + t);
             wait(30);
             shot("glass" + st + "_shut");
-            cmd("tp @p 92.4 -59 32.4 135 35"); // beside it, shut
+            cmd("tp @p " + (x + 2.4) + " -59 32.4 135 35"); // beside it, shut
             wait(10);
             shot("glass" + st + "_shut_beside");
         }

@@ -33,8 +33,7 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
      */
     private final java.util.Map<String, Box> boxes = new java.util.HashMap<>();
     /** The box's glass color (RGB), when its floor is mostly see-through (Iron Chests' crystal chest); -1 none; null: not looked at yet. */
-    @Nullable private Integer glass;
-    private static final net.minecraft.resources.ResourceLocation WHITE = Stacks.id("textures/white.png");
+    @Nullable private Glass glass;
 
     ModChestRenderer(BlockEntityRenderer<T> original) {
         this.original = original;
@@ -100,123 +99,156 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
     }
 
     /**
-     * Whether the quad is of something the mod draws inside its chest itself, of another kind than the chest is drawn
-     * with (Iron Chests' crystal chest: its items): left out, the items lie there in the world.
+     * A box of glass: one whose floor's texture is mostly see-through (Iron Chests' crystal chest). Its inside is backed
+     * with its own texture, made over: what is see-through there filled with glass of its color, near solid at the
+     * faces' sides, clearer toward their middles; its frame and glints as they are. {@code rects}: by face (down,
+     * up, north, south, west, east), where it is in that texture (u0, u1, v0, v1).
      */
+    private record Glass(@Nullable net.minecraft.resources.ResourceLocation texture, float[][] rects) {}
+
+    private static final Glass NOT_GLASS = new Glass(null, new float[0][]);
+    private static int made;
+
     /**
-     * The color of a box of glass: one whose floor's texture is mostly see-through; its opaque pixels' average. -1: not glass.
-     * The texture is the one its kind names (as it prints itself: no other way into it): a sprite of an atlas (the
-     * game's chests' atlas, Iron Chests' are there), or a texture of its own read from the resources.
+     * The box's glass, or NOT_GLASS. Its texture is the one its kind names (as it prints itself: no other way into it):
+     * a sprite of an atlas (the game's chests' atlas, Iron Chests' are there), or a texture of its own; read from the resources.
      */
-    private static int glass(Box box) {
+    private static Glass glass(Box box) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("texture\\[Optional\\[([a-z0-9_.-]+:[a-z0-9_./-]+)\\]").matcher(box.type.toString());
         net.minecraft.resources.ResourceLocation at = m.find() ? net.minecraft.resources.ResourceLocation.tryParse(m.group(1)) : null;
-        if (at == null) return -1;
-        HollowChest.Face f = box.faces[0];
-        float u0 = Math.min(f.au(), Math.min(f.bu(), f.du())), u1 = Math.max(f.au(), Math.max(f.bu(), f.du())),
-                v0 = Math.min(f.av(), Math.min(f.bv(), f.dv())), v1 = Math.max(f.av(), Math.max(f.bv(), f.dv()));
+        if (at == null) return NOT_GLASS;
+        float[][] rects = new float[6][];
+        for (int k = 0; k < 6; k++) {
+            HollowChest.Face f = box.faces[k];
+            float cu = f.bu() + f.du() - f.au(), cv = f.bv() + f.dv() - f.av();
+            rects[k] = new float[]{Math.min(Math.min(f.au(), cu), Math.min(f.bu(), f.du())), Math.max(Math.max(f.au(), cu), Math.max(f.bu(), f.du())),
+                    Math.min(Math.min(f.av(), cv), Math.min(f.bv(), f.dv())), Math.max(Math.max(f.av(), cv), Math.max(f.bv(), f.dv()))};
+        }
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         try {
+            net.minecraft.resources.ResourceLocation file = at;
             if (at.getPath().startsWith("textures/atlas/")) {
-                // the atlas's sprites: its one map (by type: its name is not the same in every game), read as images of their own
+                // the atlas's sprites: its one map (by type: its name is not the same in every game); the sprite the floor is of
+                file = null;
                 net.minecraft.client.renderer.texture.TextureAtlas atlas = mc.getModelManager().getAtlas(at);
+                float[] floor = rects[0];
                 for (java.lang.reflect.Field field : net.minecraft.client.renderer.texture.TextureAtlas.class.getDeclaredFields()) {
-                    if (!java.util.Map.class.isAssignableFrom(field.getType()) || java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                    if (!java.util.Map.class.isAssignableFrom(field.getType()) || java.lang.reflect.Modifier.isStatic(field.getModifiers()) || file != null) continue;
                     field.setAccessible(true);
                     for (Object o : ((java.util.Map<?, ?>) field.get(atlas)).values()) {
-                        if (!(o instanceof net.minecraft.client.renderer.texture.TextureAtlasSprite sprite)
-                                || u0 < sprite.getU0() - 1e-4f || u1 > sprite.getU1() + 1e-4f || v0 < sprite.getV0() - 1e-4f || v1 > sprite.getV1() + 1e-4f) continue;
+                        if (!(o instanceof net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) || floor[0] < sprite.getU0() - 1e-4f
+                                || floor[1] > sprite.getU1() + 1e-4f || floor[2] < sprite.getV0() - 1e-4f || floor[3] > sprite.getV1() + 1e-4f) continue;
                         net.minecraft.resources.ResourceLocation name = sprite.contents().name();
-                        var resource = mc.getResourceManager().getResource(net.minecraft.resources.ResourceLocation.tryParse(name.getNamespace() + ":textures/" + name.getPath() + ".png"));
-                        if (resource.isEmpty()) return -1;
+                        file = net.minecraft.resources.ResourceLocation.tryParse(name.getNamespace() + ":textures/" + name.getPath() + ".png");
                         float du = sprite.getU1() - sprite.getU0(), dv = sprite.getV1() - sprite.getV0();
-                        try (java.io.InputStream in = resource.get().open(); com.mojang.blaze3d.platform.NativeImage image = com.mojang.blaze3d.platform.NativeImage.read(in)) {
-                            return glass(image, (u0 - sprite.getU0()) / du, (u1 - sprite.getU0()) / du, (v0 - sprite.getV0()) / dv, (v1 - sprite.getV0()) / dv);
+                        for (float[] r : rects) {
+                            r[0] = (r[0] - sprite.getU0()) / du;
+                            r[1] = (r[1] - sprite.getU0()) / du;
+                            r[2] = (r[2] - sprite.getV0()) / dv;
+                            r[3] = (r[3] - sprite.getV0()) / dv;
                         }
+                        break;
                     }
                 }
-                return -1;
+                if (file == null) return NOT_GLASS;
             }
-            var resource = mc.getResourceManager().getResource(at);
-            if (resource.isEmpty()) return -1;
-            try (java.io.InputStream in = resource.get().open(); com.mojang.blaze3d.platform.NativeImage image = com.mojang.blaze3d.platform.NativeImage.read(in)) {
-                return glass(image, u0, u1, v0, v1);
+            var resource = mc.getResourceManager().getResource(file);
+            if (resource.isEmpty()) return NOT_GLASS;
+            com.mojang.blaze3d.platform.NativeImage image;
+            try (java.io.InputStream in = resource.get().open()) {
+                image = com.mojang.blaze3d.platform.NativeImage.read(in);
             }
+            int color = color(image, rects[0]);
+            if (color < 0) {
+                image.close();
+                return NOT_GLASS;
+            }
+            for (int k = 0; k < 6; k++) if (k != 1) fill(image, rects[k], k == 0 ? lighter(color >> 16 & 0xff) << 16 | lighter(color >> 8 & 0xff) << 8 | lighter(color & 0xff) : color, k == 0 ? 235 : 200, k == 0 ? 70 : 45);
+            net.minecraft.resources.ResourceLocation made = Stacks.id("glass_" + ModChestRenderer.made++);
+            mc.getTextureManager().register(made, new net.minecraft.client.renderer.texture.DynamicTexture(image));
+            return new Glass(made, rects);
         } catch (java.io.IOException | ReflectiveOperationException | RuntimeException e) {
-            return -1;
+            return NOT_GLASS;
         }
     }
 
-    /** The glass color of the image's part {@code u0..u1, v0..v1} (from 0 to 1 over it), as above. */
-    private static int glass(com.mojang.blaze3d.platform.NativeImage image, float u0, float u1, float v0, float v1) {
-        long r = 0, g = 0, b = 0, solid = 0, all = 0;
-        for (int y = (int) (v0 * image.getHeight()); y < Math.min(image.getHeight(), Math.ceil(v1 * image.getHeight())); y++) {
-            for (int x = (int) (u0 * image.getWidth()); x < Math.min(image.getWidth(), Math.ceil(u1 * image.getWidth())); x++) {
+    /** The opaque pixels' average color (RGB) of the image's part {@code r}, when it is mostly see-through; else -1. */
+    private static int color(com.mojang.blaze3d.platform.NativeImage image, float[] r) {
+        long red = 0, green = 0, blue = 0, solid = 0, all = 0;
+        for (int y = (int) (r[2] * image.getHeight()); y < Math.min(image.getHeight(), Math.ceil(r[3] * image.getHeight())); y++) {
+            for (int x = (int) (r[0] * image.getWidth()); x < Math.min(image.getWidth(), Math.ceil(r[1] * image.getWidth())); x++) {
                 int abgr = image.getPixelRGBA(x, y);
                 all++;
                 if ((abgr >>> 24) < 128) continue;
                 solid++;
-                r += abgr & 0xff;
-                g += abgr >> 8 & 0xff;
-                b += abgr >> 16 & 0xff;
+                red += abgr & 0xff;
+                green += abgr >> 8 & 0xff;
+                blue += abgr >> 16 & 0xff;
             }
         }
         if (all == 0 || solid == 0 || solid > all * 0.7) return -1;
-        return (int) (r / solid) << 16 | (int) (g / solid) << 8 | (int) (b / solid);
+        return (int) (red / solid) << 16 | (int) (green / solid) << 8 | (int) (blue / solid);
+    }
+
+    /** What is see-through in the image's part {@code r} filled with glass of the color: {@code edge} opaque at its sides, {@code middle} in its middle. */
+    private static void fill(com.mojang.blaze3d.platform.NativeImage image, float[] r, int rgb, int edge, int middle) {
+        int x0 = (int) (r[0] * image.getWidth()), x1 = Math.min(image.getWidth(), (int) Math.ceil(r[1] * image.getWidth())),
+                y0 = (int) (r[2] * image.getHeight()), y1 = Math.min(image.getHeight(), (int) Math.ceil(r[3] * image.getHeight()));
+        float half = Math.max(1, Math.min(x1 - x0, y1 - y0) / 2f);
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                if ((image.getPixelRGBA(x, y) >>> 24) >= 128) continue;
+                float in = Math.min(Math.min(x - x0 + 0.5f, x1 - x - 0.5f), Math.min(y - y0 + 0.5f, y1 - y - 0.5f)) / half; // 0 at the sides, 1 in the middle
+                int a = (int) (edge + (middle - edge) * Math.min(1, in * 1.4f));
+                // ABGR
+                image.setPixelRGBA(x, y, a << 24 | (rgb & 0xff) << 16 | (rgb >> 8 & 0xff) << 8 | rgb >> 16 & 0xff);
+            }
+        }
     }
 
     /**
      * How a glass box (Iron Chests' crystal chest) looks, to choose from (the demo shows each). shortcut: one stays once chosen.
-     * 1: a solid floor and tinted walls behind its glass, while it is open, fading as it shuts.
-     * 2: a frosted floor, lower, clear toward its middle, fading as it shuts.
+     * 1: its inside backed while it is open, fading as it shuts.
+     * 2: as 1, its floor lower.
      * 3: as 2, and shut it stays so, its items lying there as one last left them (the mod's own show of them left out).
      */
     static int glassStyle = Integer.getInteger("chest3d.glass", 3);
 
-    /** Behind a glass box's floor (and with style 1 its inner walls), in its color, as much as {@code shown}. Pixels of the box, as it faces +z. */
-    private static void backing(Box box, int rgb, float wall, float floorY, float shown, PoseStack.Pose pose, MultiBufferSource buffers, int overlay, int light) {
-        if (shown <= 0.01f) return;
-        int r = rgb >> 16 & 0xff, g = rgb >> 8 & 0xff, b = rgb & 0xff;
+    /** Behind a glass box's floor and inner walls, its made-over texture, as much as {@code shown}. Pixels of the box, as it faces +z. */
+    private static void backing(Box box, Glass glass, float wall, float floorY, float shown, PoseStack.Pose pose, MultiBufferSource buffers, int overlay, int light) {
+        if (shown <= 0.01f || glass.texture == null) return;
         float x0 = box.lo[0] + wall, x1 = box.hi[0] - wall, z0 = box.lo[2] + wall, z1 = box.hi[2] - wall, y0 = floorY - 0.02f, y1 = box.hi[1], e = 0.02f;
-        var glass = buffers.getBuffer(RenderType.entityTranslucent(WHITE));
-        int cells = 8;
-        float half = Math.min(x1 - x0, z1 - z0) / 2;
-        for (int i = 0; i < cells; i++) {
-            for (int j = 0; j < cells; j++) {
-                for (int[] d : new int[][]{{0, 0}, {0, 1}, {1, 1}, {1, 0}}) {
-                    float x = x0 + (x1 - x0) * (i + d[0]) / cells, z = z0 + (z1 - z0) * (j + d[1]) / cells;
-                    float edge = Math.min(Math.min(x - x0, x1 - x), Math.min(z - z0, z1 - z)) / half; // 0 at the walls, 1 in the middle
-                    int alpha = glassStyle == 1 ? 255 : (int) (240 - 170 * Math.min(1, edge * 1.6f));
-                    Mc.vertex(glass, pose, x / 16, y0 / 16, z / 16, lighter(r), lighter(g), lighter(b), (int) (alpha * shown), 0.5f, 0.5f, overlay, light, 0, 1, 0);
-                }
-            }
-        }
-        if (glassStyle != 1) return;
-        int a = (int) (110 * shown);
-        quad(glass, pose, new float[][]{{x0, y0, z0 - e}, {x1, y0, z0 - e}, {x1, y1, z0 - e}, {x0, y1, z0 - e}}, r, g, b, a, overlay, light, 0, 0, 1);
-        quad(glass, pose, new float[][]{{x0, y0, z1 + e}, {x0, y1, z1 + e}, {x1, y1, z1 + e}, {x1, y0, z1 + e}}, r, g, b, a, overlay, light, 0, 0, -1);
-        quad(glass, pose, new float[][]{{x0 - e, y0, z0}, {x0 - e, y1, z0}, {x0 - e, y1, z1}, {x0 - e, y0, z1}}, r, g, b, a, overlay, light, 1, 0, 0);
-        quad(glass, pose, new float[][]{{x1 + e, y0, z0}, {x1 + e, y0, z1}, {x1 + e, y1, z1}, {x1 + e, y1, z0}}, r, g, b, a, overlay, light, -1, 0, 0);
+        var vc = buffers.getBuffer(RenderType.entityTranslucent(glass.texture));
+        int a = (int) (255 * shown);
+        pane(vc, pose, glass.rects[0], new float[][]{{x0, y0, z0}, {x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}}, a, overlay, light, 0, 1, 0);
+        pane(vc, pose, glass.rects[2], new float[][]{{x0, y1, z0 - e}, {x0, y0, z0 - e}, {x1, y0, z0 - e}, {x1, y1, z0 - e}}, a, overlay, light, 0, 0, 1);
+        pane(vc, pose, glass.rects[3], new float[][]{{x0, y1, z1 + e}, {x0, y0, z1 + e}, {x1, y0, z1 + e}, {x1, y1, z1 + e}}, a, overlay, light, 0, 0, -1);
+        pane(vc, pose, glass.rects[4], new float[][]{{x0 - e, y1, z0}, {x0 - e, y0, z0}, {x0 - e, y0, z1}, {x0 - e, y1, z1}}, a, overlay, light, 1, 0, 0);
+        pane(vc, pose, glass.rects[5], new float[][]{{x1 + e, y1, z0}, {x1 + e, y0, z0}, {x1 + e, y0, z1}, {x1 + e, y1, z1}}, a, overlay, light, -1, 0, 0);
     }
 
-    /** Whether the chest is of glass (see {@link #glass}): its floor lies lower then, with styles 2 and 3. */
+    /** A quad with the texture's part {@code r} over it: its corners at (u0, v0), (u0, v1), (u1, v1), (u1, v0). */
+    private static void pane(com.mojang.blaze3d.vertex.VertexConsumer vc, PoseStack.Pose pose, float[] r, float[][] corners, int a, int overlay, int light,
+                             float nx, float ny, float nz) {
+        float[][] uv = {{r[0], r[2]}, {r[0], r[3]}, {r[1], r[3]}, {r[1], r[2]}};
+        for (int i = 0; i < 4; i++) {
+            Mc.vertex(vc, pose, corners[i][0] / 16, corners[i][1] / 16, corners[i][2] / 16, 255, 255, 255, a, uv[i][0], uv[i][1], overlay, light, nx, ny, nz);
+        }
+    }
+
+    /** Whether the chest is of glass (see {@link Glass}): its floor lies lower then, with styles 2 and 3. */
     boolean glass() {
         if (glass == null) {
             Box box = boxes.values().stream().findFirst().orElse(null);
             if (box == null) return false;
             glass = glass(box);
         }
-        return glass >= 0;
+        return glass.texture != null;
     }
 
     /** The floor's: the glass's own color is that of its edges, darker than the glass shows. */
     private static int lighter(int c) {
         return Math.min(255, c * 7 / 10 + 60);
-    }
-
-    private static void quad(com.mojang.blaze3d.vertex.VertexConsumer vc, PoseStack.Pose pose, float[][] corners, int r, int g, int b, int a, int overlay, int light,
-                             float nx, float ny, float nz) {
-        for (float[] c : corners) Mc.vertex(vc, pose, c[0] / 16, c[1] / 16, c[2] / 16, r, g, b, a, 0.5f, 0.5f, overlay, light, nx, ny, nz);
     }
 
     /** Whether the quad is one of the box's own faces: in its kind, on its sides (not the lid, wherever that is). */
@@ -233,6 +265,10 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
         return onSide(corners, box.lo, box.hi);
     }
 
+    /**
+     * Whether the quad is of something the mod draws inside its chest itself, of another kind than the chest is drawn
+     * with (Iron Chests' crystal chest: its items): left out, the items lie there in the world.
+     */
     private static boolean shownInside(Tape.Quad quad, Direction facing, Box box) {
         if (quad.type() == box.type) return false;
         double turn = Math.toRadians(facing.toYRot());
