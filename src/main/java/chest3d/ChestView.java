@@ -197,10 +197,11 @@ public final class ChestView {
         this.pile = new Pile(slots, blocks[0].asLong());
         for (BlockPos p : blocks) {
             // A chest's open lid stands up from the back edge, 5 px thick behind it. A shulker box's is lifted straight up
-            // (ShulkerViewRenderer). A barrel has none.
+            // (ShulkerViewRenderer). A barrel's is swung open on its hinge (BarrelViewRenderer).
             if (storage == Storage.SHULKER) lids.add(new AABB(at(p, -0.5, -0.5, (4 + ShulkerViewRenderer.LIFT) / 16.0),
                     at(p, 0.5, 0.5, (16 + ShulkerViewRenderer.LIFT) / 16.0))); // lifted over the box
-            else if (storage != Storage.BARREL) {
+            else if (storage == Storage.BARREL) lids.add(openLid(p));
+            else {
                 double w = blocks.length == 1 ? 7 / 16.0 : 0.5;
                 lids.add(new AABB(at(p, -w, -0.5 - 4 / 16.0, 9 / 16.0), at(p, w, -0.5 + 1 / 16.0, 23 / 16.0)));
             }
@@ -257,6 +258,7 @@ public final class ChestView {
         if (perBlock * blocks.length > Rummage.MOST) return null; // more than a box has room for, or the server tells of (a netherite chest's 270)
         ChestView view = new ChestView(blocks, storage, facing, side, menu, perBlock);
         if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
+        view.lightUp(level); // lit from the first frame on: the level draws it before the screen's first frame, and it was black then
         return view;
     }
 
@@ -310,6 +312,63 @@ public final class ChestView {
     /** The side the box is open at: up, or its front. */
     Direction open() {
         return side ? facing : Direction.UP;
+    }
+
+    // ---- a barrel's lid (BarrelViewRenderer)
+
+    /** Degrees a barrel's lid swings open by, held there by the player's hands. */
+    static final float LID_SWING = 105;
+
+    /** The side a barrel's lid is hinged at: its back, as a chest's; lying on its side, its left, as a door's. */
+    private Direction hingeSide() {
+        return side ? right.getOpposite() : facing.getOpposite();
+    }
+
+    /** A barrel's lid shut, in the block (in blocks): the opening between the walls, as thick as they are. */
+    AABB lidBox() {
+        Vec3 o = Vec3.atLowerCornerOf(open().getNormal());
+        double t = storage.walls / 16.0, w = 1 - 2 * t;
+        return AABB.ofSize(new Vec3(0.5, 0.5, 0.5).add(o.scale(0.5 - t / 2)), o.x != 0 ? t : w, o.y != 0 ? t : w, o.z != 0 ? t : w);
+    }
+
+    /**
+     * Where a barrel's lid turns, in the block (in blocks): its inside's edge by the wall at the hinge. Its outside's edge
+     * goes into that wall, and the lid stays out of the opening.
+     */
+    Vector3f hinge() {
+        return open().step().add(hingeSide().step()).mul(0.5f - storage.walls / 16f).add(0.5f, 0.5f, 0.5f);
+    }
+
+    /** The turn of a barrel's lid {@code k} (0..1) of the way open, about {@link #hinge}: its free edge out and over to the hinge's side. */
+    Quaternionf swing(float k) {
+        return new Quaternionf().rotationAxis((float) Math.toRadians(LID_SWING * k), open().step().cross(hingeSide().step()));
+    }
+
+    /** Where a point of a barrel's shut lid (in the block, in blocks) is in the world, the lid {@code k} of the way open. */
+    Vec3 swung(BlockPos p, Vector3f in, float k) {
+        Vector3f h = hinge(), at = swing(k).transform(new Vector3f(in).sub(h)).add(h);
+        return new Vec3(p.getX() + at.x, p.getY() + at.y, p.getZ() + at.z);
+    }
+
+    /**
+     * Where a hand holds a barrel's lid {@code k} of the way open: at the end of its free edge farthest {@code toward},
+     * between its faces, a hair past it (a held light shows over the lid's corner, not in it).
+     */
+    private Vec3 lidGrip(Vec3 toward, float k) {
+        Vec3 h = Vec3.atLowerCornerOf(hingeSide().getNormal()), along = Vec3.atLowerCornerOf(open().getNormal()).cross(h).scale(0.5 - storage.walls / 16.0 + 0.02);
+        Vec3 edge = lidBox().getCenter().subtract(h.scale(0.5 - storage.walls / 16.0 - 0.03));
+        Vec3 a = swung(blocks[0], edge.add(along).toVector3f(), k), b = swung(blocks[0], edge.subtract(along).toVector3f(), k);
+        return a.subtract(b).dot(toward) > 0 ? a : b;
+    }
+
+    /** Around a barrel's lid all open. */
+    private AABB openLid(BlockPos p) {
+        AABB b = lidBox(), around = null;
+        for (int i = 0; i < 8; i++) {
+            Vec3 c = swung(p, new Vector3f((float) (i % 2 == 0 ? b.minX : b.maxX), (float) (i / 2 % 2 == 0 ? b.minY : b.maxY), (float) (i / 4 == 0 ? b.minZ : b.maxZ)), 1);
+            around = around == null ? new AABB(c, c) : around.minmax(new AABB(c, c));
+        }
+        return around;
     }
 
     boolean shows(BlockPos pos) {
@@ -451,6 +510,9 @@ public final class ChestView {
         if (storage == Storage.SHULKER) { // the hands holding the lid up in sight too
             double low = (4 + ShulkerViewRenderer.LIFT) / 16.0;
             for (int u = -1; u <= 1; u += 2) frame.add(at(blocks[0], u * 0.45, 0.5, low + 0.3)); // the lid and the hands at it
+        } else if (side) { // a barrel's door, swung open toward the camera: all of its free edge in sight, where a hand holds it
+            frame.add(lidGrip(new Vec3(0, 1, 0), 1));
+            frame.add(lidGrip(new Vec3(0, -1, 0), 1));
         }
         float[] pitches = side ? SIDE_PITCHES : storage == Storage.SHULKER ? HELD_LID_PITCHES : PITCHES;
         Window window = Minecraft.getInstance().getWindow();
@@ -864,9 +926,8 @@ public final class ChestView {
             lightHand = shulkerLid(-1);
             lightPos = lightEmission > 0 ? lightHand : null;
         } else if (lightEmission > 0) {
-            // holding on to the rim on the other hand's side, off the floor's view; before the upper corner of a box open at its front
-            Vec3 lightTarget = this.side ? new Vec3(in.getCenter().x, in.maxY - 0.1, in.getCenter().z).add(l.scale(ex)).subtract(away.scale(ez + 0.25))
-                    : !lids.isEmpty() ? onLid(l) : onRim(in, l.subtract(away.scale(0.35)));
+            // holding the open lid on the other hand's side, off the floor's view; a barrel's on its side (a door) at its free edge's top
+            Vec3 lightTarget = !lids.isEmpty() ? onLid(this.side ? new Vec3(0, 1, 0) : l) : onRim(in, l.subtract(away.scale(0.35)));
             lightHand = lightHand == null ? lightTarget : lightHand.lerp(lightTarget, k);
             lightPos = lightHand.add(0, 0.1, 0);
         } else {
@@ -899,8 +960,12 @@ public final class ChestView {
         }
     }
 
-    /** On top of the open lid, at its corner farthest {@code toward}: where a hand holds it open. */
+    /**
+     * On top of the open lid, at its corner farthest {@code toward}: where a hand holds it open. A barrel's as far as it
+     * has swung open now: the hands open it.
+     */
     private Vec3 onLid(Vec3 toward) {
+        if (storage == Storage.BARREL) return lidGrip(toward, blend());
         Vec3 best = null;
         for (AABB lid : List.of(lids.get(0), lids.get(lids.size() - 1))) {
             AABB top = lid.deflate(0.06, 0, 0.06);
@@ -981,7 +1046,6 @@ public final class ChestView {
         Direction facing = level.getBlockState(pos).getValue(BlockStateProperties.HORIZONTAL_FACING);
         ChestView ghost = of(client, pos, facing, null);
         if (ghost == null) return false;
-        ghost.lightUp(client);
         Vec3 origin = Vec3.atLowerCornerOf(pos);
         MultiBufferSource moving = ShaderCompat.asEntities(buffers);
         for (int i = 0; i < saved.length; i++) {
@@ -1159,6 +1223,16 @@ public final class ChestView {
                     for (int j = 0; j < i; j++) {
                         if (c.distanceTo(v.cellCenter(j)) < 0.09) throw new IllegalStateException("layout: cells " + j + ", " + i + " overlap, " + f);
                     }
+                }
+            }
+            // a barrel's lid all open: swung out, and out of the way of the look in, standing up or lying on its side
+            for (boolean side : new boolean[]{false, true}) {
+                BlockPos a = new BlockPos(3, 5, -7);
+                ChestView v = new ChestView(new BlockPos[]{a}, Storage.BARREL, f, side, null, 27);
+                Vec3 o = Vec3.atLowerCornerOf(v.open().getNormal());
+                AABB lid = v.lids.get(0);
+                if (lid.getCenter().subtract(Vec3.atCenterOf(a)).dot(o) < 0.6 || lid.deflate(1e-4).intersects(v.interior().expandTowards(o.scale(2)))) {
+                    throw new IllegalStateException("barrel lid: not out of the opening, " + f + (side ? " on its side" : ""));
                 }
             }
         }

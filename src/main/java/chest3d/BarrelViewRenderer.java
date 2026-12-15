@@ -1,6 +1,7 @@
 package chest3d;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import javax.annotation.Nullable;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -8,8 +9,10 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -17,7 +20,8 @@ import org.joml.Vector3f;
 /**
  * The barrel open in the world, drawn hollow with its contents. A barrel is a block model, part of the level's
  * drawing: while it is open its model draws nothing ({@link ChestView#hides}), and this draws it instead, without the side it is
- * open at: its lid's when it lies on its side, else the upper one.
+ * open at: its lid's when it lies on its side, else the upper one. The lid swings open on a hinge there, as a trapdoor
+ * (see ChestView#swing).
  * Other barrels are not touched.
  */
 final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRenderer<T> {
@@ -54,14 +58,28 @@ final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRend
         HollowChest.Face[] faces = HollowChest.faces(state, new Quaternionf(turn).conjugate());
         // shortcut: a resource pack's barrel that is not a plain cube is not drawn while open, only its contents; draw its own quads then.
         if (faces != null) {
+            VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS));
             poseStack.pushPose();
             poseStack.rotateAround(turn, 0.5f, 0.5f, 0.5f);
             HollowChest.render(faces, 0, 0, 0, 16, 16, 16, view.storage.walls, view.side ? view.storage.walls : view.storage.floorPx, true, poseStack.last(),
-                    buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS)), overlay, view, at -> {
+                    vc, overlay, view, at -> {
                         Vector3f in = turn.transform(new Vector3f(at).sub(8, 8, 8)).add(8, 8, 8);
                         return new Vec3(pos.getX() + in.x / 16, pos.getY() + in.y / 16, pos.getZ() + in.z / 16);
                     });
             poseStack.popPose();
+            // The lid, from the shut barrel's model (the open one's top is a hole): swung open on its hinge as far as the camera has come in.
+            // shortcut: another player's barrel shuts its lid at once, as their view of it ends (450 ms after they shut it); follow Onlooker's shut time if that shows.
+            HollowChest.Face[] lid = HollowChest.faces(state.trySetValue(BarrelBlock.OPEN, false), new Quaternionf());
+            if (lid != null) {
+                float open = view.blend();
+                Vector3f hinge = view.hinge();
+                AABB shut = view.lidBox();
+                poseStack.pushPose();
+                poseStack.rotateAround(view.swing(open), hinge.x, hinge.y, hinge.z);
+                HollowChest.slab(lid, (float) shut.minX * 16, (float) shut.minY * 16, (float) shut.minZ * 16, (float) shut.maxX * 16, (float) shut.maxY * 16,
+                        (float) shut.maxZ * 16, poseStack.last(), vc, overlay, view, at -> view.swung(pos, new Vector3f(at).div(16), open));
+                poseStack.popPose();
+            }
         }
         view.renderContents(pos, poseStack, buffers);
     }

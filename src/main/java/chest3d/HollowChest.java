@@ -154,6 +154,18 @@ final class HollowChest {
         }
     }
 
+    /** A solid box {@code x0..x1, y0..y1, z0..z1} in the whole box (a barrel's lid), each side with the whole box's texture of that side. */
+    static void slab(Face[] f, float x0, float y0, float z0, float x1, float y1, float z1, PoseStack.Pose pose, VertexConsumer vc, int overlay, ChestView view,
+                     Function<Vector3f, Vec3> world) {
+        Quad q = new Quad(vc, pose, overlay, view, world);
+        q.face(f[0], false, 0, -1, 0, new float[][]{{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}});
+        q.face(f[1], false, 0, 1, 0, new float[][]{{x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}});
+        q.face(f[2], false, 0, 0, -1, new float[][]{{x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}});
+        q.face(f[3], false, 0, 0, 1, new float[][]{{x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}});
+        q.face(f[4], false, -1, 0, 0, new float[][]{{x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0}});
+        q.face(f[5], false, 1, 0, 0, new float[][]{{x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}});
+    }
+
     /** The whole box, as its model is: drawn by the renderer while the level does not draw the model yet. */
     static void whole(Face[] f, PoseStack.Pose pose, VertexConsumer vc, int overlay, int light) {
         for (Face face : f) {

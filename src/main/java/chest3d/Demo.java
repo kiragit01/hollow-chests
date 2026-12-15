@@ -267,6 +267,9 @@ final class Demo {
         cmd("time set midnight");
         cmd("item replace entity @p weapon.offhand with minecraft:torch");
         scene("4_dark_torch", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
+        // the barrels' lids held open by the hands, the torch's at the door of the one on its side
+        scene("9_barrel_torch", "48.5 -60 2.5 180 40", new BlockPos(48, -60, 0), -1);
+        scene("9_barrel_side_torch", "52.5 -60 2.5 180 40", new BlockPos(52, -60, 0), -1);
         // used from its sides, with the open lid on the left and on the right: the hands hold on to the rim and not to the lid
         cmd("fill 40 -60 7 52 -56 15 air");
         cmd("time set noon");
