@@ -240,6 +240,7 @@ final class Demo {
         pullTest();
         plainTest();
         switchesTest();
+        glowTest();
         plan.add(() -> ChestView.showBoxes = true);
         scene("5_gear_boxes", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
         scene("7_heap", "38.5 -60 2.5 180 40", new BlockPos(38, -60, 0), -1);
@@ -329,6 +330,42 @@ final class Demo {
 
     /** A kind of storage turned off in the settings, or a block named there, keeps its usual screen; on again, the world's view. */
     @SuppressWarnings("unchecked")
+    /** Glowstone lying in a chest lights what is around it at night; the setting off, it does not. */
+    private static void glowTest() {
+        BlockPos at = new BlockPos(160, -60, 0);
+        cmd("fill 157 -60 -3 163 -56 5 air");
+        cmd("setblock 160 -60 0 chest[facing=south]");
+        DemoFilms.put("160 -60 0", 4, Items.GLOWSTONE, 8, Items.IRON_PICKAXE, 1, Items.APPLE, 5, Items.DIAMOND, 9, Items.OAK_LOG, 20, Items.BOOK, 3);
+        cmd("time set 18000");
+        open("160.5 -60 2.5 180 40", at);
+        wait(50);
+        shot("8_glow");
+        double[] lit = {0, 0};
+        java.util.function.Consumer<Integer> measure = k -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            ChestView view = screen.view();
+            for (Pile.Body b : view.pile.bodies) {
+                if (b == null || b.item == Items.GLOWSTONE) continue;
+                lit[k] = Math.max(lit[k], (view.lightAt(b.pos, true) & 0xFFFF) / 16.0);
+            }
+        };
+        plan.add(() -> {
+            measure.accept(0);
+            Chest3DConfig.GLOW.set(false);
+        });
+        wait(3);
+        plan.add(() -> {
+            measure.accept(1);
+            check(lit[0] >= 8 && lit[1] < 4, "glow test: the glowstone lights the items by it (block light " + Math.round(lit[0]) + "; the setting off: "
+                    + Math.round(lit[1]) + ")");
+        });
+        shot("8_glow_off");
+        plan.add(() -> Chest3DConfig.GLOW.set(true));
+        plan.add(() -> Minecraft.getInstance().player.closeContainer());
+        cmd("time set 2500");
+        wait(10);
+    }
+
     private static void switchesTest() {
         java.util.function.Consumer<Boolean> barrels = on -> Chest3DConfig.BARRELS.set(on);
         Object[][] cases = {{barrels, "", new BlockPos(48, -60, 0), "48.5 -60 2.5 180 40", "barrels off"},

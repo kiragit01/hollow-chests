@@ -8,6 +8,8 @@
   "hollowchests.configuration.hand.tooltip": "Show the player's arms in an open chest. Off: items and a held light move on their own.",
   "hollowchests.configuration.straightenTaken": "Straighten the carried item",
   "hollowchests.configuration.straightenTaken.tooltip": "An item taken into the hand turns to the nearest straight pose: flat, on its side or on its end, square to the chest. Off: it is held as it lay, and turned from there; a tap of the turn key straightens it.",
+  "hollowchests.configuration.glow": "Light from the items",
+  "hollowchests.configuration.glow.tooltip": "Items that give light (a torch, glowstone, a sea lantern) light up the open chest around them, as a light in the hand does.",
   "hollowchests.configuration.itemScale": "Item size",
   "hollowchests.configuration.itemScale.tooltip": "The size of the items in an open chest. Larger items find less room on the floor and pile up on each other: the chest looks fuller. Without physics items keep to their slots' places, and are no larger than 1 there.",
   "hollowchests.configuration.toolScale": "Tool and weapon size",
