@@ -70,6 +70,8 @@ public final class ChestView {
     private static final int COLS = 6, ROWS = 5;
     private static final float[] PITCHES = {70, 62, 78, 55, 85};
     /** For a box open at its front: as steep as its upper wall lets the whole floor be seen, items lying flat show best so. */
+    /** A shulker box's, under its lid come up over it. */
+    private static final float[] UNDER_LID_PITCHES = {58, 52, 64, 48, 70};
     private static final float[] SIDE_PITCHES = {50, 46, 42, 38, 34, 28};
     private static final double NEAREST = 0.8, FARTHEST = 3.4, STEP = 0.05;
     /** The arm's size against the player model's: a full-size arm hides a third of the chest. */
@@ -191,7 +193,11 @@ public final class ChestView {
         for (BlockPos p : blocks) {
             // A chest's open lid stands up from the back edge, 5 px thick behind it. A shulker box's is drawn swung back
             // the same way (ShulkerViewRenderer): a shell as deep as it is high. A barrel has none.
-            if (storage == Storage.SHULKER) lids.add(new AABB(at(p, -0.5, -0.5 - 12 / 16.0, rim), at(p, 0.5, -0.5 + 1 / 16.0, rim + 1)));
+            if (storage == Storage.SHULKER) {
+                ShulkerViewRenderer.Lid lid = ShulkerViewRenderer.LID;
+                lids.add(lid == ShulkerViewRenderer.Lid.BACK ? new AABB(at(p, -0.5, -0.5 - 12 / 16.0, rim), at(p, 0.5, -0.5 + 1 / 16.0, rim + 1))
+                        : new AABB(at(p, -0.5, -0.5, (4 + lid.rise) / 16.0), at(p, 0.5, 0.5, (16 + lid.rise) / 16.0))); // up over the box
+            }
             else if (storage != Storage.BARREL) {
                 double w = blocks.length == 1 ? 7 / 16.0 : 0.5;
                 lids.add(new AABB(at(p, -w, -0.5 - 4 / 16.0, 9 / 16.0), at(p, w, -0.5 + 1 / 16.0, 23 / 16.0)));
@@ -390,7 +396,7 @@ public final class ChestView {
             frame.add(at(blocks[0], uMin(0), v * 0.85, floor));
             frame.add(at(blocks[last], uMax(last), v * 0.85, floor));
         }
-        float[] pitches = side ? SIDE_PITCHES : PITCHES;
+        float[] pitches = side ? SIDE_PITCHES : storage == Storage.SHULKER && ShulkerViewRenderer.LID == ShulkerViewRenderer.Lid.UP ? UNDER_LID_PITCHES : PITCHES;
         Window window = Minecraft.getInstance().getWindow();
         double aspect = (double) window.getWidth() / window.getHeight();
         // the screen above the inventory panel, in NDC: the chest is framed there, the camera looks that much lower

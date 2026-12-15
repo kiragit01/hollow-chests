@@ -200,6 +200,10 @@ final class Demo {
         cmd("setblock 56 -60 0 purple_shulker_box[facing=up]" + items(0, 3, new Object[]{Items.SHULKER_SHELL, 2, Items.CHORUS_FRUIT, 30,
                 Items.END_ROD, 16, Items.ELYTRA, 1, Items.PURPUR_BLOCK, 64, Items.DIAMOND_PICKAXE, 1, Items.FIREWORK_ROCKET, 48, Items.ENDER_PEARL, 16}));
 
+        if (Boolean.getBoolean("chest3d.demo.shulker")) {
+            shulkers();
+            return;
+        }
         scene("1_single", "0.5 -60 2.5 180 40", SINGLE, 14);
         raiseTest();
         clickTest();
@@ -275,6 +279,37 @@ final class Demo {
         plan.add(() -> Chest3DConfig.HAND.set(true));
         cmd("item replace entity @p weapon.offhand with minecraft:air");
         cmd("time set noon");
+        finish();
+    }
+
+    /**
+     * gradlew runDemo -Pchest3d_shulker=true: the shulker box with each way its lid opens: opening, open, closing; and
+     * seen from beside it, by the player's own eyes, open.
+     */
+    private static void shulkers() {
+        BlockPos box = new BlockPos(56, -60, 0);
+        for (ShulkerViewRenderer.Lid lid : ShulkerViewRenderer.Lid.values()) {
+            String n = "sh_" + lid.name().toLowerCase();
+            plan.add(() -> ShulkerViewRenderer.LID = lid);
+            cmd("tp @p 56.5 -60 2.5 180 40");
+            wait(10);
+            plan.add(() -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(box), Direction.UP, box, false));
+            });
+            for (int t = 0; t < 8; t++) shot(n + "_opening_" + t);
+            wait(20);
+            shot(n);
+            plan.add(() -> Minecraft.getInstance().player.closeContainer());
+            for (int t = 0; t < 8; t++) shot(n + "_closing_" + t);
+            wait(15);
+            plan.add(() -> ChestView.iconShot = true);
+            open("58.2 -59 2.2 135 30", box);
+            wait(20);
+            shot(n + "_beside");
+            closeChest();
+            plan.add(() -> ChestView.iconShot = false);
+        }
         finish();
     }
 

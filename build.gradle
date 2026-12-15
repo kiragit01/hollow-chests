@@ -74,6 +74,8 @@ neoForge {
             // -Pchest3d_film=physics,turn,light,storages: films for the mod's page, into run-demo/film
             // -Pchest3d_mods=true: only the chests and barrels of the other mods there are (run-demo/mods)
             systemProperty 'chest3d.demo.mods', providers.gradleProperty('chest3d_mods').getOrElse('false')
+            // -Pchest3d_shulker=true: only the shulker box, its lid's ways of opening
+            systemProperty 'chest3d.demo.shulker', providers.gradleProperty('chest3d_shulker').getOrElse('false')
             systemProperty 'chest3d.demo.film', providers.gradleProperty('chest3d_film').getOrElse('')
         }
 
