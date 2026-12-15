@@ -255,7 +255,7 @@ public final class ChestView {
         for (BlockPos block : blocks) if (!ModStorages.shown(level, block, facing)) return null;
         int perBlock = blocks.length == 1 && level.getBlockEntity(pos) instanceof net.minecraft.world.Container c ? Math.max(27, c.getContainerSize()) : 27;
         ChestView view = new ChestView(blocks, storage, facing, side, menu, perBlock);
-        if (ModChestRenderer.glassStyle >= 2 && ModStorages.glass(level, pos)) view.floor = 1 / 16.0;
+        if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
         return view;
     }
 
@@ -969,7 +969,7 @@ public final class ChestView {
     // ---- drawing, from the block entity renderer of one of the blocks
 
     /**
-     * In a shut glass chest (ModChestRenderer's style 3), the items as one last left them there; false: none remembered.
+     * In a shut glass chest (ModChestRenderer), the items as one last left them there; false: none remembered.
      * shortcut: by their kinds alone, as remembered (not their counts, nor what has changed since).
      */
     static boolean drawRemembered(net.minecraft.world.level.Level level, BlockPos pos, PoseStack ps, MultiBufferSource buffers) {

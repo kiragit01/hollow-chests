@@ -473,9 +473,10 @@ final class Demo {
         plan.add(() -> Minecraft.getInstance().player.closeContainer());
         for (int t = 0; t < 12; t++) shot("ic_closing_" + t);
         wait(20);
-        // the crystal chest, each way it can look: opened, shut, and a while after; each its own (a layout is kept at its floor's height)
-        for (int style = 1; style <= 3; style++) {
-            int st = style, x = 94 + 6 * style;
+        // a crystal chest: opened, shut, and a while after (shut it shows what was left in it)
+        {
+            String st = "";
+            int x = 100;
             cmd("setblock " + x + " -60 30 ironchest:crystal_chest[facing=south]");
             Object[] pairs = new Object[2 * 30];
             for (int i = 0; i < 30; i++) {
@@ -483,7 +484,6 @@ final class Demo {
                 pairs[2 * i + 1] = i % 4 == 0 ? 64 : i % 4 == 1 ? 12 : 1;
             }
             DemoFilms.put(x + " -60 30", 1, pairs);
-            plan.add(() -> ModChestRenderer.glassStyle = st);
             cmd("tp @p " + (x + 0.5) + " -60 32.5 180 40");
             wait(10);
             plan.add(() -> {
@@ -498,6 +498,7 @@ final class Demo {
             for (int t = 0; t < 16; t++) shot("glass" + st + "_b" + t);
             wait(30);
             shot("glass" + st + "_shut");
+            plan.add(() -> check(Pile.remembered(new BlockPos(x, -60, 30)) != null, "iron: a shut crystal chest has what was left in it to show"));
             cmd("tp @p " + (x + 2.4) + " -59 32.4 135 35"); // beside it, shut
             wait(10);
             shot("glass" + st + "_shut_beside");

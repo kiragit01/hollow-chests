@@ -206,14 +206,6 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
         }
     }
 
-    /**
-     * How a glass box (Iron Chests' crystal chest) looks, to choose from (the demo shows each). shortcut: one stays once chosen.
-     * 1: its inside backed while it is open, fading as it shuts.
-     * 2: as 1, its floor lower.
-     * 3: as 2, and shut it stays so, its items lying there as one last left them (the mod's own show of them left out).
-     */
-    static int glassStyle = Integer.getInteger("chest3d.glass", 3);
-
     /** Behind a glass box's floor and inner walls, its made-over texture, as much as {@code shown}. Pixels of the box, as it faces +z. */
     private static void backing(Box box, Glass glass, float wall, float floorY, float shown, PoseStack.Pose pose, MultiBufferSource buffers, int overlay, int light) {
         if (shown <= 0.01f || glass.texture == null) return;
@@ -236,7 +228,7 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
         }
     }
 
-    /** Whether the chest is of glass (see {@link Glass}): its floor lies lower then, with styles 2 and 3. */
+    /** Whether the chest is of glass (see {@link Glass}): its floor lies lower then, its items show through. */
     boolean glass() {
         if (glass == null) {
             Box box = boxes.values().stream().findFirst().orElse(null);
@@ -296,20 +288,16 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
     public void render(T chest, float partialTick, PoseStack ps, MultiBufferSource buffers, int light, int overlay) {
         BlockPos pos = chest.getBlockPos();
         ChestView view = ChestView.at(pos);
-        float open = chest instanceof net.minecraft.world.level.block.entity.LidBlockEntity lid ? lid.getOpenNess(partialTick) : 1;
         if (view == null) {
             Direction facing = chest.getBlockState().hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)
                     ? chest.getBlockState().getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING) : Direction.NORTH;
-            Box box = glassStyle == 3 && glass() ? boxOf(chest, facing) : null;
+            // a glass one shut looks as open: its inside backed, the items as one last left them, not its mod's own show of them
+            // (nothing remembered: that show)
+            Box box = glass() ? boxOf(chest, facing) : null;
             if (box == null || !ChestView.drawRemembered(chest.getLevel(), pos, ps, buffers)) {
-                if (box != null) { // nothing of ours to show in it: its mod's own show, with the floor as it is open
-                    original.render(chest, partialTick, ps, buffers, light, overlay);
-                    return;
-                }
                 original.render(chest, partialTick, ps, buffers, light, overlay);
                 return;
             }
-            // shut, as open: the glass floor, and the items as they were left (drawn above), not the mod's own show of them
             for (Tape.Quad quad : record(chest, partialTick, light, overlay).quads) if (!shownInside(quad, facing, box)) quad.draw(ps.last(), buffers);
             ps.pushPose();
             ps.translate(0.5F, 0.5F, 0.5F);
@@ -330,7 +318,7 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
             ps.translate(-0.5F, -0.5F, -0.5F);
             HollowChest.render(box.faces, box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2], view.storage.walls, (float) (view.floor * 16), true,
                     ps.last(), buffers.getBuffer(box.type), overlay, view, at -> view.at(pos, at.x / 16 - 0.5, at.z / 16 - 0.5, at.y / 16));
-            if (glass()) backing(box, glass, view.storage.walls, (float) (view.floor * 16), glassStyle == 3 ? 1 : open, ps.last(), buffers, overlay,
+            if (glass()) backing(box, glass, view.storage.walls, (float) (view.floor * 16), 1, ps.last(), buffers, overlay,
                     view.lightAt(view.at(pos, 0, 0, 0.3), true));
             ps.popPose();
         }
