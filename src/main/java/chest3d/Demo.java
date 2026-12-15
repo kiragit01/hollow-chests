@@ -288,7 +288,6 @@ final class Demo {
      */
     private static void shulkers() {
         BlockPos box = new BlockPos(56, -60, 0);
-        cmd("item replace entity @p weapon.offhand with torch"); // in the hand that holds the lid
         {
             String n = "sh";
             cmd("tp @p 56.5 -60 2.5 180 40");

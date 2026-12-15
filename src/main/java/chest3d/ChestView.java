@@ -805,8 +805,7 @@ public final class ChestView {
         if (holdsLid()) {
             // the left hand holds the shulker box's lid up (ShulkerViewRenderer): at its left side's bottom edge, a little to the front
             lightHand = shulkerLid(-1);
-            // a light in that hand sticks out of the fist beside the lid, off its side
-            lightPos = lightEmission > 0 ? lightHand.add(lightHand.subtract(at(blocks[0], 0, 0, lightHand.y - blocks[0].getY())).normalize().scale(0.15)).add(0, 0.1, 0) : null;
+            lightPos = lightEmission > 0 ? lightHand : null;
         } else if (lightEmission > 0) {
             // holding on to the rim on the other hand's side, off the floor's view; before the upper corner of a box open at its front
             Vec3 lightTarget = this.side ? new Vec3(in.getCenter().x, in.maxY - 0.1, in.getCenter().z).add(l.scale(ex)).subtract(away.scale(ez + 0.25))
@@ -858,9 +857,9 @@ public final class ChestView {
         return best;
     }
 
-    /** A hand's place at a side of a shulker box's lid held up, low and to its front: {@code side} 1 the right, -1 the left. */
+    /** A hand's place at a side of a shulker box's lid held up, a little up it: {@code side} 1 the right, -1 the left. */
     private Vec3 shulkerLid(int side) {
-        return at(blocks[0], side * 0.49, side < 0 ? 0.42 : 0.3, (4 + ShulkerViewRenderer.LIFT * blend()) / 16.0 + 0.1); // the left at the front corner: a light in it in sight
+        return at(blocks[0], side * 0.49, 0, (4 + ShulkerViewRenderer.LIFT * blend()) / 16.0 + 0.2);
     }
 
     /** The place on top of the walls farthest {@code toward}, for a hand to hold on to: not at the back, where the open lid stands. */
@@ -971,13 +970,13 @@ public final class ChestView {
         if (lightHand != null && lightAnchor != null) {
             if (arms) drawArm(ps, buffers, origin, lightAnchor, lightHand, armsSwapped);
         }
-        if (lightHand != null && lightPos != null && lightAnchor != null) {
+        // shortcut: a light in the hand that holds a shulker box's lid is not drawn (it lights all the same); draw it by the lid if missed
+        if (lightHand != null && lightAnchor != null && !holdsLid()) {
             // the light itself, held up at the fingertips; turned to the camera, which looks down on it
             boolean flat = !Mc.model(lightItem).solid();
             float size = flat ? 0.3f : 0.2f;
             ps.pushPose();
-            Vec3 at = holdsLid() ? lightPos : lightHand;
-            ps.translate(at.x - origin.x, at.y - origin.y, at.z - origin.z);
+            ps.translate(lightHand.x - origin.x, lightHand.y - origin.y, lightHand.z - origin.z);
             ps.mulPose(Mc.facingCamera());
             ps.translate(0, size * 0.3, 0);
             ps.scale(size, size, size);
