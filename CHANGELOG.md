@@ -3,6 +3,7 @@
 ## 1.2.0
 
 - Chests and barrels of other mods open in the world too, when they are built on the vanilla ones (Quark, Lootr, More Chest Variants and the like). The rest keep their own screen.
+- The shulker box opens its own way: the hands lift its lid straight up and hold it there, one lets go to take an item. Its walls have the teeth the game's has.
 - Fixed: Lootr's chests showed a black hole when opened.
 - Fixed: on 26.4 a barrel was gone for a moment after it was shut.
 - On a server with the mod, the way you laid out a chest is kept by the server: other players see it the same, also after a restart.
