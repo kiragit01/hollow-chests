@@ -11,6 +11,8 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -29,7 +31,7 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
      * The box by the chest's facing, found with the lid shut: the moving lid, open, could be taken for part of it, and
      * the box come out wrong or not at all (frames without it).
      */
-    private final java.util.Map<Direction, Box> boxes = new java.util.EnumMap<>(Direction.class);
+    private final java.util.Map<String, Box> boxes = new java.util.HashMap<>();
     /** The box's glass color (RGB), when its floor is mostly see-through (Iron Chests' crystal chest); -1 none; null: not looked at yet. */
     @Nullable private Integer glass;
     private static final net.minecraft.resources.ResourceLocation WHITE = Stacks.id("textures/white.png");
@@ -39,9 +41,17 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
     }
 
     boolean hasBox(T chest, Direction facing) {
-        Box box = boxes.get(facing);
-        if (box == null && (box = box(record(chest, 0, 0, 0), facing, new ArrayList<>())) != null) boxes.put(facing, box);
-        return box != null;
+        return boxOf(chest, facing) != null;
+    }
+
+    /** The box of a chest facing so; by its half too: a double chest's two have boxes of their own. */
+    @Nullable
+    private Box boxOf(T chest, Direction facing) {
+        BlockState state = chest.getBlockState();
+        String key = facing + (state.hasProperty(BlockStateProperties.CHEST_TYPE) ? " " + state.getValue(BlockStateProperties.CHEST_TYPE) : "");
+        Box box = boxes.get(key);
+        if (box == null && (box = box(record(chest, 0, 0, 0), facing, new ArrayList<>())) != null) boxes.put(key, box);
+        return box;
     }
 
     private Tape record(T chest, float partialTick, int light, int overlay) {
@@ -224,7 +234,7 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
             original.render(chest, partialTick, ps, buffers, light, overlay);
             return;
         }
-        Box box = hasBox(chest, view.facing) ? boxes.get(view.facing) : null;
+        Box box = boxOf(chest, view.facing);
         for (Tape.Quad quad : record(chest, partialTick, light, overlay).quads) {
             if (box == null || !ofBox(quad, view.facing, box) && !shownInside(quad, view.facing, box)) quad.draw(ps.last(), buffers);
         }

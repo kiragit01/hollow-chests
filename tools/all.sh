@@ -4,7 +4,7 @@
 # port); 1: one after another. Each port's lines are printed together, in order, when all are done.
 cd "$(dirname "$0")/.."
 [ $# -gt 0 ] || set -- "" fabric-1.20.1 forge-1.20.1 fabric-1.21.1 neoforge-26.4 fabric-26.4
-jobs=${JOBS:-3}
+jobs=${JOBS:-3} # 6 at once was too much here: a two-player test fell behind (17 fps)
 out=$(mktemp -d)
 # built first, once: the runs side by side then only start the game, none of them compiles into what another reads
 ./gradlew build -q --console=plain > "$out/build.txt" 2>&1 && ./gradlew -p ports build -q --console=plain >> "$out/build.txt" 2>&1 \
