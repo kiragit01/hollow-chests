@@ -71,6 +71,8 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 
 ![All the storages](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/storages.gif)
 
+![Other mods' chests: Quark, More Chest Variants, Iron Chests](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/mods.gif)
+
 ### Good to know
 
 - **Works on any server.** The server sees the ordinary chest menu, so nothing is needed there. Put the mod on the server as
@@ -93,7 +95,7 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 
 ## Гифки
 
-Лежат в `docs/`, снимаются сами: `gradlew runDemo -Pchest3d_demo_exit=true -Pchest3d_shaders=true -Pchest3d_film=physics,turn,light,storages`
+Лежат в `docs/`, снимаются сами: `gradlew runDemo -Pchest3d_demo_exit=true -Pchest3d_shaders=true -Pchest3d_film=physics,turn,light,storages,mods` (`mods`: Quark, More Chest Variants и Iron Chests в `run-demo/mods`)
 (фильмы в `run-demo/film`), два игрока — `tools/together.sh` (`run-bob/film`). Сцены: `DemoFilms.java`.
 
 ## Поля формы

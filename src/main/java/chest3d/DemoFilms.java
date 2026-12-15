@@ -21,7 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
 /**
- * Dev only: the films for the mod's page ({@code gradlew runDemo -Pchest3d_film=physics,turn,light,storages}, with a
+ * Dev only: the films for the mod's page ({@code gradlew runDemo -Pchest3d_film=physics,turn,light,storages,mods}, with a
  * shader pack: {@code -Pchest3d_shaders=true}), and the test and film of two players on a server (tools/together.sh).
  */
 final class DemoFilms {
@@ -288,6 +288,49 @@ final class DemoFilms {
                         Film.glideTo(0.8, spot(0.5, -0.2));
                         shut();
                         Film.pause(0.4);
+                        Film.cut();
+                    }
+                }
+            });
+        }
+        if (names.contains("mods")) { // run-demo/mods: Quark, More Chest Variants, Iron Chests
+            glade(260, true);
+            Object[] goods = {Items.EMERALD, 9, Items.IRON_PICKAXE, 1, Items.GOLD_INGOT, 20, Items.OAK_LOG, 30, Items.APPLE, 12, Items.DIAMOND, 9, Items.COBBLESTONE, 64,
+                    Items.BOOK, 4, Items.DIAMOND_CHESTPLATE, 1, Items.REDSTONE, 24, Items.BREAD, 6, Items.ARROW, 32};
+            cmd("setblock 254 -60 0 quark:ancient_chest[facing=south]");
+            cmd("setblock 257 -60 0 lolmcv:cherry_chest[facing=south,type=right]");
+            cmd("setblock 258 -60 0 lolmcv:cherry_chest[facing=south,type=left]");
+            cmd("setblock 261 -60 0 ironchest:diamond_chest[facing=south]");
+            cmd("setblock 264 -60 0 ironchest:crystal_chest[facing=south]");
+            for (int x : new int[]{254, 257, 258}) put(x + " -60 0", 3, goods);
+            Object[] many = new Object[2 * 48];
+            for (int i = 0; i < 48; i++) {
+                many[2 * i] = goods[2 * (i % (goods.length / 2))];
+                many[2 * i + 1] = goods[2 * (i % (goods.length / 2)) + 1];
+            }
+            for (int x : new int[]{261, 264}) put(x + " -60 0", 1, many);
+            Demo.wait(40);
+            film(() -> {
+                double[] stand = {254.5, 258, 261.5, 264.5};
+                int[] at = {254, 257, 261, 264};
+                for (boolean seen : new boolean[]{false, true}) { // unseen first: the items come to rest (and the crystal chest shut shows them)
+                    for (int i = 0; i < at.length; i++) {
+                        double x = stand[i];
+                        BlockPos chest = new BlockPos(at[i], -60, 0);
+                        onServer(p -> p.connection.teleport(x, -60, 2.6, 180, 35));
+                        Film.pause(0.8);
+                        if (!seen) {
+                            settle(chest);
+                            continue;
+                        }
+                        Film.roll("mods");
+                        Film.pause(0.4);
+                        use(chest);
+                        Film.glideTo(0.7, spot(-0.5, 0.3));
+                        Film.pause(0.2);
+                        Film.glideTo(0.8, spot(0.5, -0.2));
+                        shut();
+                        Film.pause(0.5);
                         Film.cut();
                     }
                 }
