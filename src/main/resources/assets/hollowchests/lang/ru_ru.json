@@ -19,5 +19,7 @@
   "hollowchests.full": "%s / %s, заполнен",
   "key.categories.hollowchests": "Hollow Chests",
   "key.category.hollowchests.hollowchests": "Hollow Chests",
-  "key.hollowchests.turn": "Вращать взятый предмет (зажать и двигать мышь; короткое нажатие: выровнять)"
+  "key.hollowchests.turn": "Вращать взятый предмет (зажать и двигать мышь; короткое нажатие: выровнять)",
+  "hollowchests.search_hint": "Ctrl+F: поиск",
+  "hollowchests.search": "Поиск: %s"
 }

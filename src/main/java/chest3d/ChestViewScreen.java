@@ -158,6 +158,29 @@ final class ChestViewScreen extends VanillaScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        // Ctrl+F: what is typed then is looked for, till Esc (Enter: the typing ends, what is found stays shown)
+        if (searching) {
+            switch (keyCode) {
+                case 256 -> { // Esc
+                    searching = false;
+                    view.search = "";
+                }
+                case 257, 335 -> searching = false; // Enter
+                case 259 -> { // Backspace
+                    if (!view.search.isEmpty()) view.search = view.search.substring(0, view.search.length() - 1);
+                }
+                default -> {}
+            }
+            return true; // the rest are letters: no key's own deed
+        }
+        if (keyCode == 70 && (modifiers & (2 | 8)) != 0) { // Ctrl+F (Cmd+F on a Mac)
+            searching = true;
+            return true;
+        }
+        if (keyCode == 256 && !view.search.isEmpty()) { // Esc: what was found is let go first, then the chest
+            view.search = "";
+            return true;
+        }
         if (!Mc.matches(Chest3D.TURN, keyCode, scanCode)) return super.keyPressed(keyCode, scanCode, modifiers);
         if (!turning && view.carriedPos != null) {
             turning = true;
@@ -172,6 +195,16 @@ final class ChestViewScreen extends VanillaScreen {
                 skipMove = true; // the hidden mouse is counted from where it is first heard of
             }
         }
+        return true;
+    }
+
+    /** Whether what is typed is looked for (Ctrl+F). */
+    private boolean searching;
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        if (!searching) return super.charTyped(c, modifiers);
+        if (c >= ' ' && c != 127 && view.search.length() < 40) view.search += c;
         return true;
     }
 
@@ -377,6 +410,15 @@ final class ChestViewScreen extends VanillaScreen {
         graphics.drawString(font, title, 10, 10, alpha << 24 | 0xFFFFFF, true);
         Component count = used < chestSlots ? Component.literal(used + " / " + chestSlots) : Component.translatable(Chest3D.MODID + ".full", used, chestSlots);
         graphics.drawString(font, count, 10, 22, alpha << 24 | (used < chestSlots ? 0xB0B0B0 : 0xFF6050), true);
+        if (searching || !view.search.isEmpty()) {
+            int found = 0;
+            for (int i = 0; i < chestSlots; i++) if (view.found(menu.getSlot(i).getItem())) found++;
+            Component line = Component.translatable(Chest3D.MODID + ".search", view.search + (searching && Util.getMillis() / 500 % 2 == 0 ? "_" : " "));
+            graphics.drawString(font, line, 10, 34, alpha << 24 | 0xFFE080, true);
+            if (!view.search.isEmpty()) graphics.drawString(font, Component.literal("" + found), 16 + font.width(line), 34, alpha << 24 | (found > 0 ? 0xB0B0B0 : 0xFF6050), true);
+        } else {
+            graphics.drawString(font, Component.translatable(Chest3D.MODID + ".search_hint"), 10, 34, (alpha / 3) << 24 | 0xB0B0B0, true);
+        }
     }
 
     @Override

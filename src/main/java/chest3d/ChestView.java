@@ -158,6 +158,18 @@ public final class ChestView {
     static final double RAISE_STEP = 0.035;
     /** Degrees the carried item turns for a GUI pixel of the mouse's way, with the turn key held. */
     static final double TURN_STEP = 0.7;
+    /** What is looked for (ChestViewScreen: Ctrl+F); empty: nothing. */
+    String search = "";
+    /** The light of what is not looked for while something is: block and sky light 1 of 15. */
+    private static final int DIMMED = 1 << 4 | 1 << 20;
+
+    /** Whether the stack is one of those looked for: by its name as shown, or its id. */
+    boolean found(net.minecraft.world.item.ItemStack s) {
+        if (search.isEmpty()) return false;
+        String q = search.toLowerCase(java.util.Locale.ROOT);
+        return s.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(q)
+                || net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()).toString().contains(q);
+    }
     @Nullable private Vec3 glow, hand, handAnchor, lightHand, lightAnchor, lightPos;
     /** Where the player's inventory is, for what flies there and from there: under the screen's panel, short of the chest. */
     @Nullable Vec3 pocket;
@@ -875,7 +887,7 @@ public final class ChestView {
 
         for (int i = 0; i < slots; i++) {
             Pile.Body b = pile.bodies[i];
-            if (b != null) b.lift += ((target.kind() == Kind.BODY && target.slot() == i ? 0.03f : 0) - b.lift) * k;
+            if (b != null) b.lift += ((target.kind() == Kind.BODY && target.slot() == i ? 0.03f : found(b.stack) ? 0.02f : 0) - b.lift) * k;
         }
         pile.step(this, dt, physics);
         carriedPos = pile.held != null && !pile.parked && pile.flying == null ? pile.held.pos : null;
@@ -1011,7 +1023,7 @@ public final class ChestView {
             // each a hair higher than the last: where two lie over each other their faces are not in one plane (flicker)
             Vec3 c = b.pos.add(0, b.lift + i * 7 % 54 * 0.00025, 0);
             Quaternionf rot = new Quaternionf().rotationY((float) Math.toRadians(wobble)).mul(new Quaternionf(b.rigid.rot));
-            drawItem(ps, buffers, lightAt(c, true), b.stack, b.look, c, origin, rot, i, b.top() - b.pos.y);
+            drawItem(ps, buffers, found(b.stack) || search.isEmpty() ? lightAt(c, true) : DIMMED, b.stack, b.look, c, origin, rot, i, b.top() - b.pos.y);
         }
         if (pile.flying != null) {
             Pile.Body f = pile.flying;

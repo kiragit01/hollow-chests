@@ -19,5 +19,7 @@
   "hollowchests.full": "%s / %s, full",
   "key.categories.hollowchests": "Hollow Chests",
   "key.category.hollowchests.hollowchests": "Hollow Chests",
-  "key.hollowchests.turn": "Turn the carried item (hold and move the mouse; tap: straighten)"
+  "key.hollowchests.turn": "Turn the carried item (hold and move the mouse; tap: straighten)",
+  "hollowchests.search_hint": "Ctrl+F: find",
+  "hollowchests.search": "Find: %s"
 }
