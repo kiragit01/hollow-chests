@@ -71,7 +71,9 @@ public final class ChestView {
     private static final float[] PITCHES = {70, 62, 78, 55, 85};
     /** For a box open at its front: as steep as its upper wall lets the whole floor be seen, items lying flat show best so. */
     /** A shulker box's, under its lid come up over it. */
-    private static final float[] UNDER_LID_PITCHES = {58, 52, 64, 48, 70};
+    private static final float[] UNDER_LID_PITCHES = {52, 48, 56, 44, 60, 40};
+    /** A shulker box's, its lid held up over its back wall in sight. */
+    private static final float[] HELD_LID_PITCHES = {62, 58, 66, 54, 70};
     private static final float[] SIDE_PITCHES = {50, 46, 42, 38, 34, 28};
     private static final double NEAREST = 0.8, FARTHEST = 3.4, STEP = 0.05;
     /** The arm's size against the player model's: a full-size arm hides a third of the chest. */
@@ -195,8 +197,15 @@ public final class ChestView {
             // the same way (ShulkerViewRenderer): a shell as deep as it is high. A barrel has none.
             if (storage == Storage.SHULKER) {
                 ShulkerViewRenderer.Lid lid = ShulkerViewRenderer.LID;
-                lids.add(lid == ShulkerViewRenderer.Lid.BACK ? new AABB(at(p, -0.5, -0.5 - 12 / 16.0, rim), at(p, 0.5, -0.5 + 1 / 16.0, rim + 1))
-                        : new AABB(at(p, -0.5, -0.5, (4 + lid.rise) / 16.0), at(p, 0.5, 0.5, (16 + lid.rise) / 16.0))); // up over the box
+                if (lid == ShulkerViewRenderer.Lid.HOLD) { // tipped back over the back wall, see ShulkerViewRenderer
+                    // in slices up it: at each height from its back to where its open underside is, at the slice's top
+                    double low = (4 + lid.rise) / 16.0, a = Math.toRadians(ShulkerViewRenderer.TIP), high = Math.sin(a) + 0.75 * Math.cos(a);
+                    for (int i = 0; i < 6; i++) {
+                        double y1 = high * (i + 1) / 6;
+                        lids.add(new AABB(at(p, -0.5, -0.5 - 0.75 * Math.sin(a), low + high * i / 6), at(p, 0.5, -0.5 + Math.min(Math.cos(a), y1 / Math.tan(a)), low + y1)));
+                    }
+                } else lids.add(lid == ShulkerViewRenderer.Lid.BACK ? new AABB(at(p, -0.5, -0.5 - 12 / 16.0, rim), at(p, 0.5, -0.5 + 1 / 16.0, rim + 1))
+                        : new AABB(at(p, -0.5, -0.5, (4 + lid.rise) / 16.0), at(p, 0.5, 0.5, (16 + lid.rise + (lid == ShulkerViewRenderer.Lid.HOLD ? 9 : 0)) / 16.0))); // up over the box
             }
             else if (storage != Storage.BARREL) {
                 double w = blocks.length == 1 ? 7 / 16.0 : 0.5;
@@ -339,7 +348,7 @@ public final class ChestView {
     /** Where the ray comes to the opening's plane on its way in; null: it does not go in. */
     @Nullable
     private Vec3 entry(Vec3 o, Vec3 d) {
-        if (!side) return onPlane(o, d, blocks[0].getY() + rim);
+        if (!side) return onPlane(o, d, blocks[0].getY() + (storage == Storage.SHULKER ? 4 / 16.0 : rim)); // a shulker box's walls are that high between its teeth
         double along = d.x * facing.getStepX() + d.z * facing.getStepZ();
         return along > -1e-4 ? null : o.add(d.scale((0.5 - v(0, o)) / along));
     }
@@ -396,7 +405,11 @@ public final class ChestView {
             frame.add(at(blocks[0], uMin(0), v * 0.85, floor));
             frame.add(at(blocks[last], uMax(last), v * 0.85, floor));
         }
-        float[] pitches = side ? SIDE_PITCHES : storage == Storage.SHULKER && ShulkerViewRenderer.LID == ShulkerViewRenderer.Lid.UP ? UNDER_LID_PITCHES : PITCHES;
+        if (holdsLidUp()) { // the hands holding the lid up in sight too
+            frame.add(shulkerLid(1, true).add(0, 0.15, 0));
+            frame.add(shulkerLid(-1, true).add(0, 0.15, 0));
+        }
+        float[] pitches = side ? SIDE_PITCHES : storage == Storage.SHULKER && ShulkerViewRenderer.LID == ShulkerViewRenderer.Lid.UP ? UNDER_LID_PITCHES : holdsLidUp() ? HELD_LID_PITCHES : PITCHES;
         Window window = Minecraft.getInstance().getWindow();
         double aspect = (double) window.getWidth() / window.getHeight();
         // the screen above the inventory panel, in NDC: the chest is framed there, the camera looks that much lower
@@ -478,6 +491,15 @@ public final class ChestView {
             for (AABB lid : lids) if (lid.clip(cam, t).isPresent()) return false;
         }
         return true;
+    }
+
+    /** Whether the left hand holds the lid up: a shulker box's, lifted (ShulkerViewRenderer.Lid.HOLD). */
+    private boolean holdsLid() {
+        return holdsLidUp() && !armsSwapped;
+    }
+
+    private boolean holdsLidUp() {
+        return storage == Storage.SHULKER && ShulkerViewRenderer.LID == ShulkerViewRenderer.Lid.HOLD;
     }
 
     /** 0 = the player's own camera, 1 = looking at the chest. Ends the view once it has closed. */
@@ -758,7 +780,7 @@ public final class ChestView {
         Vec3 handTarget;
         if (held == null) {
             handTarget = this.side ? new Vec3(in.getCenter().x, in.minY + 0.1, in.getCenter().z).subtract(l.scale(ex)).subtract(away.scale(ez + 0.12))
-                    : onRim(in, l.add(away).scale(-1));
+                    : holdsLid() ? shulkerLid(1, false) : !lids.isEmpty() ? onLid(l.scale(-1)) : onRim(in, l.add(away).scale(-1));
         } else {
             Vec3 back = handAnchor.subtract(held).multiply(1, 0, 1).normalize();
             handTarget = held.add(back.scale(carriedTarget != null ? 0.1 : 0.15)).add(0, carriedTarget != null ? 0.03 : 0.08, 0);
@@ -781,10 +803,14 @@ public final class ChestView {
                 lightItem = s;
             }
         }
-        if (lightEmission > 0) {
+        if (holdsLid()) {
+            // the left hand holds the shulker box's lid up (ShulkerViewRenderer): at its left side's bottom edge, a little to the front
+            lightHand = shulkerLid(-1, false);
+            lightPos = lightEmission > 0 ? lightHand : null;
+        } else if (lightEmission > 0) {
             // holding on to the rim on the other hand's side, off the floor's view; before the upper corner of a box open at its front
             Vec3 lightTarget = this.side ? new Vec3(in.getCenter().x, in.maxY - 0.1, in.getCenter().z).add(l.scale(ex)).subtract(away.scale(ez + 0.25))
-                    : onRim(in, l.subtract(away.scale(0.35)));
+                    : !lids.isEmpty() ? onLid(l) : onRim(in, l.subtract(away.scale(0.35)));
             lightHand = lightHand == null ? lightTarget : lightHand.lerp(lightTarget, k);
             lightPos = lightHand.add(0, 0.1, 0);
         } else {
@@ -815,6 +841,27 @@ public final class ChestView {
             pile.wentOut = false;
             screen.throwOut();
         }
+    }
+
+    /** On top of the open lid, at its corner farthest {@code toward}: where a hand holds it open. */
+    private Vec3 onLid(Vec3 toward) {
+        Vec3 best = null;
+        for (AABB lid : List.of(lids.get(0), lids.get(lids.size() - 1))) {
+            AABB top = lid.deflate(0.06, 0, 0.06);
+            for (double x : new double[]{top.minX, top.maxX}) {
+                for (double z : new double[]{top.minZ, top.maxZ}) {
+                    Vec3 p = new Vec3(x, lid.maxY - 0.03, z);
+                    if (best == null || p.subtract(best).dot(toward) > 1e-6) best = p;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** A hand's place at a side of a shulker box's lid held up, halfway up it: {@code side} 1 the right, -1 the left. {@code open}: as it is all open. */
+    private Vec3 shulkerLid(int side, boolean open) {
+        double b = open ? 1 : blend(), a = Math.toRadians(ShulkerViewRenderer.TIP * b), low = (4 + ShulkerViewRenderer.LID.rise * b) / 16.0;
+        return at(blocks[0], side * 0.49, -0.5 + 0.5 * Math.cos(a), low + 0.5 * Math.sin(a));
     }
 
     /** The place on top of the walls farthest {@code toward}, for a hand to hold on to: not at the back, where the open lid stands. */
@@ -924,6 +971,9 @@ public final class ChestView {
         if (arms && hand != null && handAnchor != null) drawArm(ps, buffers, origin, handAnchor, hand, !armsSwapped);
         if (lightHand != null && lightAnchor != null) {
             if (arms) drawArm(ps, buffers, origin, lightAnchor, lightHand, armsSwapped);
+        }
+        // shortcut: a light in the hand that holds a shulker box's lid is not drawn (it lights all the same); draw it by the lid if missed
+        if (lightHand != null && lightAnchor != null && !holdsLid()) {
             // the light itself, held up at the fingertips; turned to the camera, which looks down on it
             boolean flat = !Mc.model(lightItem).solid();
             float size = flat ? 0.3f : 0.2f;

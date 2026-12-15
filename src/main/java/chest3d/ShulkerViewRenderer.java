@@ -23,12 +23,14 @@ import net.minecraft.world.phys.Vec3;
 final class ShulkerViewRenderer extends ShulkerBoxRenderer {
     /** How the lid opens. shortcut: one of these stays once chosen; the others go then. */
     enum Lid {
-        BACK(0), UP(20), HIGH(44);
+        BACK(0), UP(20), HIGH(44), HOLD(4);
         /** Pixels it comes up by. */
         final int rise;
         Lid(int rise) { this.rise = rise; }
     }
-    static Lid LID = Lid.valueOf(System.getProperty("chest3d.shulker.lid", "UP"));
+    static Lid LID = Lid.valueOf(System.getProperty("chest3d.shulker.lid", "HOLD"));
+    /** HOLD: degrees the lid held up is tipped back, about its bottom back edge: upright over the back wall, its inside to the camera. */
+    static final float TIP = 90;
     private final ModelPart lid, base;
 
     ShulkerViewRenderer(BlockEntityRendererProvider.Context context) {
@@ -69,6 +71,15 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
             poseStack.translate(0, -rim + 4 / 16f * open, 0.5f);
             poseStack.translate(0, 0.5f, 0);
             lid.yRot = 0;
+        } else if (LID == Lid.HOLD) {
+            // lifted by the player's hands at its sides, as far as the camera has come in: up, and tipped back over the box's back
+            open = view == ChestView.current ? view.blend() : open;
+            poseStack.translate(0.5f, 0, 0.5f);
+            poseStack.mulPose(Axis.YP.rotationDegrees(-view.facing.toYRot()));
+            poseStack.translate(0, (4 + LID.rise * open) / 16f, -0.5f);
+            poseStack.mulPose(Axis.XP.rotationDegrees(-TIP * open));
+            poseStack.translate(0, -4 / 16f + 0.5f, 0.5f);
+            lid.yRot = 0;
         } else {
             // as the game opens it, turning as it comes up; only higher up, out of the camera's way
             poseStack.translate(0.5f, 0.5f, 0.5f);
@@ -77,7 +88,7 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
         poseStack.scale(1, -1, -1);
         poseStack.translate(0, -1, 0);
         float up = 1 - (1 - open) * (1 - open) * (1 - open); // up early, out of the way of the camera coming in
-        lid.setPos(0, 24 - (LID == Lid.BACK ? 0 : LID.rise) * up, 0);
+        lid.setPos(0, 24 - (LID == Lid.BACK || LID == Lid.HOLD ? 0 : LID.rise) * up, 0);
         lid.render(poseStack, vc, view.lightAt(view.at(pos, 0, 0, rim + LID.rise / 16.0 * open), false), overlay);
         lid.yRot = 0;
         poseStack.popPose();
