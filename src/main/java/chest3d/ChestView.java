@@ -474,12 +474,27 @@ public final class ChestView {
         return true;
     }
 
+    /** The barrel last shut, and when: its block model is back only once the level has drawn its section anew. */
+    private static BlockPos[] shut = {};
+    private static long shutAt;
+
+    /** Whether the barrel at {@code pos} was shut so lately that the level may not draw its model yet (a few frames, longer in Minecraft 26). */
+    static boolean justShut(BlockPos pos) {
+        if (Util.getMillis() - shutAt > 500) return false;
+        for (BlockPos p : shut) if (p.equals(pos)) return true;
+        return false;
+    }
+
     /** 0 = the player's own camera, 1 = looking at the chest. Ends the view once it has closed. */
     float blend() {
         long now = Util.getMillis();
         float k = closedAt < 0 ? Math.min(1, (now - openedAt) / (float) OPEN_MS) : closeFrom * (1 - Math.min(1, (now - closedAt) / (float) CLOSE_MS));
         if (closedAt >= 0 && k <= 0 && current == this) {
             current = null;
+            if (storage == Storage.BARREL) {
+                shut = blocks;
+                shutAt = now;
+            }
             redraw();
         }
         return k * k * (3 - 2 * k);

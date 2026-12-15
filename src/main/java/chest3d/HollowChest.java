@@ -129,6 +129,19 @@ final class HollowChest {
         if (!seamE) q.face(up, false, 0, 1, 0, new float[][]{{ix1, y1, iz0}, {ix1, y1, iz1}, {x1, y1, iz1}, {x1, y1, iz0}});
     }
 
+    /** The whole box, as its model is: drawn by the renderer while the level does not draw the model yet. */
+    static void whole(Face[] f, PoseStack.Pose pose, VertexConsumer vc, int overlay, int light) {
+        for (Face face : f) {
+            Vector3f c = new Vector3f(face.b).add(face.d).sub(face.a), n = new Vector3f(face.b).sub(face.a).cross(new Vector3f(face.d).sub(face.a)).normalize();
+            if (n.dot(new Vector3f(face.a).sub(8, 8, 8)) < 0) n.negate(); // outward
+            Vector3f[] at = {face.a, face.b, c, face.d};
+            float[][] uv = {{face.au, face.av}, {face.bu, face.bv}, {face.bu + face.du - face.au, face.bv + face.dv - face.av}, {face.du, face.dv}};
+            for (int i = 0; i < 4; i++) {
+                Mc.vertex(vc, pose, at[i].x / 16, at[i].y / 16, at[i].z / 16, 255, 255, 255, 255, uv[i][0], uv[i][1], overlay, light, n.x, n.y, n.z);
+            }
+        }
+    }
+
     private record Quad(VertexConsumer vc, PoseStack.Pose pose, int overlay, ChestView view, Function<Vector3f, Vec3> world) {
         /** A quad with {@code tex}'s texture where it lies over that face (in the face's plane, or parallel to it). */
         void face(Face tex, boolean inside, float nx, float ny, float nz, float[][] corners) {
