@@ -34,8 +34,13 @@ final class BarrelViewRenderer implements BlockEntityRenderer<BarrelBlockEntity,
     public void submit(BlockEntityRenderState drawn, PoseStack ps, SubmitNodeCollector buffers, CameraRenderState camera) {
         BlockPos pos = drawn.blockPos;
         ChestView view = ChestView.at(pos);
-        if (view == null || view.storage != ChestView.Storage.BARREL) return;
         BlockState state = Minecraft.getInstance().level.getBlockState(pos);
+        if (view == null || view.storage != ChestView.Storage.BARREL) {
+            HollowChest.Face[] whole = ChestView.justShut(pos) ? HollowChest.faces(state, new Quaternionf()) : null;
+            if (whole != null) Mc.draw(ps, buffers, RenderTypes.entityCutout(Mc.atlas(state)), (pose, vc) -> HollowChest.whole(whole, pose, vc,
+                    OverlayTexture.NO_OVERLAY, Mc.lightAt(Minecraft.getInstance().level, pos.above())));
+            return;
+        }
         // The hollow box is open at its top: one open at its front is that box lying on its back.
         Quaternionf turn = view.open().getRotation();
         HollowChest.Face[] faces = HollowChest.faces(state, new Quaternionf(turn).conjugate());

@@ -76,6 +76,8 @@ neoForge {
             systemProperty 'chest3d.demo.mods', providers.gradleProperty('chest3d_mods').getOrElse('false')
             // -Pchest3d_iron=true: only Iron Chests' chests (run-demo/mods), their items at each size to choose from
             systemProperty 'chest3d.demo.iron', providers.gradleProperty('chest3d_iron').getOrElse('false')
+            // -Pchest3d_shulker=true: only the shulker box: opening, open, closing
+            systemProperty 'chest3d.demo.shulker', providers.gradleProperty('chest3d_shulker').getOrElse('false')
             systemProperty 'chest3d.demo.film', providers.gradleProperty('chest3d_film').getOrElse('')
         }
 

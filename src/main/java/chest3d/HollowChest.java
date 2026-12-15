@@ -129,6 +129,55 @@ final class HollowChest {
         if (!seamE) q.face(up, false, 0, 1, 0, new float[][]{{ix1, y1, iz0}, {ix1, y1, iz1}, {x1, y1, iz1}, {x1, y1, iz0}});
     }
 
+    /**
+     * A shulker box base's teeth: on each side the middle half of the wall stands {@code y0..y1}, over walls that end at
+     * {@code y0}, as the game's base does (its side texture is cut out beside them). Pixels of a 16 px box.
+     */
+    static void teeth(Face[] f, float y0, float y1, float wall, PoseStack.Pose pose, VertexConsumer vc, int overlay, ChestView view,
+                      Function<Vector3f, Vec3> world) {
+        Quad q = new Quad(vc, pose, overlay, view, world);
+        Face[] sides = {f[2], f[5], f[3], f[4]}; // north, then on round the box as (x, z) -> (16 - z, x) turns it
+        float w = wall;
+        float[][][] quads = { // the north tooth: outside, inside, top, its two ends
+                {{4, y0, 0}, {4, y1, 0}, {12, y1, 0}, {12, y0, 0}, {0, 0, -1}},
+                {{4, y0, w}, {12, y0, w}, {12, y1, w}, {4, y1, w}, {0, 0, 1}},
+                {{4, y1, 0}, {4, y1, w}, {12, y1, w}, {12, y1, 0}, {0, 1, 0}},
+                {{4, y0, 0}, {4, y0, w}, {4, y1, w}, {4, y1, 0}, {-1, 0, 0}},
+                {{12, y0, 0}, {12, y1, 0}, {12, y1, w}, {12, y0, w}, {1, 0, 0}}};
+        for (int k = 0; k < 4; k++) {
+            for (int i = 0; i < quads.length; i++) {
+                float[][] c = new float[4][];
+                for (int j = 0; j < 4; j++) c[j] = turn(quads[i][j], k, 16);
+                float[] n = turn(quads[i][4], k, 0);
+                q.face(i == 2 ? f[1] : sides[k], i == 1, n[0], n[1], n[2], c);
+            }
+        }
+    }
+
+    /** The whole box, as its model is: drawn by the renderer while the level does not draw the model yet. */
+    static void whole(Face[] f, PoseStack.Pose pose, VertexConsumer vc, int overlay, int light) {
+        for (Face face : f) {
+            Vector3f c = new Vector3f(face.b).add(face.d).sub(face.a), n = new Vector3f(face.b).sub(face.a).cross(new Vector3f(face.d).sub(face.a)).normalize();
+            if (n.dot(new Vector3f(face.a).sub(8, 8, 8)) < 0) n.negate(); // outward
+            Vector3f[] at = {face.a, face.b, c, face.d};
+            float[][] uv = {{face.au, face.av}, {face.bu, face.bv}, {face.bu + face.du - face.au, face.bv + face.dv - face.av}, {face.du, face.dv}};
+            for (int i = 0; i < 4; i++) {
+                Mc.vertex(vc, pose, at[i].x / 16, at[i].y / 16, at[i].z / 16, 255, 255, 255, 255, uv[i][0], uv[i][1], overlay, light, n.x, n.y, n.z);
+            }
+        }
+    }
+
+    /** {@code p} turned {@code k} quarters about the box's upright middle line: (x, z) -> (size - z, x) each. */
+    private static float[] turn(float[] p, int k, float size) {
+        float x = p[0], z = p[2];
+        for (int i = 0; i < k; i++) {
+            float t = x;
+            x = size - z;
+            z = t;
+        }
+        return new float[]{x, p[1], z};
+    }
+
     private record Quad(VertexConsumer vc, PoseStack.Pose pose, int overlay, ChestView view, Function<Vector3f, Vec3> world) {
         /** A quad with {@code tex}'s texture where it lies over that face (in the face's plane, or parallel to it). */
         void face(Face tex, boolean inside, float nx, float ny, float nz, float[][] corners) {
