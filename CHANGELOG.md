@@ -4,6 +4,7 @@
 
 - On Minecraft 26.4 other mods' chests open in the world too: Lootr's, Upgraded Iron Chests' and the like. Storages of more than 108 slots keep their own screen.
 - Fixed: opened from the side, a hand holding the lid jumped across the chest for a moment.
+- Fixed: in Lootr's chests, and others of their own kind, the items showed only after a second.
 
 ## 1.2.0
 
