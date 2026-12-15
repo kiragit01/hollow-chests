@@ -240,6 +240,7 @@ final class Demo {
         pullTest();
         plainTest();
         switchesTest();
+        sortTest();
         plan.add(() -> ChestView.showBoxes = true);
         scene("5_gear_boxes", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
         scene("7_heap", "38.5 -60 2.5 180 40", new BlockPos(38, -60, 0), -1);
@@ -329,6 +330,72 @@ final class Demo {
 
     /** A kind of storage turned off in the settings, or a block named there, keeps its usual screen; on again, the world's view. */
     @SuppressWarnings("unchecked")
+    /** The sort key: the items glide into rows by kind; the slots stay as they were. On a chest of its own, its layout is not looked at again. */
+    private static void sortTest() {
+        BlockPos at = new BlockPos(140, -60, 0);
+        Object[] goods = {Items.DIAMOND, 9, Items.APPLE, 5, Items.IRON_PICKAXE, 1, Items.OAK_LOG, 30, Items.BREAD, 6, Items.EMERALD, 3, Items.COBBLESTONE, 64,
+                Items.REDSTONE, 12, Items.GOLDEN_SWORD, 1};
+        cmd("fill 137 -60 -3 143 -56 5 air");
+        cmd("setblock 140 -60 0 chest[facing=south]");
+        Object[] many = new Object[2 * 20];
+        for (int i = 0; i < 20; i++) { // the kinds mixed up over the slots
+            many[2 * i] = goods[2 * (i * 4 % (goods.length / 2))];
+            many[2 * i + 1] = goods[2 * (i * 4 % (goods.length / 2)) + 1];
+        }
+        DemoFilms.put("140 -60 0", 1, many);
+        open("140.5 -60 2.5 180 40", at);
+        wait(60);
+        shot("8_unsorted");
+        List<String> before = new ArrayList<>();
+        double[] mixed = {0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("sort test: the 3D screen did not open");
+                return;
+            }
+            for (int i = 0; i < 27; i++) before.add(screen.getMenu().getSlot(i).getItem().toString());
+            mixed[0] = kinApart(screen.view().pile.bodies);
+            screen.keyPressed(Platform.keyOf(Chest3D.SORT).getValue(), 0, 0);
+            check(screen.view().pile.sorting(), "sort test: the key sets the items going");
+        });
+        wait(80);
+        shot("8_sorted");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            ChestView view = screen.view();
+            List<String> after = new ArrayList<>();
+            for (int i = 0; i < 27; i++) after.add(screen.getMenu().getSlot(i).getItem().toString());
+            check(before.equals(after), "sort test: the slots are as they were");
+            net.minecraft.world.phys.AABB in = view.interior().inflate(0.03, 0.4, 0.03);
+            int out = 0;
+            for (Pile.Body body : view.pile.bodies) if (body != null && !in.contains(body.pos)) out++;
+            double sorted = kinApart(view.pile.bodies);
+            check(!view.pile.sorting() && out == 0 && sorted < mixed[0] * 0.8, "sort test: they lie in the chest by kind (those of a kind "
+                    + Math.round(sorted * 100) + "% as far apart as any two, " + Math.round(mixed[0] * 100) + "% before; " + out + " out of it)");
+        });
+        plan.add(() -> Minecraft.getInstance().player.closeContainer());
+        wait(10);
+    }
+
+        /** How far apart the items of a kind lie, on the whole, for how far apart any two do. */
+    private static double kinApart(Pile.Body[] bodies) {
+        int kin = 0, all = 0;
+        double kinSum = 0, allSum = 0;
+        for (int i = 0; i < bodies.length; i++) {
+            for (int j = i + 1; bodies[i] != null && j < bodies.length; j++) {
+                if (bodies[j] == null) continue;
+                double apart = bodies[j].pos.distanceTo(bodies[i].pos);
+                all++;
+                allSum += apart;
+                if (bodies[j].item == bodies[i].item) {
+                    kin++;
+                    kinSum += apart;
+                }
+            }
+        }
+        return kin == 0 ? 1 : kinSum / kin / (allSum / all);
+    }
+
     private static void switchesTest() {
         java.util.function.Consumer<Boolean> barrels = on -> Chest3DConfig.BARRELS.set(on);
         Object[][] cases = {{barrels, "", new BlockPos(48, -60, 0), "48.5 -60 2.5 180 40", "barrels off"},

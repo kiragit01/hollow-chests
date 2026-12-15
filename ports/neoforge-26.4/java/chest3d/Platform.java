@@ -20,8 +20,8 @@ final class Platform {
         return ModList.get().isLoaded(mod);
     }
 
-    static KeyMapping turnKey() {
-        return new KeyMapping("key." + Rummage.MODID + ".turn", KeyConflictContext.GUI, InputConstants.Type.KEYBOARD, InputConstants.KEY_R, KEYS);
+    static KeyMapping key(String name, int code) {
+        return new KeyMapping("key." + Rummage.MODID + "." + name, KeyConflictContext.GUI, InputConstants.Type.KEYBOARD, code, KEYS);
     }
 
     static InputConstants.Key keyOf(KeyMapping mapping) {

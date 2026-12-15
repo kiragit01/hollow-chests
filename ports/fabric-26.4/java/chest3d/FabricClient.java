@@ -12,6 +12,7 @@ public final class FabricClient implements ClientModInitializer {
     public void onInitializeClient() {
         Chest3DConfig.load();
         KeyMappingHelper.registerKeyMapping(Chest3D.TURN);
+        KeyMappingHelper.registerKeyMapping(Chest3D.SORT);
         BarrelModel.register();
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (level.isClientSide()) Chest3D.used(hit.getBlockPos());

@@ -35,8 +35,8 @@ final class Platform {
         return ModList.get().isLoaded(mod);
     }
 
-    static KeyMapping turnKey() {
-        return new KeyMapping("key." + Rummage.MODID + ".turn", KeyConflictContext.GUI, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, "key.categories." + Rummage.MODID);
+    static KeyMapping key(String name, int code) {
+        return new KeyMapping("key." + Rummage.MODID + "." + name, KeyConflictContext.GUI, InputConstants.Type.KEYSYM, code, "key.categories." + Rummage.MODID);
     }
 
     static InputConstants.Key keyOf(KeyMapping mapping) {

@@ -813,9 +813,60 @@ final class Pile {
         return best;
     }
 
+    /** Since when the items go to their places laid out anew ({@link #sort}); 0: they do not. */
+    private long sortedAt;
+    static final long SORT_MS = 900;
+
+    /**
+     * The items laid out anew, by kind, in rows from the back (the cells' order); square to the chest. Each glides to
+     * its place through the others, then lies there among them again. Only how they lie: the slots stay as they are.
+     */
+    void sort(ChestView view) {
+        if (!Chest3DConfig.PHYSICS.get() || held != null || flying != null) return; // without physics they lie by their slots already
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < bodies.length; i++) if (bodies[i] != null) order.add(i);
+        order.sort(java.util.Comparator.comparing((Integer i) -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(bodies[i].item).toString())
+                .thenComparing(i -> -bodies[i].stack.getCount()).thenComparing(i -> i));
+        // a grid over the floor as many as there are: in rows from the back, each from the viewer's left; the last one in the middle
+        AABB in = view.interior();
+        Direction front = view.facing, right = front.getCounterClockWise();
+        double w = Math.abs(right.getStepX()) * in.getXsize() + Math.abs(right.getStepZ()) * in.getZsize(),
+                d = Math.abs(front.getStepX()) * in.getXsize() + Math.abs(front.getStepZ()) * in.getZsize();
+        int n = order.size(), cols = Mth.clamp((int) Math.round(Math.sqrt(n * w / d)), 1, n), rows = (n + cols - 1) / cols;
+        Vec3 c = in.getCenter();
+        for (int k = 0; k < n; k++) {
+            Body b = bodies[order.get(k)];
+            int row = k / cols, col = k % cols, inRow = row == rows - 1 ? n - row * cols : cols;
+            double u = (col - (inRow - 1) / 2.0) * w / cols, v = (row - (rows - 1) / 2.0) * d / rows;
+            Vec3 at = c.add(right.getStepX() * u + front.getStepX() * v, 0, right.getStepZ() * u + front.getStepZ() * v);
+            Rigid.Body r = b.rigid;
+            r.goalRot.rotationY(Math.toRadians(180 - view.facing.toYRot()));
+            r.goal = r.goalRot.transform(new Vector3d(r.com)).add(at.x, in.minY + b.look.half() + 0.002, at.z);
+            r.ghost = true;
+            r.wake();
+        }
+        sortedAt = Util.getMillis();
+    }
+
+    /** For the demo: whether the items are on their way to the places {@link #sort} gave them. */
+    boolean sorting() {
+        return sortedAt != 0;
+    }
+
     /** Moves everything on by {@code dt} seconds. */
     void step(ChestView view, float dt, boolean physics) {
         AABB in = view.interior();
+        if (sortedAt != 0 && Util.getMillis() - sortedAt > SORT_MS) { // there: among the others again
+            sortedAt = 0;
+            for (Body b : bodies) {
+                if (b == null || b.rigid.goal == null) continue;
+                b.rigid.goal = null;
+                b.rigid.ghost = false;
+                b.rigid.vel.zero();
+                b.rigid.spin.zero();
+                b.rigid.wake();
+            }
+        }
         if (!physics) for (int i = 0; i < bodies.length; i++) if (bodies[i] != null) settle(bodies[i], view.cellCenter(i), dt, in);
         world.step(dt);
         for (Body b : bodies) if (b != null) b.update();

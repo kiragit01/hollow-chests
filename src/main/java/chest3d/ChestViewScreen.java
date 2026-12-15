@@ -158,6 +158,10 @@ final class ChestViewScreen extends VanillaScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (Mc.matches(Chest3D.SORT, keyCode, scanCode) && !turning) {
+            view.pile.sort(view);
+            return true;
+        }
         if (!Mc.matches(Chest3D.TURN, keyCode, scanCode)) return super.keyPressed(keyCode, scanCode, modifiers);
         if (!turning && view.carriedPos != null) {
             turning = true;
