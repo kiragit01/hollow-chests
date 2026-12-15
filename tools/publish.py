@@ -50,11 +50,18 @@ def inner_version(jar):
                     return found.group(1)
 
 
-def versions(token):
-    """CurseForge's own names of game versions, loaders, Java and sides, by their numbers (it takes the numbers)."""
-    request = urllib.request.Request(f"{SITE}/api/game/versions", headers={"X-Api-Token": token, "User-Agent": "upload-script"})
+def get(path, token):
+    request = urllib.request.Request(f"{SITE}/api/game/{path}", headers={"X-Api-Token": token, "User-Agent": "upload-script"})
     with urllib.request.urlopen(request, timeout=60) as answer:
         return json.load(answer)
+
+
+def versions(token):
+    """CurseForge's own names of game versions, loaders, Java and sides, by their numbers (it takes the numbers): those
+    of Minecraft's kinds only. One name is there more than once (26.4 of other games or plugins too): the wrong one is refused."""
+    kinds = {t["id"] for t in get("version-types", token)
+             if t["slug"].startswith("minecraft") or t["slug"] in ("modloader", "java", "environment")}
+    return [v for v in get("versions", token) if v["gameVersionTypeID"] in kinds]
 
 
 def version_ids(build, known):
