@@ -130,8 +130,6 @@ public final class ChestView {
     final int slots;
     /** Slots a block: 27, or another mod's larger chest's (Iron Chests: 45 to 108). */
     final int perBlock;
-    /** How items are drawn in a chest of more than 27 slots: their size by (27 / slots) to this power. shortcut: one stays once chosen. */
-    static double crowdPower = Double.parseDouble(System.getProperty("chest3d.iron", "0.25"));
     final Pile pile;
 
     Vec3 camPos = Vec3.ZERO;
@@ -251,9 +249,26 @@ public final class ChestView {
         } else {
             return null;
         }
+        if (!wanted(storage, state)) return null;
         for (BlockPos block : blocks) if (!ModStorages.shown(level, block, facing)) return null;
         int perBlock = blocks.length == 1 && level.getBlockEntity(pos) instanceof net.minecraft.world.Container c ? Math.max(27, c.getContainerSize()) : 27;
         return new ChestView(blocks, storage, facing, side, menu, perBlock);
+    }
+
+    /** Whether the settings have this kind of storage, and this block, opened in the world. */
+    private static boolean wanted(Storage storage, BlockState state) {
+        String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), mod = id.substring(0, id.indexOf(':'));
+        for (String no : Chest3DConfig.EXCLUDED.get().split(",")) {
+            String n = no.trim();
+            if (!n.isEmpty() && (n.equals(id) || n.equals(mod))) return false;
+        }
+        if (!mod.equals("minecraft") && !Chest3DConfig.OTHER_MODS.get()) return false;
+        return switch (storage) {
+            case CHEST -> Chest3DConfig.CHESTS.get();
+            case ENDER -> Chest3DConfig.ENDER_CHESTS.get();
+            case BARREL -> Chest3DConfig.BARRELS.get();
+            case SHULKER -> Chest3DConfig.SHULKER_BOXES.get();
+        };
     }
 
     /** The view this block is drawn by: the own open chest's, or another player's ({@link Onlooker}); null: none. */
@@ -335,7 +350,8 @@ public final class ChestView {
 
     /** How much smaller than in a chest of 27 its items are drawn. */
     float crowding() {
-        return perBlock <= 27 ? 1 : (float) Math.pow(27.0 / perBlock, crowdPower);
+        // a little smaller up to 81 slots (Iron Chests' iron and gold ones); more so past that, to lie side by side (diamond)
+        return perBlock <= 27 ? 1 : (float) Math.pow(27.0 / perBlock, perBlock > 81 ? 0.5 : 0.25);
     }
 
     private boolean inInterior(Vec3 p, double margin) {

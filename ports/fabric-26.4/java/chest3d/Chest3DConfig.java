@@ -64,6 +64,12 @@ public final class Chest3DConfig {
     public static final Value<Double> TOOL_SCALE = size("toolScale", 1, 0.5, 2, "The size of tools and weapons, as a part of the item size (0.5 to 2).");
     public static final Value<Double> ARMOR_SCALE = size("armorScale", 1, 0.5, 2, "The size of armor and shields, as a part of the item size (0.5 to 2).");
     public static final Value<Double> BLOCK_SCALE = size("blockScale", 1, 0.5, 2, "The size of blocks, as a part of the item size (0.5 to 2).");
+    public static final Value<Boolean> CHESTS = flag("chests", true, "Open chests and trapped chests in the world. Off: their usual screen.");
+    public static final Value<Boolean> ENDER_CHESTS = flag("enderChests", true, "Open ender chests in the world. Off: their usual screen.");
+    public static final Value<Boolean> BARRELS = flag("barrels", true, "Open barrels in the world. Off: their usual screen.");
+    public static final Value<Boolean> SHULKER_BOXES = flag("shulkerBoxes", true, "Open shulker boxes in the world. Off: their usual screen.");
+    public static final Value<Boolean> OTHER_MODS = flag("otherMods", true, "Open other mods' chests and barrels in the world. Off: their usual screen.");
+    public static final Value<String> EXCLUDED = new Value<>("excluded", "Blocks that keep their usual screen, by id or by mod, comma separated: e.g. lootr, quark:oak_chest.", "", s -> s);
 
     private Chest3DConfig() {}
 

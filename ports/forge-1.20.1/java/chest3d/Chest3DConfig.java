@@ -35,6 +35,25 @@ public final class Chest3DConfig {
             .comment("The size of blocks, as a part of the item size.")
             .defineInRange("blockScale", 1.0, 0.5, 2.0);
 
+    public static final ForgeConfigSpec.BooleanValue CHESTS = BUILDER
+            .comment("Open chests and trapped chests in the world. Off: their usual screen.")
+            .define("chests", true);
+    public static final ForgeConfigSpec.BooleanValue ENDER_CHESTS = BUILDER
+            .comment("Open ender chests in the world. Off: their usual screen.")
+            .define("enderChests", true);
+    public static final ForgeConfigSpec.BooleanValue BARRELS = BUILDER
+            .comment("Open barrels in the world. Off: their usual screen.")
+            .define("barrels", true);
+    public static final ForgeConfigSpec.BooleanValue SHULKER_BOXES = BUILDER
+            .comment("Open shulker boxes in the world. Off: their usual screen.")
+            .define("shulkerBoxes", true);
+    public static final ForgeConfigSpec.BooleanValue OTHER_MODS = BUILDER
+            .comment("Open other mods' chests and barrels in the world. Off: their usual screen.")
+            .define("otherMods", true);
+    public static final ForgeConfigSpec.ConfigValue<String> EXCLUDED = BUILDER
+            .comment("Blocks that keep their usual screen, by id or by mod, comma separated: e.g. lootr, quark:oak_chest.")
+            .define("excluded", "");
+
     static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private Chest3DConfig() {}

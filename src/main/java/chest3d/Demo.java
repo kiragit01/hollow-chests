@@ -231,6 +231,7 @@ final class Demo {
         scene("6_full_hover", "32.5 -60 2.5 180 40", new BlockPos(32, -60, 0), ON_TOP); // the light spot, on what lies under the hovered item
         pullTest();
         plainTest();
+        switchesTest();
         plan.add(() -> ChestView.showBoxes = true);
         scene("5_gear_boxes", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
         scene("7_heap", "38.5 -60 2.5 180 40", new BlockPos(38, -60, 0), -1);
@@ -318,6 +319,33 @@ final class Demo {
         finish();
     }
 
+    /** A kind of storage turned off in the settings, or a block named there, keeps its usual screen; on again, the world's view. */
+    @SuppressWarnings("unchecked")
+    private static void switchesTest() {
+        java.util.function.Consumer<Boolean> barrels = on -> Chest3DConfig.BARRELS.set(on);
+        Object[][] cases = {{barrels, "", new BlockPos(48, -60, 0), "48.5 -60 2.5 180 40", "barrels off"},
+                {null, "minecraft:chest", SINGLE, "0.5 -60 2.5 180 40", "minecraft:chest excluded"},
+                {null, "minecraft", new BlockPos(56, -60, 0), "56.5 -60 2.5 180 40", "the game's own excluded"}};
+        for (Object[] c : cases) {
+            plan.add(() -> {
+                if (c[0] != null) ((java.util.function.Consumer<Boolean>) c[0]).accept(false);
+                Chest3DConfig.EXCLUDED.set((String) c[1]);
+            });
+            open((String) c[3], (BlockPos) c[2]);
+            plan.add(() -> check(!(Minecraft.getInstance().screen instanceof ChestViewScreen) && Minecraft.getInstance().screen != null,
+                    "switches: " + c[4] + ", the usual screen (" + Minecraft.getInstance().screen + ")"));
+            closeChest();
+            plan.add(() -> {
+                if (c[0] != null) ((java.util.function.Consumer<Boolean>) c[0]).accept(true);
+                Chest3DConfig.EXCLUDED.set("");
+            });
+            open((String) c[3], (BlockPos) c[2]);
+            plan.add(() -> check(Minecraft.getInstance().screen instanceof ChestViewScreen, "switches: " + c[4] + " undone, in the world again"));
+            closeChest();
+            wait(30); // the camera back
+        }
+    }
+
     static void finish() {
         plan.add(() -> {
             Chest3D.LOGGER.info("[demo] finished, {} failure(s)", failures);
@@ -390,8 +418,7 @@ final class Demo {
     }
 
     /**
-     * gradlew runDemo -Pchest3d_iron=true: Iron Chests' chests, of 54 to 108 slots, nearly full, each with its items
-     * drawn at each size there is to choose from (ChestView.crowdPower).
+     * gradlew runDemo -Pchest3d_iron=true: Iron Chests' chests, of 54 to 108 slots, nearly full (run-demo/mods).
      */
     private static void iron() {
         Item[] kinds = {Items.DIAMOND, Items.IRON_INGOT, Items.OAK_LOG, Items.APPLE, Items.REDSTONE, Items.IRON_SWORD, Items.BREAD, Items.COBBLESTONE,
@@ -410,12 +437,9 @@ final class Demo {
             }
             DemoFilms.put(x + " -60 30", 1, pairs);
         }
-        for (double power : new double[]{0, 0.25, 0.5}) {
-            plan.add(() -> ChestView.crowdPower = power);
-            for (int c = 0; c < chests.length; c++) {
-                int x = 72 + 6 * c;
-                scene("ic_" + chests[c] + "_" + (int) (power * 100), x + 0.5 + " -60 32.5 180 40", new BlockPos(x, -60, 30), -1);
-            }
+        for (int c = 0; c < chests.length; c++) {
+            int x = 72 + 6 * c;
+            scene("ic_" + chests[c], x + 0.5 + " -60 32.5 180 40", new BlockPos(x, -60, 30), -1);
         }
         finish();
     }
