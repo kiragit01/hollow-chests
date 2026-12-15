@@ -1,5 +1,6 @@
 package chest3d;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
@@ -158,26 +159,27 @@ final class ChestViewScreen extends VanillaScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        // Ctrl+F: what is typed then is looked for, till Esc (Enter: the typing ends, what is found stays shown)
+        // Ctrl+F: what is typed then is looked for, till Esc (Enter: the typing ends, what is found stays shown). The keys by
+        // the game's names: their numbers are others in Minecraft 26.
         if (searching) {
             switch (keyCode) {
-                case 256 -> { // Esc
+                case InputConstants.KEY_ESCAPE -> {
                     searching = false;
                     view.search = "";
                 }
-                case 257, 335 -> searching = false; // Enter
-                case 259 -> { // Backspace
+                case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> searching = false;
+                case InputConstants.KEY_BACKSPACE -> {
                     if (!view.search.isEmpty()) view.search = view.search.substring(0, view.search.length() - 1);
                 }
                 default -> {}
             }
             return true; // the rest are letters: no key's own deed
         }
-        if (keyCode == 70 && (modifiers & (2 | 8)) != 0) { // Ctrl+F (Cmd+F on a Mac)
+        if (keyCode == InputConstants.KEY_F && (modifiers & InputConstants.MOD_CONTROL) != 0) {
             searching = true;
             return true;
         }
-        if (keyCode == 256 && !view.search.isEmpty()) { // Esc: what was found is let go first, then the chest
+        if (keyCode == InputConstants.KEY_ESCAPE && !view.search.isEmpty()) { // what was found is let go first, then the chest
             view.search = "";
             return true;
         }

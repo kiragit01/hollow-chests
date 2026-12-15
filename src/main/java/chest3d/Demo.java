@@ -346,12 +346,13 @@ final class Demo {
                 return;
             }
             for (int i = 0; i < 27; i++) items[0] += screen.getMenu().getSlot(i).getItem().getCount();
-            screen.keyPressed(70, 0, 2);
-            for (char c : "qdia".toCharArray()) {
-                screen.keyPressed(Character.toUpperCase(c), 0, 0);
+            screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_F, 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL);
+            int drop = Platform.keyOf(Minecraft.getInstance().options.keyDrop).getValue();
+            for (char c : "qqqq".toCharArray()) { // the drop key, typed
+                screen.keyPressed(drop, 0, 0);
                 screen.charTyped(c, 0);
             }
-            for (int i = 0; i < 4; i++) screen.keyPressed(259, 0, 0); // Backspace, all of it
+            for (int i = 0; i < 4; i++) screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE, 0, 0); // all of it
             for (char c : "dia".toCharArray()) screen.charTyped(c, 0);
         });
         wait(30);
@@ -366,11 +367,12 @@ final class Demo {
             }
             check(view.search.equals("dia") && found == 3 && kept == items[0], "search test: \"" + view.search + "\" typed, " + found
                     + " stacks found (the diamonds, the diamond sword), " + (items[0] - kept) + " items dropped by the keys");
-            screen.keyPressed(256, 0, 0);
+            screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
             check(Minecraft.getInstance().screen == screen && view.search.isEmpty(), "search test: Esc lets go of the search, the chest stays open");
-            screen.keyPressed(256, 0, 0);
-            check(Minecraft.getInstance().screen != screen, "search test: Esc again shuts the chest");
+            screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
         });
+        wait(5); // (on 26 the screen goes in the next frame)
+        plan.add(() -> check(!(Minecraft.getInstance().screen instanceof ChestViewScreen), "search test: Esc again shuts the chest"));
         wait(10);
     }
 
