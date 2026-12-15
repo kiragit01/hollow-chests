@@ -26,4 +26,9 @@ final class ModStorages {
     static boolean lidded(Level level, BlockPos pos) {
         return false;
     }
+
+    /** Another mod's chest of glass: none here (see shown). */
+    static boolean glass(Level level, BlockPos pos) {
+        return false;
+    }
 }

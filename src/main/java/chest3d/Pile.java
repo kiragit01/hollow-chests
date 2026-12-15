@@ -457,7 +457,6 @@ final class Pile {
     }
 
     /** What one last left in the chest whose first block is {@code first}, as remembered here; null: nothing. */
-    @Nullable
     static Layouts.Saved[] remembered(BlockPos first) {
         return REMEMBERED.get(key(first));
     }
