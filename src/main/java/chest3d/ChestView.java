@@ -767,7 +767,7 @@ public final class ChestView {
         Vec3 handTarget;
         if (held == null) {
             handTarget = this.side ? new Vec3(in.getCenter().x, in.minY + 0.1, in.getCenter().z).subtract(l.scale(ex)).subtract(away.scale(ez + 0.12))
-                    : onRim(in, l.add(away).scale(-1));
+                    : !lids.isEmpty() ? onLid(l.scale(-1)) : onRim(in, l.add(away).scale(-1));
         } else {
             Vec3 back = handAnchor.subtract(held).multiply(1, 0, 1).normalize();
             handTarget = held.add(back.scale(carriedTarget != null ? 0.1 : 0.15)).add(0, carriedTarget != null ? 0.03 : 0.08, 0);
@@ -793,7 +793,7 @@ public final class ChestView {
         if (lightEmission > 0) {
             // holding on to the rim on the other hand's side, off the floor's view; before the upper corner of a box open at its front
             Vec3 lightTarget = this.side ? new Vec3(in.getCenter().x, in.maxY - 0.1, in.getCenter().z).add(l.scale(ex)).subtract(away.scale(ez + 0.25))
-                    : onRim(in, l.subtract(away.scale(0.35)));
+                    : !lids.isEmpty() ? onLid(l) : onRim(in, l.subtract(away.scale(0.35)));
             lightHand = lightHand == null ? lightTarget : lightHand.lerp(lightTarget, k);
             lightPos = lightHand.add(0, 0.1, 0);
         } else {
@@ -824,6 +824,21 @@ public final class ChestView {
             pile.wentOut = false;
             screen.throwOut();
         }
+    }
+
+    /** On top of the open lid, at its corner farthest {@code toward}: where a hand holds it open. */
+    private Vec3 onLid(Vec3 toward) {
+        Vec3 best = null;
+        for (AABB lid : List.of(lids.get(0), lids.get(lids.size() - 1))) {
+            AABB top = lid.deflate(0.06, 0, 0.06);
+            for (double x : new double[]{top.minX, top.maxX}) {
+                for (double z : new double[]{top.minZ, top.maxZ}) {
+                    Vec3 p = new Vec3(x, lid.maxY - 0.03, z);
+                    if (best == null || p.subtract(best).dot(toward) > 1e-6) best = p;
+                }
+            }
+        }
+        return best;
     }
 
     /** The place on top of the walls farthest {@code toward}, for a hand to hold on to: not at the back, where the open lid stands. */

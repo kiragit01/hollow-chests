@@ -6,7 +6,7 @@
 - Fixed: Lootr's chests showed a black hole when opened.
 - Fixed: on 26.4 a barrel was gone for a moment after it was shut.
 - On a server with the mod, the way you laid out a chest is kept by the server: other players see it the same, also after a restart.
-- The hands hold on to the chest's top edge, the torch hand too, and the arm reaching in goes over the wall instead of through it (opened from the side, a double chest).
+- The free hand, and the one with a torch, hold the open lid at its top, off the inventory; the arm reaching in goes over the wall instead of through it (opened from the side, a double chest).
 
 ## 1.1.1
 
