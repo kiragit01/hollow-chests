@@ -25,13 +25,23 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
     private record Box(RenderType type, HollowChest.Face[] faces, float[] lo, float[] hi) {}
 
     private final BlockEntityRenderer<T> original;
+    /**
+     * The box by the chest's facing, found with the lid shut: the moving lid, open, could be taken for part of it, and
+     * the box come out wrong or not at all (frames without it).
+     */
+    private final java.util.Map<Direction, Box> boxes = new java.util.EnumMap<>(Direction.class);
+    /** The box's glass color (RGB), when its floor is mostly see-through (Iron Chests' crystal chest); -1 none; null: not looked at yet. */
+    @Nullable private Integer glass;
+    private static final net.minecraft.resources.ResourceLocation WHITE = Stacks.id("textures/white.png");
 
     ModChestRenderer(BlockEntityRenderer<T> original) {
         this.original = original;
     }
 
     boolean hasBox(T chest, Direction facing) {
-        return box(record(chest, 0, 0, 0), facing, new ArrayList<>()) != null;
+        Box box = boxes.get(facing);
+        if (box == null && (box = box(record(chest, 0, 0, 0), facing, new ArrayList<>())) != null) boxes.put(facing, box);
+        return box != null;
     }
 
     private Tape record(T chest, float partialTick, int light, int overlay) {
@@ -79,6 +89,121 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
         return new Box(lowQuads.get(0).type(), faces, lo, hi);
     }
 
+    /**
+     * Whether the quad is of something the mod draws inside its chest itself, of another kind than the chest is drawn
+     * with (Iron Chests' crystal chest: its items): left out, the items lie there in the world.
+     */
+    /**
+     * The color of a box of glass: one whose floor's texture is mostly see-through; its opaque pixels' average. -1: not glass.
+     * The texture is the one its kind names (as it prints itself: no other way into it): a sprite of an atlas (the
+     * game's chests' atlas, Iron Chests' are there), or a texture of its own read from the resources.
+     */
+    private static int glass(Box box) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("texture\\[Optional\\[([a-z0-9_.-]+:[a-z0-9_./-]+)\\]").matcher(box.type.toString());
+        net.minecraft.resources.ResourceLocation at = m.find() ? net.minecraft.resources.ResourceLocation.tryParse(m.group(1)) : null;
+        if (at == null) return -1;
+        HollowChest.Face f = box.faces[0];
+        float u0 = Math.min(f.au(), Math.min(f.bu(), f.du())), u1 = Math.max(f.au(), Math.max(f.bu(), f.du())),
+                v0 = Math.min(f.av(), Math.min(f.bv(), f.dv())), v1 = Math.max(f.av(), Math.max(f.bv(), f.dv()));
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        try {
+            if (at.getPath().startsWith("textures/atlas/")) {
+                // the atlas's sprites: its one map (by type: its name is not the same in every game), read as images of their own
+                net.minecraft.client.renderer.texture.TextureAtlas atlas = mc.getModelManager().getAtlas(at);
+                for (java.lang.reflect.Field field : net.minecraft.client.renderer.texture.TextureAtlas.class.getDeclaredFields()) {
+                    if (!java.util.Map.class.isAssignableFrom(field.getType()) || java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                    field.setAccessible(true);
+                    for (Object o : ((java.util.Map<?, ?>) field.get(atlas)).values()) {
+                        if (!(o instanceof net.minecraft.client.renderer.texture.TextureAtlasSprite sprite)
+                                || u0 < sprite.getU0() - 1e-4f || u1 > sprite.getU1() + 1e-4f || v0 < sprite.getV0() - 1e-4f || v1 > sprite.getV1() + 1e-4f) continue;
+                        net.minecraft.resources.ResourceLocation name = sprite.contents().name();
+                        var resource = mc.getResourceManager().getResource(net.minecraft.resources.ResourceLocation.tryParse(name.getNamespace() + ":textures/" + name.getPath() + ".png"));
+                        if (resource.isEmpty()) return -1;
+                        float du = sprite.getU1() - sprite.getU0(), dv = sprite.getV1() - sprite.getV0();
+                        try (java.io.InputStream in = resource.get().open(); com.mojang.blaze3d.platform.NativeImage image = com.mojang.blaze3d.platform.NativeImage.read(in)) {
+                            return glass(image, (u0 - sprite.getU0()) / du, (u1 - sprite.getU0()) / du, (v0 - sprite.getV0()) / dv, (v1 - sprite.getV0()) / dv);
+                        }
+                    }
+                }
+                return -1;
+            }
+            var resource = mc.getResourceManager().getResource(at);
+            if (resource.isEmpty()) return -1;
+            try (java.io.InputStream in = resource.get().open(); com.mojang.blaze3d.platform.NativeImage image = com.mojang.blaze3d.platform.NativeImage.read(in)) {
+                return glass(image, u0, u1, v0, v1);
+            }
+        } catch (java.io.IOException | ReflectiveOperationException | RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** The glass color of the image's part {@code u0..u1, v0..v1} (from 0 to 1 over it), as above. */
+    private static int glass(com.mojang.blaze3d.platform.NativeImage image, float u0, float u1, float v0, float v1) {
+        long r = 0, g = 0, b = 0, solid = 0, all = 0;
+        for (int y = (int) (v0 * image.getHeight()); y < Math.min(image.getHeight(), Math.ceil(v1 * image.getHeight())); y++) {
+            for (int x = (int) (u0 * image.getWidth()); x < Math.min(image.getWidth(), Math.ceil(u1 * image.getWidth())); x++) {
+                int abgr = image.getPixelRGBA(x, y);
+                all++;
+                if ((abgr >>> 24) < 128) continue;
+                solid++;
+                r += abgr & 0xff;
+                g += abgr >> 8 & 0xff;
+                b += abgr >> 16 & 0xff;
+            }
+        }
+        if (all == 0 || solid == 0 || solid > all * 0.7) return -1;
+        return (int) (r / solid) << 16 | (int) (g / solid) << 8 | (int) (b / solid);
+    }
+
+    /** Behind a glass box's floor and inner walls: the floor in its color, solid; the walls tinted glass. Pixels of the box, as it faces +z. */
+    private static void backing(Box box, int rgb, float wall, float floorY, PoseStack.Pose pose, MultiBufferSource buffers, int overlay, int light) {
+        int r = rgb >> 16 & 0xff, g = rgb >> 8 & 0xff, b = rgb & 0xff;
+        float x0 = box.lo[0] + wall, x1 = box.hi[0] - wall, z0 = box.lo[2] + wall, z1 = box.hi[2] - wall, y0 = floorY - 0.02f, y1 = box.hi[1], e = 0.02f;
+        var floor = buffers.getBuffer(RenderType.entitySolid(WHITE));
+        quad(floor, pose, new float[][]{{x0, y0, z0}, {x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}}, lighter(r), lighter(g), lighter(b), 255, overlay, light, 0, 1, 0);
+        var walls = buffers.getBuffer(RenderType.entityTranslucent(WHITE));
+        int a = 110;
+        quad(walls, pose, new float[][]{{x0, y0, z0 - e}, {x1, y0, z0 - e}, {x1, y1, z0 - e}, {x0, y1, z0 - e}}, r, g, b, a, overlay, light, 0, 0, 1);
+        quad(walls, pose, new float[][]{{x0, y0, z1 + e}, {x0, y1, z1 + e}, {x1, y1, z1 + e}, {x1, y0, z1 + e}}, r, g, b, a, overlay, light, 0, 0, -1);
+        quad(walls, pose, new float[][]{{x0 - e, y0, z0}, {x0 - e, y1, z0}, {x0 - e, y1, z1}, {x0 - e, y0, z1}}, r, g, b, a, overlay, light, 1, 0, 0);
+        quad(walls, pose, new float[][]{{x1 + e, y0, z0}, {x1 + e, y0, z1}, {x1 + e, y1, z1}, {x1 + e, y1, z0}}, r, g, b, a, overlay, light, -1, 0, 0);
+    }
+
+    /** The floor's: the glass's own color is that of its edges, darker than the glass shows. */
+    private static int lighter(int c) {
+        return Math.min(255, c * 7 / 10 + 60);
+    }
+
+    private static void quad(com.mojang.blaze3d.vertex.VertexConsumer vc, PoseStack.Pose pose, float[][] corners, int r, int g, int b, int a, int overlay, int light,
+                             float nx, float ny, float nz) {
+        for (float[] c : corners) Mc.vertex(vc, pose, c[0] / 16, c[1] / 16, c[2] / 16, r, g, b, a, 0.5f, 0.5f, overlay, light, nx, ny, nz);
+    }
+
+    /** Whether the quad is one of the box's own faces: in its kind, on its sides (not the lid, wherever that is). */
+    private static boolean ofBox(Tape.Quad quad, Direction facing, Box box) {
+        if (quad.type() != box.type) return false;
+        float[][] corners = new float[4][];
+        double turn = Math.toRadians(facing.toYRot());
+        for (int i = 0; i < 4; i++) {
+            float[] at = quad.corners()[i].at;
+            Vector3f p = new Vector3f(at[0] - 0.5f, at[1], at[2] - 0.5f).rotateY((float) turn).mul(16).add(8, 0, 8);
+            for (int k = 0; k < 3; k++) if (p.get(k) < box.lo[k] - 1e-3f || p.get(k) > box.hi[k] + 1e-3f) return false;
+            corners[i] = new float[]{p.x, p.y, p.z};
+        }
+        return onSide(corners, box.lo, box.hi);
+    }
+
+    private static boolean shownInside(Tape.Quad quad, Direction facing, Box box) {
+        if (quad.type() == box.type) return false;
+        double turn = Math.toRadians(facing.toYRot());
+        for (Tape.Corner corner : quad.corners()) {
+            float[] at = corner.at;
+            Vector3f p = new Vector3f(at[0] - 0.5f, at[1], at[2] - 0.5f).rotateY((float) turn).mul(16).add(8, 0, 8);
+            if (p.x < box.lo[0] - 0.1 || p.x > box.hi[0] + 0.1 || p.z < box.lo[2] - 0.1 || p.z > box.hi[2] + 0.1 || p.y < box.lo[1] - 0.1 || p.y > box.hi[1] + 6) return false;
+        }
+        return true;
+    }
+
     private static boolean onSide(float[][] quad, float[] lo, float[] hi) {
         for (int k = 0; k < 3; k++) {
             boolean low = true, high = true;
@@ -99,9 +224,10 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
             original.render(chest, partialTick, ps, buffers, light, overlay);
             return;
         }
-        List<Tape.Quad> rest = new ArrayList<>();
-        Box box = box(record(chest, partialTick, light, overlay), view.facing, rest);
-        for (Tape.Quad quad : rest) quad.draw(ps.last(), buffers);
+        Box box = hasBox(chest, view.facing) ? boxes.get(view.facing) : null;
+        for (Tape.Quad quad : record(chest, partialTick, light, overlay).quads) {
+            if (box == null || !ofBox(quad, view.facing, box) && !shownInside(quad, view.facing, box)) quad.draw(ps.last(), buffers);
+        }
         if (box != null) {
             ps.pushPose();
             ps.translate(0.5F, 0.5F, 0.5F);
@@ -109,6 +235,8 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
             ps.translate(-0.5F, -0.5F, -0.5F);
             HollowChest.render(box.faces, box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2], view.storage.walls, view.storage.floorPx, true,
                     ps.last(), buffers.getBuffer(box.type), overlay, view, at -> view.at(pos, at.x / 16 - 0.5, at.z / 16 - 0.5, at.y / 16));
+            if (glass == null) glass = glass(box);
+            if (glass >= 0) backing(box, glass, view.storage.walls, view.storage.floorPx, ps.last(), buffers, overlay, view.lightAt(view.at(pos, 0, 0, 0.3), true));
             ps.popPose();
         }
         view.renderContents(pos, ps, buffers);

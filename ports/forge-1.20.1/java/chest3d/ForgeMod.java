@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class ForgeMod {
     private static final String VERSION = "1";
     /** Optional: neither side has to have the mod. */
-    static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(Stacks.id("main"), () -> VERSION,
+    static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(Stacks.id("main_2"), () -> VERSION, // a new name (1.2.0: up to 108 slots): an older one is missing to it, no mismatch
             NetworkRegistry.acceptMissingOr(VERSION), NetworkRegistry.acceptMissingOr(VERSION));
 
     public ForgeMod() {

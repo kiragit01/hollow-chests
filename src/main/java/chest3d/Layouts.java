@@ -32,15 +32,15 @@ final class Layouts {
     private final Map<Long, Saved[]> chests = new LinkedHashMap<>();
 
     /** What a player in the chest reports of it: {@code filled} as {@link Rummage.Report}'s, the places with what lies there. */
-    void keep(BlockPos pos, int slots, long filled, List<Rummage.Place> places, List<ItemStack> stacks) {
+    void keep(BlockPos pos, int slots, java.util.BitSet filled, List<Rummage.Place> places, List<ItemStack> stacks) {
         Saved[] saved = chests.remove(pos.asLong());
         if (saved == null || saved.length != slots) saved = new Saved[slots];
-        for (int i = 0; i < slots; i++) if ((filled >> i & 1) == 0) saved[i] = null;
+        for (int i = 0; i < slots; i++) if (!filled.get(i)) saved[i] = null;
         for (int i = 0; i < places.size(); i++) {
             Rummage.Place p = places.get(i);
             if (p.slot() >= 0 && !stacks.get(i).isEmpty()) saved[p.slot()] = new Saved(stacks.get(i).getItem(), p.size(), p.at(), new Quaterniond(p.rot()), p.still());
         }
-        if (filled << 1 == 0) return; // nothing lies there (the last bit is the hand's)
+        if (filled.get(0, slots).isEmpty()) return; // nothing lies there
         chests.put(pos.asLong(), saved);
         Iterator<Long> oldest = chests.keySet().iterator();
         if (chests.size() > MOST) {

@@ -41,7 +41,7 @@ final class Onlooker {
         final int player;
         final ChestView view;
         /** By slot; the last one: in the hand. */
-        final Piece[] pieces = new Piece[55];
+        final Piece[] pieces = new Piece[Rummage.MOST + 1];
         @Nullable Vec3 hand, handTo;
         long heard = Util.getMillis(), shut = -1, moved = heard;
 
@@ -72,17 +72,17 @@ final class Onlooker {
     // ---- the own chest, told of
 
     /** What was last told, by slot (the last one: the hand's); whose view it was. */
-    private static final Rummage.Place[] told = new Rummage.Place[55];
-    private static final ItemStack[] toldStacks = new ItemStack[55];
+    private static final Rummage.Place[] told = new Rummage.Place[Rummage.MOST + 1];
+    private static final ItemStack[] toldStacks = new ItemStack[Rummage.MOST + 1];
     @Nullable private static ChestView tellingOf;
     @Nullable private static Vec3 toldHand;
-    private static long toldFilled;
+    private static java.util.BitSet toldFilled = new java.util.BitSet();
     private static int ticks;
 
     /** Asks the server how the items of a chest just opened were left; false: there is nobody to ask. */
     static boolean ask(ChestView view) {
         if (!Platform.serverHears()) return false;
-        Platform.tellServer(new Rummage.Report(view.blocks[0], view.facing, true, true, false, 0, null, List.of()));
+        Platform.tellServer(new Rummage.Report(view.blocks[0], view.facing, true, true, false, new java.util.BitSet(), null, List.of()));
         return true;
     }
 
@@ -94,7 +94,7 @@ final class Onlooker {
             return;
         }
         if (tellingOf != null && tellingOf != view) {
-            Platform.tellServer(new Rummage.Report(tellingOf.blocks[0], tellingOf.facing, false, false, false, 0, null, List.of()));
+            Platform.tellServer(new Rummage.Report(tellingOf.blocks[0], tellingOf.facing, false, false, false, new java.util.BitSet(), null, List.of()));
             tellingOf = null;
         }
         if (view == null || !view.pile.answered) return; // (told with nobody near too: the server keeps how the items lie)
@@ -103,7 +103,7 @@ final class Onlooker {
         tellingOf = view;
         Vec3 origin = Vec3.atLowerCornerOf(view.blocks[0]);
         List<Rummage.Place> places = new ArrayList<>();
-        long filled = 0;
+        java.util.BitSet filled = new java.util.BitSet();
         for (int i = 0; i < told.length; i++) {
             boolean inHand = i == told.length - 1;
             Pile.Body b = inHand ? view.pile.flying != null ? view.pile.flying : view.pile.parked ? null : view.pile.held : i < view.slots ? view.pile.bodies[i] : null;
@@ -111,7 +111,7 @@ final class Onlooker {
                 told[i] = null;
                 continue;
             }
-            if (!inHand) filled |= 1L << i;
+            if (!inHand) filled.set(i);
             ItemStack stack = inHand ? view.menu.getCarried() : view.menu.getSlot(i).getItem();
             Rummage.Place now = new Rummage.Place(inHand ? -1 : i, b.look.size(), b.pos.subtract(origin), new Quaternionf(b.rigid.rot), b.rigid.asleep), was = told[i];
             if (!whole && was != null && was.size() == now.size() && was.still() == now.still() && was.at().distanceToSqr(now.at()) < 1e-6 && Math.abs(was.rot().dot(now.rot())) > 0.99995f
@@ -120,9 +120,9 @@ final class Onlooker {
             toldStacks[i] = stack.copy();
             places.add(now);
         }
-        if (told[told.length - 1] != null) filled |= 1L << 63; // the hand has something (no chest has a 64th slot)
+        if (told[told.length - 1] != null) filled.set(Rummage.MOST); // the hand has something
         Vec3 hand = view.reaching() == null ? null : view.reaching().subtract(origin);
-        if (!whole && places.isEmpty() && filled == toldFilled && (hand == null || toldHand != null && hand.distanceToSqr(toldHand) < 1e-5)) return;
+        if (!whole && places.isEmpty() && filled.equals(toldFilled) && (hand == null || toldHand != null && hand.distanceToSqr(toldHand) < 1e-5)) return;
         toldHand = hand;
         toldFilled = filled;
         Platform.tellServer(new Rummage.Report(view.blocks[0], view.facing, true, false, Chest3DConfig.PHYSICS.get(), filled, hand, places));
@@ -154,11 +154,11 @@ final class Onlooker {
         seen.heard = Util.getMillis();
         Vec3 origin = Vec3.atLowerCornerOf(r.pos());
         seen.handTo = r.hand() == null ? null : origin.add(r.hand());
-        for (int i = 0; i < seen.pieces.length; i++) if ((r.filled() >> (i == 54 ? 63 : i) & 1) == 0) seen.pieces[i] = null;
+        for (int i = 0; i < seen.pieces.length; i++) if (!r.filled().get(i)) seen.pieces[i] = null;
         for (int i = 0; i < Math.min(r.places().size(), shown.stacks().size()); i++) {
             Rummage.Place p = r.places().get(i);
             ItemStack stack = shown.stacks().get(i);
-            int slot = p.slot() < 0 ? 54 : p.slot();
+            int slot = p.slot() < 0 ? Rummage.MOST : p.slot();
             if (slot >= seen.pieces.length || stack.isEmpty()) continue; // (a drag's preview: not in the slot yet)
             Piece piece = seen.pieces[slot];
             Vec3 to = origin.add(p.at());
@@ -213,8 +213,8 @@ final class Onlooker {
             seen.move();
             for (int i = 0; i < seen.pieces.length; i++) {
                 Piece p = seen.pieces[i];
-                if (p == null || i < 54 && seen.view != view) continue;
-                Vec3 at = i < 54 ? p.at.add(0, i * 7 % 54 * 0.00025, 0) : p.at;
+                if (p == null || i < Rummage.MOST && seen.view != view) continue;
+                Vec3 at = i < Rummage.MOST ? p.at.add(0, i * 7 % 54 * 0.00025, 0) : p.at;
                 view.drawItem(ps, buffers, view.lightAt(at, view.inBox(at)), p.stack, p.look, at, origin, p.rot, i, -1);
             }
         }
@@ -223,21 +223,21 @@ final class Onlooker {
     /** For the demo: how many items are shown lying in another player's chest. */
     static int lying(BlockPos pos) {
         int n = 0;
-        for (Seen seen : SEEN.values()) if (seen.view.shows(pos)) for (int i = 0; i < 54; i++) if (seen.pieces[i] != null) n++;
+        for (Seen seen : SEEN.values()) if (seen.view.shows(pos)) for (int i = 0; i < Rummage.MOST; i++) if (seen.pieces[i] != null) n++;
         return n;
     }
 
     /** For the demo: where each of them lies, by slot. */
     static Vec3[] places(BlockPos pos) {
-        Vec3[] places = new Vec3[54];
-        for (Seen seen : SEEN.values()) if (seen.view.shows(pos)) for (int i = 0; i < 54; i++) if (seen.pieces[i] != null) places[i] = seen.pieces[i].to;
+        Vec3[] places = new Vec3[Rummage.MOST];
+        for (Seen seen : SEEN.values()) if (seen.view.shows(pos)) for (int i = 0; i < Rummage.MOST; i++) if (seen.pieces[i] != null) places[i] = seen.pieces[i].to;
         return places;
     }
 
     /** For the demo: where what its player carries is shown, or null. */
     @Nullable
     static Vec3 carried(BlockPos pos) {
-        for (Seen seen : SEEN.values()) if (seen.view.shows(pos) && seen.pieces[54] != null) return seen.pieces[54].at;
+        for (Seen seen : SEEN.values()) if (seen.view.shows(pos) && seen.pieces[Rummage.MOST] != null) return seen.pieces[Rummage.MOST].at;
         return null;
     }
 

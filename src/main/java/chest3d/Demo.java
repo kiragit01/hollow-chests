@@ -109,7 +109,15 @@ final class Demo {
 
     private static void openWorld(Minecraft mc) {
         if (!ROLE.isEmpty()) {
-            McDemo.connect("127.0.0.1:25599");
+            // the server's port as tools/together.sh has it, in the run's folder: each port's test its own, side by side
+            java.nio.file.Path port = java.nio.file.Path.of("server-port.txt");
+            String at = "25599";
+            try {
+                if (java.nio.file.Files.exists(port)) at = java.nio.file.Files.readString(port).trim();
+            } catch (java.io.IOException ignored) {
+                // the usual one
+            }
+            McDemo.connect("127.0.0.1:" + at);
             return;
         }
         McDemo.openWorld(WORLD);
@@ -441,6 +449,26 @@ final class Demo {
             int x = 72 + 6 * c;
             scene("ic_" + chests[c], x + 0.5 + " -60 32.5 180 40", new BlockPos(x, -60, 30), -1);
         }
+        // the box all along, opening and shutting (it was gone in frames where the moving lid was taken for part of it)
+        cmd("tp @p 84.5 -60 32.5 180 40");
+        wait(10);
+        plan.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            BlockPos at = new BlockPos(84, -60, 30);
+            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
+        });
+        for (int t = 0; t < 12; t++) shot("ic_opening_" + t);
+        wait(20);
+        plan.add(() -> Minecraft.getInstance().player.closeContainer());
+        for (int t = 0; t < 12; t++) shot("ic_closing_" + t);
+        wait(20);
+        // the server takes these chests' menus too: it answers at once how the items lie, as it keeps them
+        open("84.5 -60 32.5 180 40", new BlockPos(84, -60, 30));
+        plan.add(() -> {
+            ChestView view = ChestView.current;
+            check(view != null && view.pile.answered, "iron: the server answers for a chest of 108 slots");
+        });
+        closeChest();
         finish();
     }
 

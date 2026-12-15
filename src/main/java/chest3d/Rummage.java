@@ -2,6 +2,7 @@ package chest3d;
 
 import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -29,7 +30,8 @@ import org.joml.Quaternionf;
  */
 public final class Rummage {
     static final String MODID = "hollowchests"; // here: Chest3D is the client's
-    private static final int MOST = 54;
+    /** The most slots a chest has (Iron Chests' largest); bit {@code MOST} of the filled ones is the hand's. */
+    static final int MOST = 108;
     /** How far off a player is shown it, and how far from the block its user can be (blocks). */
     private static final double SEEN_FROM = 48, REACH = 12;
 
@@ -54,14 +56,14 @@ public final class Rummage {
      * {@code ask}: only to be told how the items lie there, just opened. {@code laid}: they lie as the player has laid them, to be kept
      * for the next one (and not in rows, physics off).
      */
-    record Report(BlockPos pos, Direction facing, boolean open, boolean ask, boolean laid, long filled, @Nullable Vec3 hand, List<Place> places) {
+    record Report(BlockPos pos, Direction facing, boolean open, boolean ask, boolean laid, BitSet filled, @Nullable Vec3 hand, List<Place> places) {
         void write(FriendlyByteBuf b) {
             b.writeBlockPos(pos);
             b.writeEnum(facing);
             b.writeBoolean(open);
             b.writeBoolean(ask);
             b.writeBoolean(laid);
-            b.writeLong(filled);
+            b.writeFixedBitSet(filled, MOST + 1);
             b.writeNullable(hand, (o, v) -> o.writeVector3f(v.toVector3f()));
             b.writeVarInt(places.size());
             for (Place p : places) Place.write(b, p);
@@ -71,7 +73,7 @@ public final class Rummage {
             BlockPos pos = b.readBlockPos();
             Direction facing = b.readEnum(Direction.class);
             boolean open = b.readBoolean(), ask = b.readBoolean(), laid = b.readBoolean();
-            long filled = b.readLong();
+            BitSet filled = b.readFixedBitSet(MOST + 1);
             Vec3 hand = b.readNullable(i -> new Vec3(i.readVector3f()));
             int n = b.readVarInt();
             if (n < 0 || n > MOST + 1) throw new DecoderException("too many items of a chest: " + n);
@@ -115,7 +117,7 @@ public final class Rummage {
         if (!r.sound() || r.pos.distToCenterSqr(player.position()) > REACH * REACH) return;
         List<Place> places = new ArrayList<>();
         List<ItemStack> stacks = new ArrayList<>();
-        long filled = 0;
+        BitSet filled = new BitSet();
         if (r.open) {
             AbstractContainerMenu menu = player.containerMenu;
             if (player.isSpectator() || !isOf(menu, player, r.pos)) return;
@@ -125,11 +127,11 @@ public final class Rummage {
             LayoutData kept = LayoutData.of(player.serverLevel());
             if (r.ask) {
                 if (!own) kept.layouts.tell(r.pos, places, stacks);
-                Wire.tell(player, new Shown(player.getId(), new Report(r.pos, r.facing, true, true, false, 0, null, places), stacks));
+                Wire.tell(player, new Shown(player.getId(), new Report(r.pos, r.facing, true, true, false, new BitSet(), null, places), stacks));
                 return;
             }
-            for (int i = 0; i < slots; i++) if (menu.getSlot(i).hasItem()) filled |= r.filled & 1L << i;
-            if (!menu.getCarried().isEmpty()) filled |= r.filled & 1L << 63;
+            for (int i = 0; i < slots; i++) if (menu.getSlot(i).hasItem() && r.filled.get(i)) filled.set(i);
+            if (!menu.getCarried().isEmpty() && r.filled.get(MOST)) filled.set(MOST);
             for (Place p : r.places) {
                 if (p.slot >= slots) continue;
                 places.add(p);
@@ -152,9 +154,11 @@ public final class Rummage {
 
     /** Whether the menu is of the storage block at {@code pos}, and not of something else shown as a chest (another's inventory, a server's own menu). */
     private static boolean isOf(AbstractContainerMenu menu, ServerPlayer player, BlockPos pos) {
-        if (!(menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu) || !menu.stillValid(player)) return false;
+        if (menu.slots.isEmpty() || !menu.stillValid(player)) return false;
         BlockEntity block = player.level().getBlockEntity(pos);
         Container container = menu.getSlot(0).container;
+        // another mod's menu (Iron Chests') only of its block's own container, its slots first
+        if (!(menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu)) return block instanceof Container own && container == own && menu.slots.size() - 36 == own.getContainerSize();
         return block != null && (container == block || container instanceof CompoundContainer both && block instanceof Container half && both.contains(half)
                 || container instanceof PlayerEnderChestContainer ender && block instanceof EnderChestBlockEntity chest && ender.isActiveChest(chest));
     }

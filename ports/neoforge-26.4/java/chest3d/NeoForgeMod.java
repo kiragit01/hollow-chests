@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 @Mod(Rummage.MODID)
 public final class NeoForgeMod {
     record ReportPayload(Rummage.Report report) implements CustomPacketPayload {
-        static final Type<ReportPayload> TYPE = new Type<>(Stacks.id("report"));
+        static final Type<ReportPayload> TYPE = new Type<>(Stacks.id("report_2"));
         static final StreamCodec<RegistryFriendlyByteBuf, ReportPayload> CODEC = StreamCodec.of((b, p) -> p.report.write(b), b -> new ReportPayload(Rummage.Report.read(b)));
 
         @Override
@@ -22,7 +22,7 @@ public final class NeoForgeMod {
     }
 
     record ShownPayload(Rummage.Shown shown) implements CustomPacketPayload {
-        static final Type<ShownPayload> TYPE = new Type<>(Stacks.id("shown"));
+        static final Type<ShownPayload> TYPE = new Type<>(Stacks.id("shown_2"));
         static final StreamCodec<RegistryFriendlyByteBuf, ShownPayload> CODEC = StreamCodec.of((b, p) -> p.shown.write(b), b -> new ShownPayload(Rummage.Shown.read(b)));
 
         @Override

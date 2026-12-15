@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# tools/together.sh [port, as fabric-1.21.1; without: the mod's own]
+# tools/together.sh [port, as fabric-1.21.1; without: the mod's own]; SERVER_PORT=25600: the server's (25599), to run beside another
 # Two clients, Alice and Bob, on a dedicated server (run/): she rummages in storages, he checks that he sees it and
 # films it (run-bob/film, run-bob/screenshots). The results are the "[demo]" lines printed at the end.
 set -u
 cd "$(dirname "$0")/.."
-root=$PWD port=${1:-}
+root=$PWD port=${1:-} at=${SERVER_PORT:-25599}
 gradle() { if [ -z "$port" ]; then "$root/gradlew" -p "$root" "$1" --console=plain; else "$root/gradlew" -p "$root/ports" ":$port:$1" --console=plain; fi; }
 [ -z "$port" ] || cd "ports/$port"
 mkdir -p run run-alice run-bob
 echo "eula=true" > run/eula.txt
 rm -rf run/world
-printf 'online-mode=false\nserver-port=25599\nlevel-type=minecraft\\:flat\nspawn-protection=0\ndifficulty=peaceful\ngenerate-structures=false\nview-distance=6\nallow-flight=true\n' > run/server.properties
+printf "online-mode=false\nserver-port=$at\n"'level-type=minecraft\\:flat\nspawn-protection=0\ndifficulty=peaceful\ngenerate-structures=false\nview-distance=6\nallow-flight=true\n' > run/server.properties
+echo "$at" > run-alice/server-port.txt
+echo "$at" > run-bob/server-port.txt
 python -I - <<'P'
 import hashlib, json, uuid
 def offline(name):
