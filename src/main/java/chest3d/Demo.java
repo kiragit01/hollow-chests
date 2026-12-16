@@ -262,6 +262,7 @@ final class Demo {
         scene("9_barrel_side_full", "60.5 -60 2.5 180 40", new BlockPos(60, -60, 0), -1);
         plan.add(Demo::scaleTest);
         scene("9_shulker", "56.5 -60 2.5 180 40", new BlockPos(56, -60, 0), -1);
+        shulkerLidTest();
         plan.add(() -> Chest3DConfig.ITEM_SCALE.set(2.2)); // everything larger than it is by default, in heaps
         scene("8_big_single", "0.5 -60 2.5 180 40", SINGLE, -1);
         scene("8_big_gear", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
@@ -355,6 +356,32 @@ final class Demo {
                 + Math.round(deepest[0] * 1000) + " mm)"));
     }
 
+    /** Carried to a shulker box's lid held up over it, an item stays down by the box: up at the lid it would seem to lie on it. */
+    private static void shulkerLidTest() {
+        BlockPos box = new BlockPos(56, -60, 0);
+        open("56.5 -60 2.5 180 40", box);
+        wait(25);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("shulker lid test: the 3D screen did not open");
+                return;
+            }
+            take(screen, Items.CHORUS_FRUIT);
+            pointAt(screen.view().at(box, 0.2, 0.5, (16 + ShulkerViewRenderer.LIFT) / 16.0 - 0.15)); // the lid's front, up there
+        });
+        wait(10);
+        shot("9_shulker_carried_at_lid");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            Vec3 at = screen.view().carriedPos;
+            check(at != null && at.y < box.getY() + (4 + ShulkerViewRenderer.LIFT) / 16.0 - 0.2 && Math.abs(at.x - box.getX() - 0.5) < 0.45
+                            && Math.abs(at.z - box.getZ() - 0.5) < 0.45, "shulker lid test: carried to the lid held up, the item stays down over the box (at " + at + ")");
+            click(screen, screen.view().interior().getCenter()); // back in
+        });
+        wait(10);
+        closeChest();
+    }
+
     /**
      * gradlew runDemo -Pchest3d_shulker=true: the shulker box opening, open, an item pointed at, closing; and seen from
      * beside it, by the player's own eyes, open.
@@ -384,6 +411,7 @@ final class Demo {
             closeChest();
             plan.add(() -> ChestView.iconShot = false);
         }
+        shulkerLidTest();
         finish();
     }
 
