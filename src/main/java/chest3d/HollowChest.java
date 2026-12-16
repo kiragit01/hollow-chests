@@ -162,24 +162,28 @@ final class HollowChest {
 
     /**
      * A shulker box's lid lifted {@code lift} pixels: the notches in its sides' lower band (where the base's teeth go
-     * when shut, see-through in its texture) filled, as the band above them looks. {@code f}: the lid's faces, shut.
+     * when shut) as notches, {@code wall} deep, not holes: their back as the band above them looks, their top and ends
+     * in the lid's top's texture. {@code f}: the lid's faces, shut.
      */
-    static void notches(Face[] f, float lift, PoseStack.Pose pose, VertexConsumer vc, int overlay, ChestView view, Function<Vector3f, Vec3> world) {
+    static void notches(Face[] f, float lift, float wall, PoseStack.Pose pose, VertexConsumer vc, int overlay, ChestView view, Function<Vector3f, Vec3> world) {
         Quad q = new Quad(vc, pose, overlay, view, world);
-        Vector3f up = new Vector3f(0, lift - 4, 0); // a point of the notch is drawn as the one 4 px above it on the shut lid
-        Face[] sides = new Face[4];
+        Vector3f up = new Vector3f(0, lift - 4, 0); // a point of the back is drawn as the one 4 px above it on the shut lid
         int[] of = {2, 5, 3, 4}; // north, then on round the box as (x, z) -> (16 - z, x) turns it
+        float y0 = 4 + lift, y1 = 8 + lift, w = wall;
+        float[][][] quads = { // the north notch: its back, top and two ends, each facing into it
+                {{4, y0, w}, {4, y1, w}, {12, y1, w}, {12, y0, w}, {0, 0, -1}},
+                {{4, y1, 0}, {12, y1, 0}, {12, y1, w}, {4, y1, w}, {0, -1, 0}},
+                {{4, y0, 0}, {4, y1, 0}, {4, y1, w}, {4, y0, w}, {1, 0, 0}},
+                {{12, y0, 0}, {12, y0, w}, {12, y1, w}, {12, y1, 0}, {-1, 0, 0}}};
         for (int k = 0; k < 4; k++) {
             Face s = f[of[k]];
-            sides[k] = new Face(new Vector3f(s.a).add(up), new Vector3f(s.b).add(up), new Vector3f(s.d).add(up), s.au, s.av, s.bu, s.bv, s.du, s.dv);
-        }
-        float y0 = 4 + lift, y1 = 8 + lift;
-        float[][] north = {{4, y0, 0}, {4, y1, 0}, {12, y1, 0}, {12, y0, 0}, {0, 0, -1}};
-        for (int k = 0; k < 4; k++) {
-            float[][] c = new float[4][];
-            for (int j = 0; j < 4; j++) c[j] = turn(north[j], k, 16);
-            float[] n = turn(north[4], k, 0);
-            q.face(sides[k], false, n[0], n[1], n[2], c);
+            Face back = new Face(new Vector3f(s.a).add(up), new Vector3f(s.b).add(up), new Vector3f(s.d).add(up), s.au, s.av, s.bu, s.bv, s.du, s.dv);
+            for (int i = 0; i < quads.length; i++) {
+                float[][] c = new float[4][];
+                for (int j = 0; j < 4; j++) c[j] = turn(quads[i][j], k, 16);
+                float[] n = turn(quads[i][4], k, 0);
+                q.face(i == 0 ? back : f[1], false, n[0], n[1], n[2], c);
+            }
         }
     }
 
