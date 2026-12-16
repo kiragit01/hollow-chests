@@ -75,6 +75,7 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
         lid.yRot = 0;
         lid.render(poseStack, vc, view.lightAt(view.at(pos, 0, 0, (16 + LIFT * open) / 16.0), false), overlay);
         poseStack.popPose();
+        if (open > 0) HollowChest.notches(HollowChest.faces(lid.cubes.get(0), true), LIFT * open, poseStack.last(), vc, overlay, view, world);
 
         view.renderContents(pos, poseStack, buffers);
     }

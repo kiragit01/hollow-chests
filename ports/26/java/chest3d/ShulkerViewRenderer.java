@@ -66,6 +66,8 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
         ps.translate(0, -1, 0);
         buffers.submitModelPart(lid, ps, id.renderType(RenderTypes::entityCutout), view.lightAt(view.at(pos, 0, 0, (16 + LIFT * open) / 16.0), false), OverlayTexture.NO_OVERLAY, sprite);
         ps.popPose();
+        if (open > 0) Mc.draw(ps, buffers, id.renderType(RenderTypes::entityCutout), (pose, vc) -> HollowChest.notches(HollowChest.faces(lid.cubes.get(0), true), LIFT * open, pose,
+                sprite.wrap(vc), OverlayTexture.NO_OVERLAY, view, world));
 
         view.renderContents(pos, ps, buffers);
     }

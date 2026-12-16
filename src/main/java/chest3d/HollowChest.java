@@ -154,8 +154,32 @@ final class HollowChest {
                 float[][] c = new float[4][];
                 for (int j = 0; j < 4; j++) c[j] = turn(quads[i][j], k, 16);
                 float[] n = turn(quads[i][4], k, 0);
-                q.face(i == 2 ? f[1] : sides[k], i == 1, n[0], n[1], n[2], c);
+                // the top and the ends in the top's texture: a side's, across them, is one column of it, see-through where the lid's notch is
+                q.face(i == 2 || i >= 3 ? f[1] : sides[k], i == 1, n[0], n[1], n[2], c);
             }
+        }
+    }
+
+    /**
+     * A shulker box's lid lifted {@code lift} pixels: the notches in its sides' lower band (where the base's teeth go
+     * when shut, see-through in its texture) filled, as the band above them looks. {@code f}: the lid's faces, shut.
+     */
+    static void notches(Face[] f, float lift, PoseStack.Pose pose, VertexConsumer vc, int overlay, ChestView view, Function<Vector3f, Vec3> world) {
+        Quad q = new Quad(vc, pose, overlay, view, world);
+        Vector3f up = new Vector3f(0, lift - 4, 0); // a point of the notch is drawn as the one 4 px above it on the shut lid
+        Face[] sides = new Face[4];
+        int[] of = {2, 5, 3, 4}; // north, then on round the box as (x, z) -> (16 - z, x) turns it
+        for (int k = 0; k < 4; k++) {
+            Face s = f[of[k]];
+            sides[k] = new Face(new Vector3f(s.a).add(up), new Vector3f(s.b).add(up), new Vector3f(s.d).add(up), s.au, s.av, s.bu, s.bv, s.du, s.dv);
+        }
+        float y0 = 4 + lift, y1 = 8 + lift;
+        float[][] north = {{4, y0, 0}, {4, y1, 0}, {12, y1, 0}, {12, y0, 0}, {0, 0, -1}};
+        for (int k = 0; k < 4; k++) {
+            float[][] c = new float[4][];
+            for (int j = 0; j < 4; j++) c[j] = turn(north[j], k, 16);
+            float[] n = turn(north[4], k, 0);
+            q.face(sides[k], false, n[0], n[1], n[2], c);
         }
     }
 
