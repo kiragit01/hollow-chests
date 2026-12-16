@@ -45,11 +45,13 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
         BlockPos pos = state.blockPos;
         ChestView view = ChestView.at(pos);
         if (view == null) {
+            // shut by the hand a moment ago: the game's lid comes down only once the server tells, it is not to come up again
+            if (ChestView.justShut(pos)) state.open = 0;
             super.submit(state, ps, buffers, camera);
             return;
         }
         float open = 1 - state.open; // as vanilla
-        open = 1 - open * open * open;
+        open = view == ChestView.current && view.lifts ? view.lid() : 1 - open * open * open; // or as the hand lifts it (ChestView#lid)
         ModelPart model = models.select(state.type), lid = model.getChild("lid"), lock = model.getChild("lock");
         SpriteId id = Sheets.chooseSprite(state.material, state.type);
         TextureAtlasSprite sprite = sprites.get(id);

@@ -233,4 +233,9 @@ final class Mc {
     static void drawBox(PoseStack ps, MultiBufferSource buffers, double x, double y, double z) {
         LevelRenderer.renderLineBox(ps, buffers.getBuffer(RenderType.lines()), -x, -y, -z, x, y, z, 1, 1, 0, 1);
     }
+    /** The sound of something hitting {@code state}'s block, at {@code at}: as loud and high as given, times the block's own. */
+    static void hit(net.minecraft.client.multiplayer.ClientLevel level, BlockState state, net.minecraft.world.phys.Vec3 at, float volume, float pitch) {
+        net.minecraft.world.level.block.SoundType type = state.getSoundType();
+        level.playLocalSound(at.x, at.y, at.z, type.getHitSound(), net.minecraft.sounds.SoundSource.BLOCKS, volume * type.getVolume(), pitch * type.getPitch(), false);
+    }
 }

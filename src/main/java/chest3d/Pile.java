@@ -857,12 +857,9 @@ final class Pile {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         net.minecraft.world.level.block.Block block = net.minecraft.world.level.block.Block.byItem(b.item);
-        net.minecraft.world.level.block.SoundType type = (block != net.minecraft.world.level.block.Blocks.AIR ? block.defaultBlockState()
-                : mc.level.getBlockState(view.blocks[0])).getSoundType();
         float volume = (float) Mth.clamp(speed / 5, 0.08, 0.45), pitch = (float) Mth.clamp(0.95 / Math.sqrt(Math.max(0.3, b.look.size())), 0.7, 1.5)
                 * (0.92f + random.nextFloat() * 0.16f);
-        mc.level.playLocalSound(b.pos.x, b.pos.y, b.pos.z, type.getHitSound(), net.minecraft.sounds.SoundSource.BLOCKS, volume * type.getVolume(),
-                pitch * type.getPitch(), false);
+        Mc.hit(mc.level, block != net.minecraft.world.level.block.Blocks.AIR ? block.defaultBlockState() : mc.level.getBlockState(view.blocks[0]), b.pos, volume, pitch);
     }
 
     /** Without physics: slides to its cell, falls to the floor, lies flat; in nothing's way. */

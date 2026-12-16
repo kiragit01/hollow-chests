@@ -241,4 +241,10 @@ final class Mc {
     static void drawBox(PoseStack ps, SubmitNodeCollector buffers, double x, double y, double z) {
         buffers.submitShapeOutline(ps, net.minecraft.world.phys.shapes.Shapes.create(-x, -y, -z, x, y, z), RenderTypes.lines(), 0xFFFFFF00, 2, true);
     }
+    /** The sound of something hitting {@code state}'s block, at {@code at}: as loud and high as given, times the block's own. */
+    static void hit(net.minecraft.client.multiplayer.ClientLevel level, BlockState state, net.minecraft.world.phys.Vec3 at, float volume, float pitch) {
+        var sounds = state.getSounds(level);
+        sounds.hitSound().ifPresent(h -> level.playLocalSound(at.x, at.y, at.z, h.value(), net.minecraft.sounds.SoundSource.BLOCKS, volume * sounds.volume(),
+                pitch * sounds.pitch(), false));
+    }
 }
