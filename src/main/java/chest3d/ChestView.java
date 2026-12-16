@@ -732,7 +732,11 @@ public final class ChestView {
         }
         for (AABB lid : lids) { // the open lid is no block shape
             var met = lid.clip(o, o.add(d.scale(Math.max(0.3, t))));
-            if (met.isPresent()) t = o.distanceTo(met.get()) - 0.3;
+            if (met.isEmpty()) continue;
+            // A shulker box's, held up over it: the item under where it is pointed at, over the box, at the rim; up at the
+            // lid it would seem to lie on it.
+            if (holdsLid()) return at(blocks[0], Mth.clamp(u(0, met.get()), -0.3, 0.3), Mth.clamp(v(0, met.get()), -0.3, 0.3), rim + 0.1);
+            t = o.distanceTo(met.get()) - 0.3;
         }
         return o.add(d.scale(Math.max(0.3, t)));
     }
@@ -1226,12 +1230,14 @@ public final class ChestView {
         }
         // shortcut: a light in the hand that holds a shulker box's lid is not drawn (it lights all the same); draw it by the lid if missed
         if (lightHand != null && lightAnchor != null && lightPos != null && !holdsLid()) {
-            // the light itself, held up at the fingertips; turned to the camera, which looks down on it
+            // the light itself, in the fist (as large as the game has it in a hand), upright on the screen: the camera looks down on it
             boolean flat = !Mc.model(lightItem).solid();
-            float size = flat ? 0.3f : 0.2f;
+            float size = flat ? 0.45f : 0.25f;
+            Vec3 fist = lightHand.subtract(armDir(lightAnchor, lightHand).scale(0.1));
             ps.pushPose();
-            ps.translate(lightHand.x - origin.x, lightHand.y - origin.y, lightHand.z - origin.z);
+            ps.translate(fist.x - origin.x, fist.y - origin.y, fist.z - origin.z);
             ps.mulPose(Mc.facingCamera());
+            ps.mulPose(Axis.YP.rotationDegrees(30)); // a little turned: its thickness shows, as a held item's does
             ps.translate(0, size * 0.3, 0);
             ps.scale(size, size, size);
             Mc.drawItem(ps, buffers, LightTexture.FULL_BRIGHT, lightItem, 0);
@@ -1307,9 +1313,12 @@ public final class ChestView {
         if (!side) { // reaching in, it goes over the wall, not through it: as steep as the way from the fingertips to the rim needs
             AABB in = interior();
             double x = dir.x > 0 ? tip.x - in.minX : in.maxX - tip.x, z = dir.z > 0 ? tip.z - in.minZ : in.maxZ - tip.z, flat = dir.horizontalDistance();
-            double way = flat < 1e-3 || x <= 0 || z <= 0 ? 0 : Math.min(x / Math.max(1e-6, Math.abs(dir.x)), z / Math.max(1e-6, Math.abs(dir.z))) * flat + wall;
-            double up = in.maxY + 0.11 * ARM_SCALE / 0.8 - tip.y;
-            if (way > 0 && up > 0 && way < ARM * ARM_SCALE && -dir.y / flat < up / way) dir = new Vec3(dir.x / flat, -up / way, dir.z / flat).normalize();
+            double back = flat < 1e-3 || x <= 0 || z <= 0 ? 0 : Math.min(x / Math.max(1e-6, Math.abs(dir.x)), z / Math.max(1e-6, Math.abs(dir.z))) * flat;
+            // up: how much higher than the fingertips it is to be over the wall; less than nothing for fingertips over the rim, its
+            // way up to them from the shoulder then no steeper than keeps it over the wall. Where: going up from fingertips under
+            // the rim, at the wall's inner edge (by its outer one it is higher still); coming up to them, past its outer edge.
+            double up = in.maxY + 0.11 * ARM_SCALE / 0.8 - tip.y, way = back <= 0 ? 0 : up > 0 ? back : back + wall;
+            if (way > 0 && way < ARM * ARM_SCALE && -dir.y / flat < up / way) dir = new Vec3(dir.x / flat, -up / way, dir.z / flat).normalize();
         }
         return dir;
     }
