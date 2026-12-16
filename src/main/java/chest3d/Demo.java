@@ -353,6 +353,31 @@ final class Demo {
             measure.accept(0);
             Chest3DConfig.GLOW.set(false);
         });
+        // the glowstone taken into the hand lights too
+        double[] carried = {0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            Chest3DConfig.GLOW.set(true);
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.GLOWSTONE)) {
+                pointAt(seen(screen, i));
+                double[] gui = screen.view().toGui(seen(screen, i).add(0, 0.02, 0), screen.width, screen.height);
+                screen.mouseClicked(gui[0], gui[1], 0);
+                screen.mouseReleased(gui[0], gui[1], 0);
+                break;
+            }
+        });
+        wait(15);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            ChestView view = screen.view();
+            check(view.carriedPos != null && (view.lightAt(view.carriedPos.add(0.15, 0, 0), true) & 0xFFFF) / 16.0 >= 8,
+                    "glow test: the glowstone in the hand lights what is by it");
+            double[] gui = view.toGui(view.carriedPos, screen.width, screen.height);
+            screen.mouseClicked(gui[0], gui[1], 0); // put back
+            screen.mouseReleased(gui[0], gui[1], 0);
+            Chest3DConfig.GLOW.set(false);
+        });
+        wait(15);
         wait(3);
         plan.add(() -> {
             measure.accept(1);

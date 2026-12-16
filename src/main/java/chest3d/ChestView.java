@@ -867,6 +867,11 @@ public final class ChestView {
             int e = b == null ? 0 : Block.byItem(b.item).defaultBlockState().getLightEmission();
             if (e > 0) glowing.add(new double[]{b.pos.x, b.pos.y + 0.05, b.pos.z, e});
         }
+        // and the one in the hand, or thrown (last frame's place: near enough)
+        Vec3 inHand = pile.flying != null ? pile.flying.pos : carriedPos;
+        int e = inHand == null || !Chest3DConfig.GLOW.get() ? 0
+                : Block.byItem(pile.flying != null ? pile.flying.item : carriedShown.getItem()).defaultBlockState().getLightEmission();
+        if (e > 0) glowing.add(new double[]{inHand.x, inHand.y + 0.05, inHand.z, e});
         if (holdsLid()) {
             // the left hand holds the shulker box's lid up (ShulkerViewRenderer): at its left side's bottom edge, a little to the front
             lightHand = shulkerLid(-1);
