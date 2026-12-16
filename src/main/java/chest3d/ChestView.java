@@ -183,7 +183,10 @@ public final class ChestView {
     private ItemStack lightItem = ItemStack.EMPTY;
     private int lightEmission, chestLight;
     private boolean armsSwapped;
-    /** Its lid is lifted by the hand, and drawn as the hand has it ({@link #lid}): a chest drawn by our own renderer. */
+    /**
+     * Its lid is opened by the other hand, not the one at the items, and drawn as that hand has it ({@link #lid}): a chest
+     * drawn by our own renderer, a shulker box.
+     */
     boolean lifts;
     /** At the close: how far the lid was open, where the hands were. */
     private float lidAtClose;
@@ -267,7 +270,7 @@ public final class ChestView {
         if (perBlock * blocks.length > Rummage.MOST) return null; // more than a box has room for, or the server tells of (a netherite chest's 270)
         ChestView view = new ChestView(blocks, storage, facing, side, menu, perBlock);
         if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
-        view.lifts = ModStorages.ours(level, pos); // another mod's renderer draws its lid as the game has it
+        view.lifts = storage == Storage.SHULKER || ModStorages.ours(level, pos); // another mod's renderer draws its lid as the game has it
         return view;
     }
 
@@ -603,10 +606,9 @@ public final class ChestView {
         closedAt = Util.getMillis();
         target = Target.NONE;
         carriedPos = glow = null;
-        // the hands of a lid the hand shuts go on (renderContents), the others' are gone at once
+        // the hands go on (renderContents): the other one shuts the lid, they go off toward the screen's corners
         handAtClose = hand;
         lightAtClose = lightHand;
-        if (!lifts) hand = lightHand = null;
         pile.flying = null;
         pile.remember(this);
     }
@@ -863,8 +865,9 @@ public final class ChestView {
             Vec3 back = handAnchor.subtract(held).multiply(1, 0, 1).normalize();
             handTarget = held.add(back.scale(carriedTarget != null ? 0.1 : 0.15)).add(0, carriedTarget != null ? 0.03 : 0.08, 0);
         }
-        Vec3 atLid = lifts ? lidHand(onLid(l.scale(-1)), handAnchor, handAtClose) : null;
-        hand = atLid != null ? atLid : hand == null ? handTarget : hand.lerp(handTarget, 1 - (float) Math.exp(-dt * 16));
+        // While the other hand opens the lid, this one waits by the screen's corner; it comes in from there, not out of nowhere.
+        if (lifts && lid() < 0.8f) handTarget = handAnchor.lerp(handTarget, 0.35);
+        hand = hand == null ? handAnchor.lerp(handTarget, 0.3) : hand.lerp(handTarget, 1 - (float) Math.exp(-dt * 16));
         // The swing that throws is the mouse's, not the item's: among the others that one is slow to follow.
         Vec3 swung = swing;
         swing = carriedTarget == null ? null : swing == null ? carriedTarget : swing.lerp(carriedTarget, 1 - (float) Math.exp(-dt * 8));
@@ -881,16 +884,16 @@ public final class ChestView {
                 lightItem = s;
             }
         }
-        if (holdsLid()) {
-            // the left hand holds the shulker box's lid up (ShulkerViewRenderer): at its left side's bottom edge, a little to the front
-            lightHand = shulkerLid(-1);
-            lightPos = lightEmission > 0 ? lightHand : null;
+        if (lifts) {
+            // the other hand opens the lid and holds it open (with the light, if there is one)
+            Vec3 holds = holding(l), atLid = lidHand(holds, lightAnchor, lightAtClose);
+            lightHand = atLid != null ? atLid : holds;
+            lightPos = lightEmission <= 0 ? null : holdsLid() ? lightHand : lightHand.add(0, 0.1, 0);
         } else if (lightEmission > 0) {
             // holding on to the rim on the other hand's side, off the floor's view; before the upper corner of a box open at its front
             Vec3 lightTarget = this.side ? new Vec3(in.getCenter().x, in.maxY - 0.1, in.getCenter().z).add(l.scale(ex)).subtract(away.scale(ez + 0.25))
                     : !lids.isEmpty() ? onLid(l) : onRim(in, l.subtract(away.scale(0.35)));
-            Vec3 lightLid = lifts ? lightAtLid(l) : null;
-            lightHand = lightLid != null ? lightLid : lightHand == null ? lightTarget : lightHand.lerp(lightTarget, k);
+            lightHand = lightHand == null ? lightAnchor.lerp(lightTarget, 0.3) : lightHand.lerp(lightTarget, k);
             lightPos = lightHand.add(0, 0.1, 0);
         } else {
             lightHand = lightPos = null;
@@ -946,15 +949,13 @@ public final class ChestView {
     }
 
     /**
-     * Where a hand that holds the open lid at {@code hold} is while it opens or shuts it, as the lid is now ({@link #lid});
-     * null: it is not at that. Opening, it comes from {@code anchor}'s side to the lid's front edge, low on it, and lifts
-     * it by that up to where it holds it open ({@link #onLid}); shutting, it comes from where it was at the close to that
-     * place, takes the lid down and lets go. Going up and down it is where the lid's edge is, not after it: the lid does not
-     * get ahead of the hand.
+     * Where the hand that opens the lid is while it opens or shuts it; null: it is not at that. {@code grip}: where it
+     * has the lid as the lid is now ({@link #holding}). Opening, it comes from {@code anchor}'s side to the shut lid's grip,
+     * and lifts it by that up to where it holds it open; shutting, it comes from where it was at the close to that place,
+     * takes the lid down and lets go. Going up and down it is at the grip, not after it: the lid does not get ahead of the hand.
      */
     @Nullable
-    private Vec3 lidHand(Vec3 hold, Vec3 anchor, @Nullable Vec3 atClose) {
-        Vec3 grip = onLid(hold, lid());
+    private Vec3 lidHand(Vec3 grip, Vec3 anchor, @Nullable Vec3 atClose) {
         if (closedAt < 0) {
             long t = Util.getMillis() - openedAt;
             // not from the anchor itself: a hand there would have no way to point
@@ -967,15 +968,33 @@ public final class ChestView {
     }
 
     /**
-     * Where the hand with a light is while the lid goes up or down, or null: as it is otherwise. Holding the open lid at its
-     * front edge too (the chest seen from its front), it lifts it with the other; at its back (seen from a side), it waits
-     * there and the lid comes up to it, and at the close it lets go at once. {@code l}: see {@link #anchorArms}.
+     * Where a hand that was at {@code from} at the close is on its way off toward {@code anchor}'s side (the screen's
+     * corner), as the camera goes back: out of the box first, up over its rim, not through its wall.
      */
-    @Nullable
-    private Vec3 lightAtLid(Vec3 l) {
-        Vec3 hold = onLid(l);
-        if (v(0, hold) > -0.5) return lidHand(hold, lightAnchor, lightAtClose);
-        return closedAt < 0 || lightAtClose == null ? null : lightAtClose.lerp(lightAnchor, 0.7 * ease(Math.min(1, (Util.getMillis() - closedAt) / (float) CLOSE_MS)));
+    private Vec3 gone(Vec3 from, Vec3 anchor) {
+        float k = ease(Math.min(1, (Util.getMillis() - closedAt) / (float) CLOSE_MS));
+        Vec3 out = !side && inBox(from) ? new Vec3(from.x, blocks[0].getY() + rim + 0.25, from.z) : from;
+        return k < 0.4f ? from.lerp(out, k / 0.4f) : out.lerp(anchor, 0.7 * (k - 0.4f) / 0.6f);
+    }
+
+    /**
+     * Where the other hand, the one that opens the lid, has it as it is now ({@link #lid}): a chest's turned with the lid
+     * from {@link #lidHold}; a shulker box's at its left side, lifted with it.
+     */
+    private Vec3 holding(Vec3 l) {
+        return holdsLid() ? shulkerLid(-1) : onLid(lidHold(l), lid());
+    }
+
+    /**
+     * Where the hand that opens a chest's lid holds it open: beside the lid's end on its side {@code l} (of two as far,
+     * the one nearer the camera), by the corner of the end's top at the lid's front. Shut, that corner is the lid's lower
+     * front one: the hand lifts it by that, from the end, its arm outside the lid and the box also where it comes from the
+     * lid's side (the chest seen from a side).
+     */
+    private Vec3 lidHold(Vec3 l) {
+        Vec3 near = l.add(camPos.subtract(interior().getCenter()).multiply(1, 0, 1).normalize().scale(0.5));
+        Vec3 a = at(blocks[0], -7 / 16.0 - 0.03, -7 / 16.0 - 0.03, 23 / 16.0 - 0.04), b = at(blocks[0], blocks.length - 1 + 7 / 16.0 + 0.03, -7 / 16.0 - 0.03, 23 / 16.0 - 0.04);
+        return b.subtract(a).dot(near) > 0 ? b : a;
     }
 
     /**
@@ -993,11 +1012,23 @@ public final class ChestView {
      * lid now (blocks; the fingertips' 4 cm are let be: they hold on to it); -1: the hand is not at the lid.
      */
     double armInLid() {
-        if (!lifts) return -1;
-        Vec3 l = anchorArms(), tip = lidHand(onLid(l.scale(-1)), handAnchor, handAtClose), light = lightHand == null ? null : lightAtLid(l);
+        if (!lifts || holdsLid()) return -1;
+        Vec3 l = anchorArms(), opens = lidHand(holding(l), lightAnchor, lightAtClose);
+        if (opens == null || hand == null) return -1;
+        return Math.max(armIn(lightAnchor, opens), armIn(handAnchor, closedAt < 0 ? hand : gone(handAtClose, handAnchor)));
+    }
+
+    /**
+     * For the demo: how far the hand that opens a chest's lid is from the lid's lower front corner at its end, while the
+     * lid goes up or down (as the model's lid has that corner: turned about the hinge); -1: the lid does not move now.
+     */
+    double offLid() {
+        float open = lid();
+        if (!lifts || holdsLid() || open <= 0 || open >= 1) return -1;
+        Vec3 tip = lidHand(holding(anchorArms()), lightAnchor, lightAtClose);
         if (tip == null) return -1;
-        if (lightHand != null) light = light != null ? light : lightHand; // waiting for the lid, the lid is not to go through it
-        return Math.max(armIn(handAnchor, tip), light == null ? 0 : armIn(lightAnchor, light));
+        double a = open * Math.PI / 2, end = u(0, tip) < (blocks.length - 1) / 2.0 ? -7 / 16.0 : blocks.length - 1 + 7 / 16.0;
+        return tip.distanceTo(at(blocks[0], end, -7 / 16.0 + 14 / 16.0 * Math.cos(a), 9 / 16.0 + 14 / 16.0 * Math.sin(a)));
     }
 
     /** How deep in the lid as the hand has it now, or in the box's walls, the arm from {@code anchor}'s side to {@code tip} is at most (see armInLid). */
@@ -1046,7 +1077,7 @@ public final class ChestView {
 
     /** A hand's place at a side of a shulker box's lid held up, a little up it: {@code side} 1 the right, -1 the left. */
     private Vec3 shulkerLid(int side) {
-        return at(blocks[0], side * 0.49, 0, (4 + ShulkerViewRenderer.LIFT * blend()) / 16.0 + 0.2);
+        return at(blocks[0], side * 0.49, 0, (4 + ShulkerViewRenderer.LIFT * lid()) / 16.0 + 0.2);
     }
 
     /** The place on top of the walls farthest {@code toward}, for a hand to hold on to: not at the back, where the open lid stands. */
@@ -1175,15 +1206,18 @@ public final class ChestView {
             drawItem(ps, buffers, lightAt(carriedPos, inBox(carriedPos)), carriedShown, h.look, carriedPos, origin, new Quaternionf(h.rigid.rot), -2,
                     h.top() - h.pos.y);
         }
-        if (lifts) {
+        if (lifts || closedAt >= 0) {
             // At the lid as it is drawn in this frame, not in the last one (the screen's frame() comes after the level); shutting,
             // there is no screen any more, and the anchors are to go with the camera too.
-            Vec3 l = anchorArms(), atLid = lidHand(onLid(l.scale(-1)), handAnchor, handAtClose), light = lightHand != null ? lightAtLid(l) : null;
-            if (atLid != null) hand = atLid;
-            if (light != null) {
-                lightHand = light;
-                lightPos = light.add(0, 0.1, 0);
+            Vec3 l = anchorArms();
+            if (lifts && lightHand != null) {
+                Vec3 holds = holding(l), atLid = lidHand(holds, lightAnchor, lightAtClose);
+                lightHand = atLid != null ? atLid : holds;
+            } else if (closedAt >= 0 && lightAtClose != null) {
+                lightHand = gone(lightAtClose, lightAnchor);
             }
+            if (closedAt >= 0 && handAtClose != null) hand = gone(handAtClose, handAnchor);
+            if (lightPos != null && lightHand != null) lightPos = holdsLid() ? lightHand : lightHand.add(0, 0.1, 0);
         }
         boolean arms = Chest3DConfig.HAND.get();
         if (arms && hand != null && handAnchor != null) drawArm(ps, buffers, origin, handAnchor, hand, !armsSwapped);
@@ -1191,7 +1225,7 @@ public final class ChestView {
             if (arms) drawArm(ps, buffers, origin, lightAnchor, lightHand, armsSwapped);
         }
         // shortcut: a light in the hand that holds a shulker box's lid is not drawn (it lights all the same); draw it by the lid if missed
-        if (lightHand != null && lightAnchor != null && !holdsLid()) {
+        if (lightHand != null && lightAnchor != null && lightPos != null && !holdsLid()) {
             // the light itself, held up at the fingertips; turned to the camera, which looks down on it
             boolean flat = !Mc.model(lightItem).solid();
             float size = flat ? 0.3f : 0.2f;
@@ -1295,7 +1329,7 @@ public final class ChestView {
 
     /**
      * Self-check of the layout: every cell inside the box and apart from the others, for every facing and both sizes; and
-     * of the hand's hold on the lid: where it holds it open with the lid open, before its front's lower edge with it shut.
+     * of the opening hand's hold on the lid: where it holds it open with the lid open, beside its lower front corner shut.
      */
     static void selfCheck() {
         for (Direction f : Direction.Plane.HORIZONTAL) {
@@ -1310,10 +1344,10 @@ public final class ChestView {
                     }
                 }
                 for (Direction side : new Direction[]{f.getClockWise(), f.getCounterClockWise()}) {
-                    Vec3 hold = v.onLid(Vec3.atLowerCornerOf(side.getNormal())), shut = v.onLid(hold, 0);
-                    double front = v.v(0, shut) - 7 / 16.0, low = shut.y - a.getY() - 9 / 16.0;
-                    if (v.onLid(hold, 1).distanceTo(hold) > 1e-9 || front < 0 || front > 0.05 || Math.abs(low) > 0.03) {
-                        throw new IllegalStateException("lid: the hand's hold on it shut " + shut + " is not before its front's lower edge, " + f + " size " + n);
+                    Vec3 hold = v.lidHold(Vec3.atLowerCornerOf(side.getNormal())), shut = v.onLid(hold, 0);
+                    double u = v.u(0, shut), front = v.v(0, shut) - 7 / 16.0, low = shut.y - a.getY() - 9 / 16.0;
+                    if (v.onLid(hold, 1).distanceTo(hold) > 1e-9 || u > -7 / 16.0 && u < n - 1 + 7 / 16.0 || Math.abs(front) > 0.02 || low < 0 || low > 0.06) {
+                        throw new IllegalStateException("lid: the opening hand's hold on it shut " + shut + " is not beside its lower front corner, " + f + " size " + n);
                     }
                 }
             }

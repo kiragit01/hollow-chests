@@ -310,7 +310,7 @@ final class Demo {
         cmd("setblock 48 -60 10 chest[facing=west,type=right]" + items(0, Items.CARROT, 14, Items.PUMPKIN, 2));
     }
 
-    /** The hand lifting the game's chests' lids and taking them down: single, double, from their sides, an ender chest. */
+    /** The other hand opening the game's chests' lids and shutting them: single, double, from their sides, an ender chest. */
     private static void lids() {
         lidTest("lid_single", "0.5 -60 2.5 180 40", SINGLE);
         lidTest("lid_double", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0));
@@ -321,13 +321,13 @@ final class Demo {
     }
 
     /**
-     * Opens the chest and shuts it again: at every tick of it the hand's arm is in neither the lid nor the box, as the
-     * hand has the lid then. gradlew runDemo -Pchest3d_lid=true: those ticks shot too (lids only, with and without a torch).
+     * Opens the chest and shuts it again: at every tick of it neither arm is in the lid or the box, as the hand that opens
+     * it has the lid then. gradlew runDemo -Pchest3d_lid=true: those ticks shot too (lids only, with and without a torch).
      */
     private static void lidTest(String name, String tp, BlockPos chest) {
         boolean shots = Boolean.getBoolean("chest3d.demo.lid");
-        double[] deepest = {0};
-        int[] seen = {0};
+        double[] deepest = {0}, off = {0};
+        int[] seen = {0}, moving = {0};
         cmd("tp @p " + tp);
         wait(10);
         plan.add(() -> {
@@ -336,18 +336,23 @@ final class Demo {
         });
         for (int t = 0; t < 26; t++) {
             int tick = t;
+            if (t == 1) plan.add(() -> pointAt(-1)); // at nothing: the hand at the items waits, then holds the lid too
+            if (t == 13) plan.add(() -> pointAt(ON_TOP)); // shut with that hand in the box: it is to come out over the rim
             if (t == 16) plan.add(() -> Minecraft.getInstance().player.closeContainer());
             plan.add(() -> {
                 ChestView view = ChestView.current;
-                double in = view != null ? view.armInLid() : -1;
+                double in = view != null ? view.armInLid() : -1, from = view != null ? view.offLid() : -1;
                 if (in >= 0) seen[0]++;
+                if (from >= 0) moving[0]++;
                 deepest[0] = Math.max(deepest[0], in);
+                off[0] = Math.max(off[0], from);
                 if (shots) McDemo.screenshot(name + "_" + tick, () -> {});
             });
         }
         wait(10);
-        plan.add(() -> check(seen[0] >= 12 && deepest[0] < 0.02, name + ": the hand lifts the lid and takes it down (" + seen[0]
-                + " ticks), its arm in neither the lid nor the box (deepest " + Math.round(deepest[0] * 1000) + " mm)"));
+        plan.add(() -> check(seen[0] >= 12 && deepest[0] < 0.02 && moving[0] >= 6 && off[0] < 0.08, name + ": the other hand opens the lid and shuts it ("
+                + seen[0] + " ticks), at its corner while it moves (" + moving[0] + " ticks, " + Math.round(off[0] * 1000) + " mm off at most), no arm in the lid or the box (deepest "
+                + Math.round(deepest[0] * 1000) + " mm)"));
     }
 
     /**
