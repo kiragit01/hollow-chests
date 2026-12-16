@@ -67,11 +67,11 @@ final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRend
                         return new Vec3(pos.getX() + in.x / 16, pos.getY() + in.y / 16, pos.getZ() + in.z / 16);
                     });
             poseStack.popPose();
-            // The lid, from the shut barrel's model (the open one's top is a hole): swung open on its hinge as far as the camera has come in.
-            // shortcut: another player's barrel shuts its lid at once, as their view of it ends (450 ms after they shut it); follow Onlooker's shut time if that shows.
-            HollowChest.Face[] lid = HollowChest.faces(state.trySetValue(BarrelBlock.OPEN, false), new Quaternionf());
+            // The lid, from the shut barrel's model (the open one's top is a hole): swung open on its hinge as the other hand has it (ChestView).
+            // shortcut: another player's barrel opens its lid with their view and shuts it at once as that ends (450 ms after they shut it); follow Onlooker's shut time if that shows.
+            HollowChest.Face[] lid = HollowChest.faces(state.trySetValue(BarrelBlock.OPEN, false), pos, new Quaternionf());
             if (lid != null) {
-                float open = view.blend();
+                float open = view == ChestView.current ? view.lid() : view.blend();
                 Vector3f hinge = view.hinge();
                 AABB shut = view.lidBox();
                 poseStack.pushPose();
