@@ -240,6 +240,7 @@ final class Demo {
         pullTest();
         plainTest();
         switchesTest();
+        soundTest();
         plan.add(() -> ChestView.showBoxes = true);
         scene("5_gear_boxes", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
         scene("7_heap", "38.5 -60 2.5 180 40", new BlockPos(38, -60, 0), -1);
@@ -329,6 +330,26 @@ final class Demo {
 
     /** A kind of storage turned off in the settings, or a block named there, keeps its usual screen; on again, the world's view. */
     @SuppressWarnings("unchecked")
+    /** The items dropped into a chest opened afresh are heard (the demo's volume is 0: counted); lying still, they are not. */
+    private static void soundTest() {
+        BlockPos at = new BlockPos(150, -60, 0);
+        cmd("fill 147 -60 -3 153 -56 5 air");
+        cmd("setblock 150 -60 0 chest[facing=south]");
+        DemoFilms.put("150 -60 0", 2, Items.OAK_LOG, 30, Items.IRON_PICKAXE, 1, Items.APPLE, 5, Items.COBBLESTONE, 64, Items.DIAMOND, 9);
+        int[] heard = {0};
+        plan.add(() -> heard[0] = Pile.knocks);
+        open("150.5 -60 2.5 180 40", at);
+        wait(60);
+        plan.add(() -> {
+            check(Pile.knocks > heard[0], "sound test: the items dropped in are heard (" + (Pile.knocks - heard[0]) + " knocks)");
+            heard[0] = Pile.knocks;
+        });
+        wait(60);
+        plan.add(() -> check(Pile.knocks == heard[0], "sound test: lying still, they are quiet (" + (Pile.knocks - heard[0]) + " knocks in 3 s)"));
+        plan.add(() -> Minecraft.getInstance().player.closeContainer());
+        wait(10);
+    }
+
     private static void switchesTest() {
         java.util.function.Consumer<Boolean> barrels = on -> Chest3DConfig.BARRELS.set(on);
         Object[][] cases = {{barrels, "", new BlockPos(48, -60, 0), "48.5 -60 2.5 180 40", "barrels off"},
