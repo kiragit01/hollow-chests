@@ -131,6 +131,34 @@ final class ModChestRenderer<T extends BlockEntity, S extends BlockEntityRenderS
         return false;
     }
 
+    /**
+     * The box's faces in the texture the chest is drawn with now: the same place in another sprite of its atlas (Lootr's
+     * chest is gold till one has opened it, plain after). Found by where the bottom face's corner is in that texture now.
+     */
+    private static HollowChest.Face[] facesNow(Box box, Direction facing, List<Tape.Quad> quads) {
+        HollowChest.Face f = box.faces[0];
+        for (Tape.Quad quad : quads) {
+            if (quad.type() != box.type) continue;
+            float[][] corners = turned(quad, facing);
+            float[] corner = null;
+            boolean bottom = true;
+            for (float[] c : corners) {
+                bottom &= Math.abs(c[1] - box.lo[1]) < 1e-3f;
+                if (new Vector3f(c[0], c[1], c[2]).distance(f.a()) < 1e-3f) corner = c;
+            }
+            if (!bottom || corner == null) continue;
+            float du = corner[3] - f.au(), dv = corner[4] - f.av();
+            if (Math.abs(du) < 1e-6f && Math.abs(dv) < 1e-6f) return box.faces;
+            HollowChest.Face[] moved = new HollowChest.Face[6];
+            for (int k = 0; k < 6; k++) {
+                HollowChest.Face g = box.faces[k];
+                moved[k] = new HollowChest.Face(g.a(), g.b(), g.d(), g.au() + du, g.av() + dv, g.bu() + du, g.bv() + dv, g.du() + du, g.dv() + dv);
+            }
+            return moved;
+        }
+        return box.faces;
+    }
+
     @Override
     public State<S> createRenderState() {
         return new State<>(original.createRenderState());
@@ -153,14 +181,15 @@ final class ModChestRenderer<T extends BlockEntity, S extends BlockEntityRenderS
             original.submit(state.own, ps, buffers, camera);
             return;
         }
-        List<Tape.Quad> rest = new ArrayList<>();
-        for (Tape.Quad quad : record(state.own, camera).quads) if (!ofBox(quad, state.facing, box)) rest.add(quad);
+        List<Tape.Quad> rest = new ArrayList<>(), all = record(state.own, camera).quads;
+        for (Tape.Quad quad : all) if (!ofBox(quad, state.facing, box)) rest.add(quad);
+        HollowChest.Face[] faces = facesNow(box, state.facing, all);
         Tape.draw(rest, ps, buffers);
         ps.pushPose();
         ps.translate(0.5F, 0.5F, 0.5F);
         ps.rotate(Axis.YP.rotationDegrees(-state.facing.toYRot()));
         ps.translate(-0.5F, -0.5F, -0.5F);
-        Mc.draw(ps, buffers, box.type, (pose, vc) -> HollowChest.render(box.faces, box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2], view.storage.walls,
+        Mc.draw(ps, buffers, box.type, (pose, vc) -> HollowChest.render(faces, box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2], view.storage.walls,
                 (float) (view.floor * 16), true, pose, vc, OverlayTexture.NO_OVERLAY, view, at -> view.at(state.blockPos, at.x / 16 - 0.5, at.z / 16 - 0.5, at.y / 16)));
         ps.popPose();
         view.renderContents(state.blockPos, ps, buffers);

@@ -78,6 +78,8 @@ neoForge {
             systemProperty 'chest3d.demo.iron', providers.gradleProperty('chest3d_iron').getOrElse('false')
             // -Pchest3d_shulker=true: only the shulker box: opening, open, closing
             systemProperty 'chest3d.demo.shulker', providers.gradleProperty('chest3d_shulker').getOrElse('false')
+            // -Pchest3d_lid=true: only the hand lifting the chests' lids, shot at every tick
+            systemProperty 'chest3d.demo.lid', providers.gradleProperty('chest3d_lid').getOrElse('false')
             systemProperty 'chest3d.demo.film', providers.gradleProperty('chest3d_film').getOrElse('')
         }
 

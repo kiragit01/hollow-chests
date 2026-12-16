@@ -40,3 +40,10 @@ legacyForge {
     }
 }
 tasks.matching { it.name == 'runServer' }.configureEach { standardInput = System.in }
+
+// Other mods for the demo, put into this run's names (a jar as players have it does not load here):
+// -Pchest3d_remap=lootr:mWTXC1ZX,... (Modrinth project:version id)
+repositories { maven { url = 'https://api.modrinth.com/maven' } }
+dependencies {
+    providers.gradleProperty('chest3d_remap').getOrElse('').tokenize(',').each { modRuntimeOnly "maven.modrinth:$it" }
+}

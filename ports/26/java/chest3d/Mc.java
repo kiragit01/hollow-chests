@@ -111,7 +111,8 @@ final class Mc {
     }
 
     /** The outer faces of a block's model, in blocks; each corner: x, y, z, u, v. */
-    static List<float[][]> quads(BlockState state) {
+    // shortcut: without the block's model data here (Lootr's barrel shows as not yet opened); hand it on when a mod needs it in 26.
+    static List<float[][]> quads(BlockState state, @Nullable BlockPos pos) {
         List<BlockStateModelPart> parts = new ArrayList<>();
         Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state).collectParts(RandomSource.create(42), parts);
         List<float[][]> quads = new ArrayList<>();
@@ -239,5 +240,11 @@ final class Mc {
     /** A box about the origin as yellow lines, by half its sides. */
     static void drawBox(PoseStack ps, SubmitNodeCollector buffers, double x, double y, double z) {
         buffers.submitShapeOutline(ps, net.minecraft.world.phys.shapes.Shapes.create(-x, -y, -z, x, y, z), RenderTypes.lines(), 0xFFFFFF00, 2, true);
+    }
+    /** The sound of something hitting {@code state}'s block, at {@code at}: as loud and high as given, times the block's own. */
+    static void hit(net.minecraft.client.multiplayer.ClientLevel level, BlockState state, net.minecraft.world.phys.Vec3 at, float volume, float pitch) {
+        var sounds = state.getSounds(level);
+        sounds.hitSound().ifPresent(h -> level.playLocalSound(at.x, at.y, at.z, h.value(), net.minecraft.sounds.SoundSource.BLOCKS, volume * sounds.volume(),
+                pitch * sounds.pitch(), false));
     }
 }

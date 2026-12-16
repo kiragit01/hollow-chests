@@ -103,11 +103,16 @@ public final class NeoForgeClient {
     }
 
     /** A barrel's block model: nothing where the barrel is open in the world. */
-    private static final class BarrelModel extends BakedModelWrapper<BakedModel> {
+    static final class BarrelModel extends BakedModelWrapper<BakedModel> {
         private static final ModelProperty<Boolean> OPEN = new ModelProperty<>();
 
         BarrelModel(BakedModel original) {
             super(original);
+        }
+
+        /** The model under this one: what the barrel is drawn with, also while it is open. */
+        BakedModel original() {
+            return originalModel;
         }
 
         @Override

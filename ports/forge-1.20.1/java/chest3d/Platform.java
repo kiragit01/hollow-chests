@@ -42,8 +42,12 @@ final class Platform {
 
     // ---- drawing
 
-    static List<BakedQuad> quads(BakedModel model, BlockState state, @Nullable Direction side, RandomSource random) {
-        return model.getQuads(state, side, random, ModelData.EMPTY, null);
+    static List<BakedQuad> quads(BakedModel model, BlockState state, @Nullable Direction side, RandomSource random, @Nullable net.minecraft.core.BlockPos pos) {
+        var level = Minecraft.getInstance().level;
+        if (model instanceof ForgeClient.BarrelModel barrel) model = barrel.original(); // its own, not nothing while open
+        ModelData known = pos == null || level == null ? null : level.getModelDataManager().getAt(pos);
+        ModelData data = pos == null || level == null ? ModelData.EMPTY : model.getModelData(level, pos, state, known == null ? ModelData.EMPTY : known);
+        return model.getQuads(state, side, random, data, null);
     }
 
     /** Whether armor is worn with {@code model}, and not with one of its mod's own. */

@@ -145,12 +145,12 @@ final class Mc {
     }
 
     /** The outer faces of a block's model, in blocks; each corner: x, y, z, u, v. */
-    static List<float[][]> quads(BlockState state) {
+    static List<float[][]> quads(BlockState state, @javax.annotation.Nullable BlockPos pos) {
         BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
         RandomSource random = RandomSource.create(42);
         List<float[][]> quads = new ArrayList<>();
         for (Direction side : Direction.values()) {
-            for (BakedQuad q : Platform.quads(model, state, side, random)) {
+            for (BakedQuad q : Platform.quads(model, state, side, random, pos)) {
                 int[] v = q.getVertices();
                 int stride = v.length / 4; // position, color, texture, ...
                 float[][] quad = new float[4][5];
@@ -232,5 +232,10 @@ final class Mc {
     /** A box about the origin as yellow lines, by half its sides. */
     static void drawBox(PoseStack ps, MultiBufferSource buffers, double x, double y, double z) {
         LevelRenderer.renderLineBox(ps, buffers.getBuffer(RenderType.lines()), -x, -y, -z, x, y, z, 1, 1, 0, 1);
+    }
+    /** The sound of something hitting {@code state}'s block, at {@code at}: as loud and high as given, times the block's own. */
+    static void hit(net.minecraft.client.multiplayer.ClientLevel level, BlockState state, net.minecraft.world.phys.Vec3 at, float volume, float pitch) {
+        net.minecraft.world.level.block.SoundType type = state.getSoundType();
+        level.playLocalSound(at.x, at.y, at.z, type.getHitSound(), net.minecraft.sounds.SoundSource.BLOCKS, volume * type.getVolume(), pitch * type.getPitch(), false);
     }
 }
