@@ -477,6 +477,9 @@ final class Demo {
         plan.add(() -> Chest3DConfig.GLOW.set(true));
         plan.add(() -> Minecraft.getInstance().player.closeContainer());
         cmd("time set 2500");
+        wait(10);
+    }
+
     /** The items dropped into a chest opened afresh are heard (the demo's volume is 0: counted); lying still, they are not. */
     private static void soundTest() {
         BlockPos at = new BlockPos(150, -60, 0);
