@@ -120,7 +120,12 @@ public final class Rummage {
         BitSet filled = new BitSet();
         if (r.open) {
             AbstractContainerMenu menu = player.containerMenu;
-            if (player.isSpectator() || !isOf(menu, player, r.pos)) return;
+            boolean of = !player.isSpectator() && isOf(menu, player, r.pos);
+            if (r.ask && !of) { // (Lootr's chests: one's own inside) nothing to tell, at once: the items are not to wait for it
+                Wire.tell(player, new Shown(player.getId(), new Report(r.pos, r.facing, true, true, false, new BitSet(), null, places), stacks));
+                return;
+            }
+            if (!of) return;
             // an ender chest's insides are its owner's alone: the others see the hand and what it holds, not even which slots are taken
             boolean own = menu.getSlot(0).container instanceof PlayerEnderChestContainer;
             int slots = own ? 0 : Math.min(MOST, menu.slots.size() - 36);

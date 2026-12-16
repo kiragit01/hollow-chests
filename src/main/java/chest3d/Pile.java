@@ -294,6 +294,8 @@ final class Pile {
         Vec3 pos;
         /** Drawn this much higher: pointed at. */
         float lift;
+        /** When it was last heard to knock against something. */
+        long knockedAt;
         private int copies;
 
         Body(ItemStack stack, Vec3 pos, Quaterniond rot) {
@@ -817,13 +819,47 @@ final class Pile {
     void step(ChestView view, float dt, boolean physics) {
         AABB in = view.interior();
         if (!physics) for (int i = 0; i < bodies.length; i++) if (bodies[i] != null) settle(bodies[i], view.cellCenter(i), dt, in);
+        double[] speed = new double[bodies.length + 1];
+        for (int i = 0; i < bodies.length; i++) if (bodies[i] != null) speed[i] = bodies[i].rigid.vel.length();
+        if (flying != null) speed[bodies.length] = flying.rigid.vel.length();
         world.step(dt);
         for (Body b : bodies) if (b != null) b.update();
         if (held != null) held.update();
+        Body thrown = flying;
         if (flying != null) {
             flying.update();
             fly(dt, in, view.open());
         }
+        if (!physics) return; // they glide to their cells: nothing falls
+        for (int i = 0; i <= bodies.length; i++) {
+            Body b = i < bodies.length ? bodies[i] : thrown;
+            // stopped short (the floor, a wall, another item), not slowed by sliding or driven by the hand
+            if (b != null && b.rigid.goal == null && !b.rigid.ghost && speed[i] > KNOCK && speed[i] - b.rigid.vel.length() > KNOCK) knock(view, b, speed[i]);
+        }
+    }
+
+    /** How much speed an item is to lose at once to be heard (m/s): more than a frame's fall at 10 frames a second. */
+    private static final double KNOCK = 0.6;
+    /** For the demo: how many knocks were heard. */
+    static int knocks;
+    private long lastKnock;
+
+    /**
+     * An item stopped short: heard as what it is if it is a block (a log as wood, cobblestone as stone), else as what
+     * it falls in (a chest's wood, an ender chest's stone); the harder, the louder; the smaller, the higher. Not more
+     * than one at a time, nor again from the same item at once: a heap coming down is a clatter, not a roar.
+     */
+    private void knock(ChestView view, Body b, double speed) {
+        long now = Util.getMillis();
+        if (now - lastKnock < 45 || now - b.knockedAt < 150) return;
+        lastKnock = b.knockedAt = now;
+        knocks++;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        net.minecraft.world.level.block.Block block = net.minecraft.world.level.block.Block.byItem(b.item);
+        float volume = (float) Mth.clamp(speed / 5, 0.08, 0.45), pitch = (float) Mth.clamp(0.95 / Math.sqrt(Math.max(0.3, b.look.size())), 0.7, 1.5)
+                * (0.92f + random.nextFloat() * 0.16f);
+        Mc.hit(mc.level, block != net.minecraft.world.level.block.Blocks.AIR ? block.defaultBlockState() : mc.level.getBlockState(view.blocks[0]), b.pos, volume, pitch);
     }
 
     /** Without physics: slides to its cell, falls to the floor, lies flat; in nothing's way. */

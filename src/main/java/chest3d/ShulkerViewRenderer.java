@@ -35,13 +35,27 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
     public void render(ShulkerBoxBlockEntity box, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
         BlockPos pos = box.getBlockPos();
         ChestView view = ChestView.at(pos);
-        if (view == null || view.storage != ChestView.Storage.SHULKER) {
+        // Shut by the hand a moment ago: the game's lid comes down only once the server tells, it is not to come up again.
+        boolean shut = view == null && ChestView.justShut(pos);
+        if (!shut && (view == null || view.storage != ChestView.Storage.SHULKER)) {
             super.render(box, partialTick, poseStack, buffers, light, overlay);
             return;
         }
         DyeColor color = box.getColor();
         Material material = color == null ? Sheets.DEFAULT_SHULKER_TEXTURE_LOCATION : Sheets.SHULKER_TEXTURE_LOCATION.get(color.getId());
         VertexConsumer vc = material.buffer(buffers, RenderType::entityCutoutNoCull);
+        if (shut) { // whole, as the game draws one standing up
+            poseStack.pushPose();
+            poseStack.translate(0.5f, 0.5f, 0.5f);
+            poseStack.scale(1, -1, -1);
+            poseStack.translate(0, -1, 0);
+            lid.setPos(0, 24, 0);
+            lid.yRot = 0;
+            lid.render(poseStack, vc, light, overlay);
+            base.render(poseStack, vc, light, overlay);
+            poseStack.popPose();
+            return;
+        }
         // The base as the game's is: walls half as high as it, the middle half of each side standing up the other half
         // (its teeth, between the shut lid's), the rim on top of them from the lid's top.
         HollowChest.Face[] faces = HollowChest.faces(base.cubes.get(0), true);
@@ -50,9 +64,9 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
         HollowChest.render(faces, 0, 0, 0, 16, 4, 16, view.storage.walls, view.storage.floorPx, true, poseStack.last(), vc, overlay, view, world);
         HollowChest.teeth(faces, 4, view.storage.rimPx, view.storage.walls, poseStack.last(), vc, overlay, view, world);
 
-        // The lid: lifted straight up by the hands, as far as the camera has come in; from there on as the vanilla
-        // renderer draws the model: upside down, its foot 24 px down.
-        float open = view == ChestView.current ? view.blend() : box.getProgress(partialTick);
+        // The lid: lifted straight up by the hand that opens it (ChestView#lid); from there on as the vanilla renderer draws
+        // the model: upside down, its foot 24 px down.
+        float open = view == ChestView.current ? view.lid() : box.getProgress(partialTick);
         poseStack.pushPose();
         poseStack.translate(0.5f, 0.5f + LIFT / 16f * open, 0.5f);
         poseStack.scale(1, -1, -1);

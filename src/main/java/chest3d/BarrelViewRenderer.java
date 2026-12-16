@@ -43,7 +43,7 @@ final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRend
         ChestView view = ChestView.at(pos);
         if (view == null || view.storage != ChestView.Storage.BARREL) {
             if (original != null) original.render(barrel, partialTick, poseStack, buffers, light, overlay);
-            HollowChest.Face[] whole = ChestView.justShut(pos) ? HollowChest.faces(barrel.getBlockState(), new Quaternionf()) : null;
+            HollowChest.Face[] whole = ChestView.justShut(pos) ? HollowChest.faces(barrel.getBlockState(), pos, new Quaternionf()) : null;
             if (whole != null) HollowChest.whole(whole, poseStack.last(), buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS)),
                     overlay, Mc.lightAt(barrel.getLevel(), pos.above()));
             return;
@@ -51,7 +51,7 @@ final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRend
         BlockState state = barrel.getBlockState();
         // The hollow box is open at its top: one open at its front is that box lying on its back.
         Quaternionf turn = view.open().getRotation();
-        HollowChest.Face[] faces = HollowChest.faces(state, new Quaternionf(turn).conjugate());
+        HollowChest.Face[] faces = HollowChest.faces(state, pos, new Quaternionf(turn).conjugate());
         // shortcut: a resource pack's barrel that is not a plain cube is not drawn while open, only its contents; draw its own quads then.
         if (faces != null) {
             poseStack.pushPose();

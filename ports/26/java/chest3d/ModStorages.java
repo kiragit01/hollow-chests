@@ -51,6 +51,12 @@ final class ModStorages {
                 && level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.LidBlockEntity && level.getBlockEntity(pos) instanceof net.minecraft.world.Container;
     }
 
+    /** Whether the chest at {@code pos} is drawn by our own renderer, a game's chest: its lid is drawn as the hand lifts it (ChestView#lid). */
+    static boolean ours(Level level, BlockPos pos) {
+        BlockEntity storage = level.getBlockEntity(pos);
+        return storage != null && (Object) Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(storage) instanceof ChestViewRenderer<?>;
+    }
+
     /** Another mod's chest of glass: none here (see ModChestRenderer). */
     static boolean glass(Level level, BlockPos pos) {
         return false;
