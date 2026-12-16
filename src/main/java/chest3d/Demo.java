@@ -216,6 +216,16 @@ final class Demo {
             shulkers();
             return;
         }
+        if (Boolean.getBoolean("chest3d.demo.lid")) {
+            sideChests();
+            lids();
+            cmd("item replace entity @p weapon.offhand with minecraft:torch");
+            lidTest("lid_single_torch", "0.5 -60 2.5 180 40", SINGLE);
+            lidTest("lid_side_left_torch", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11));
+            cmd("item replace entity @p weapon.offhand with minecraft:air");
+            finish();
+            return;
+        }
         scene("1_single", "0.5 -60 2.5 180 40", SINGLE, 14);
         raiseTest();
         clickTest();
@@ -268,13 +278,7 @@ final class Demo {
         cmd("time set midnight");
         cmd("item replace entity @p weapon.offhand with minecraft:torch");
         scene("4_dark_torch", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
-        // used from its sides, with the open lid on the left and on the right: the hands hold on to the rim and not to the lid
-        cmd("fill 40 -60 7 52 -56 15 air");
-        cmd("time set noon");
-        cmd("setblock 42 -60 10 chest[facing=east,type=left]" + items(0, Items.COAL, 30, Items.EMERALD, 3));
-        cmd("setblock 42 -60 11 chest[facing=east,type=right]" + items(0, Items.CARROT, 14, Items.PUMPKIN, 2));
-        cmd("setblock 48 -60 11 chest[facing=west,type=left]" + items(0, Items.COAL, 30, Items.EMERALD, 3));
-        cmd("setblock 48 -60 10 chest[facing=west,type=right]" + items(0, Items.CARROT, 14, Items.PUMPKIN, 2));
+        sideChests();
         scene("4_side_left", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11), -1);
         scene("4_side_left_in", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11), 2);
         scene("4_side_right", "48.5 -60 13.6 180 35", new BlockPos(48, -60, 11), -1);
@@ -288,12 +292,68 @@ final class Demo {
             for (int t = 0; t < 12; t++) shot("shut_" + it[0] + "_" + t);
             wait(10);
         }
+        lids(); // (a torch in the other hand)
         plan.add(() -> Chest3DConfig.HAND.set(false));
         scene("4_dark_torch_no_hand", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
         plan.add(() -> Chest3DConfig.HAND.set(true));
         cmd("item replace entity @p weapon.offhand with minecraft:air");
         cmd("time set noon");
         finish();
+    }
+
+    /** A double chest used from its sides, with the open lid on the left and on the right. */
+    private static void sideChests() {
+        cmd("fill 40 -60 7 52 -56 15 air");
+        cmd("time set noon");
+        cmd("setblock 42 -60 10 chest[facing=east,type=left]" + items(0, Items.COAL, 30, Items.EMERALD, 3));
+        cmd("setblock 42 -60 11 chest[facing=east,type=right]" + items(0, Items.CARROT, 14, Items.PUMPKIN, 2));
+        cmd("setblock 48 -60 11 chest[facing=west,type=left]" + items(0, Items.COAL, 30, Items.EMERALD, 3));
+        cmd("setblock 48 -60 10 chest[facing=west,type=right]" + items(0, Items.CARROT, 14, Items.PUMPKIN, 2));
+    }
+
+    /** The other hand opening the game's chests' lids and shutting them: single, double, from their sides, an ender chest. */
+    private static void lids() {
+        lidTest("lid_single", "0.5 -60 2.5 180 40", SINGLE);
+        lidTest("lid_double", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0));
+        lidTest("lid_side_left", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11));
+        lidTest("lid_side_right", "48.5 -60 13.6 180 35", new BlockPos(48, -60, 11));
+        lidTest("lid_walled", "12.5 -60 2.3 180 40", new BlockPos(12, -60, 0));
+        lidTest("lid_ender", "44.5 -60 2.5 180 40", new BlockPos(44, -60, 0));
+    }
+
+    /**
+     * Opens the chest and shuts it again: at every tick of it neither arm is in the lid or the box, as the hand that opens
+     * it has the lid then. gradlew runDemo -Pchest3d_lid=true: those ticks shot too (lids only, with and without a torch).
+     */
+    private static void lidTest(String name, String tp, BlockPos chest) {
+        boolean shots = Boolean.getBoolean("chest3d.demo.lid");
+        double[] deepest = {0}, off = {0};
+        int[] seen = {0}, moving = {0};
+        cmd("tp @p " + tp);
+        wait(10);
+        plan.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(chest), Direction.UP, chest, false));
+        });
+        for (int t = 0; t < 26; t++) {
+            int tick = t;
+            if (t == 1) plan.add(() -> pointAt(-1)); // at nothing: the hand at the items waits, then holds the lid too
+            if (t == 13) plan.add(() -> pointAt(ON_TOP)); // shut with that hand in the box: it is to come out over the rim
+            if (t == 16) plan.add(() -> Minecraft.getInstance().player.closeContainer());
+            plan.add(() -> {
+                ChestView view = ChestView.current;
+                double in = view != null ? view.armInLid() : -1, from = view != null ? view.offLid() : -1;
+                if (in >= 0) seen[0]++;
+                if (from >= 0) moving[0]++;
+                deepest[0] = Math.max(deepest[0], in);
+                off[0] = Math.max(off[0], from);
+                if (shots) McDemo.screenshot(name + "_" + tick, () -> {});
+            });
+        }
+        wait(10);
+        plan.add(() -> check(seen[0] >= 12 && deepest[0] < 0.02 && moving[0] >= 6 && off[0] < 0.08, name + ": the other hand opens the lid and shuts it ("
+                + seen[0] + " ticks), at its corner while it moves (" + moving[0] + " ticks, " + Math.round(off[0] * 1000) + " mm off at most), no arm in the lid or the box (deepest "
+                + Math.round(deepest[0] * 1000) + " mm)"));
     }
 
     /**

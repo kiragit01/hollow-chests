@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.LidBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.ChestType;
 
 /**
@@ -61,19 +62,26 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
         ChestView view = ChestView.at(pos);
         Level level = chest.getLevel();
         BlockState state = chest.getBlockState();
-        if (view == null || level == null || !(state.getBlock() instanceof AbstractChestBlock<?> block)) {
+        // Shut by the hand a moment ago: the game's lid comes down only once the server tells, it is not to come up again.
+        boolean shut = view == null && ChestView.justShut(pos);
+        if (view == null && !shut || level == null || !(state.getBlock() instanceof AbstractChestBlock<?> block)) {
             super.render(chest, partialTick, poseStack, buffers, light, overlay);
             return;
         }
         ChestType type = state.hasProperty(ChestBlock.TYPE) ? state.getValue(ChestBlock.TYPE) : ChestType.SINGLE;
-        // as vanilla: the lid opens with the chest's openness, shared by both halves
-        DoubleBlockCombiner.NeighborCombineResult<? extends ChestBlockEntity> both = block.combine(state, level, pos, true);
-        float open = 1 - both.apply(ChestBlock.opennessCombiner(chest)).get(partialTick);
-        open = 1 - open * open * open;
+        float open = 0;
+        if (view != null && view == ChestView.current && view.lifts) {
+            open = view.lid(); // the hand lifts it (ChestView), not the server's word, which may come before the hand is there
+        } else if (view != null) {
+            // as vanilla: the lid opens with the chest's openness, shared by both halves
+            DoubleBlockCombiner.NeighborCombineResult<? extends ChestBlockEntity> both = block.combine(state, level, pos, true);
+            open = 1 - both.apply(ChestBlock.opennessCombiner(chest)).get(partialTick);
+            open = 1 - open * open * open;
+        }
 
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-view.facing.toYRot()));
+        poseStack.mulPose(Axis.YP.rotationDegrees(-(view != null ? view.facing : state.getValue(BlockStateProperties.HORIZONTAL_FACING)).toYRot()));
         poseStack.translate(-0.5F, -0.5F, -0.5F);
         ModelPart l = type == ChestType.LEFT ? leftLid : type == ChestType.RIGHT ? rightLid : lid;
         ModelPart k = type == ChestType.LEFT ? leftLock : type == ChestType.RIGHT ? rightLock : lock;
@@ -84,6 +92,11 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
         VertexConsumer vc = material.buffer(buffers, RenderType::entityCutout);
         l.render(poseStack, vc, light, overlay);
         k.render(poseStack, vc, light, overlay);
+        if (view == null) { // shut: whole, as the game draws it
+            b.render(poseStack, vc, light, overlay);
+            poseStack.popPose();
+            return;
+        }
         ModelPart.Cube cube = b.cubes.get(0);
         boolean ender = view.storage == ChestView.Storage.ENDER;
         HollowChest.render(HollowChest.faces(cube, false), cube.minX, cube.minY, cube.minZ, cube.maxX, cube.maxY, cube.maxZ, view.storage.walls,
