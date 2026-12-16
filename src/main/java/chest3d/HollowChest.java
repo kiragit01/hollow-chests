@@ -56,8 +56,13 @@ final class HollowChest {
      */
     @Nullable
     static Face[] faces(BlockState state, Quaternionf turn) {
+        return faces(state, null, turn);
+    }
+
+    /** As at {@code pos}: with what the model knows of that block (Lootr's barrel: opened or not yet). */
+    static Face[] faces(BlockState state, net.minecraft.core.BlockPos pos, Quaternionf turn) { // pos: may be null
         List<float[][]> quads = new ArrayList<>();
-        for (float[][] quad : Mc.quads(state)) {
+        for (float[][] quad : Mc.quads(state, pos)) {
             for (float[] c : quad) {
                 Vector3f p = turn.transform(new Vector3f(c[0], c[1], c[2]).mul(16).sub(8, 8, 8)).add(8, 8, 8);
                 c[0] = p.x;

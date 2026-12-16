@@ -111,7 +111,8 @@ final class Mc {
     }
 
     /** The outer faces of a block's model, in blocks; each corner: x, y, z, u, v. */
-    static List<float[][]> quads(BlockState state) {
+    // shortcut: without the block's model data here (Lootr's barrel shows as not yet opened); hand it on when a mod needs it in 26.
+    static List<float[][]> quads(BlockState state, @Nullable BlockPos pos) {
         List<BlockStateModelPart> parts = new ArrayList<>();
         Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state).collectParts(RandomSource.create(42), parts);
         List<float[][]> quads = new ArrayList<>();

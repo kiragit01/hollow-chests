@@ -272,6 +272,35 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
         return true;
     }
 
+    /**
+     * The box's faces in the texture the chest is drawn with now: the same place in another sprite of its atlas (Lootr's
+     * chest is gold till one has opened it, plain after). Found by where the bottom face's corner is in that texture now.
+     */
+    private static HollowChest.Face[] facesNow(Box box, Direction facing, List<Tape.Quad> quads) {
+        HollowChest.Face f = box.faces[0];
+        double turn = Math.toRadians(facing.toYRot());
+        for (Tape.Quad quad : quads) {
+            if (quad.type() != box.type) continue;
+            float[] corner = null;
+            boolean bottom = true;
+            for (Tape.Corner c : quad.corners()) {
+                Vector3f p = new Vector3f(c.at[0] - 0.5f, c.at[1], c.at[2] - 0.5f).rotateY((float) turn).mul(16).add(8, 0, 8);
+                bottom &= Math.abs(p.y - box.lo[1]) < 1e-3f;
+                if (p.distance(f.a()) < 1e-3f) corner = c.at;
+            }
+            if (!bottom || corner == null) continue;
+            float du = corner[3] - f.au(), dv = corner[4] - f.av();
+            if (Math.abs(du) < 1e-6f && Math.abs(dv) < 1e-6f) return box.faces;
+            HollowChest.Face[] moved = new HollowChest.Face[6];
+            for (int k = 0; k < 6; k++) {
+                HollowChest.Face g = box.faces[k];
+                moved[k] = new HollowChest.Face(g.a(), g.b(), g.d(), g.au() + du, g.av() + dv, g.bu() + du, g.bv() + dv, g.du() + du, g.dv() + dv);
+            }
+            return moved;
+        }
+        return box.faces;
+    }
+
     private static boolean onSide(float[][] quad, float[] lo, float[] hi) {
         for (int k = 0; k < 3; k++) {
             boolean low = true, high = true;
@@ -308,7 +337,8 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
             return;
         }
         Box box = boxOf(chest, view.facing);
-        for (Tape.Quad quad : record(chest, partialTick, light, overlay).quads) {
+        Tape tape = record(chest, partialTick, light, overlay);
+        for (Tape.Quad quad : tape.quads) {
             if (box == null || !ofBox(quad, view.facing, box) && !shownInside(quad, view.facing, box)) quad.draw(ps.last(), buffers);
         }
         if (box != null) {
@@ -316,7 +346,7 @@ final class ModChestRenderer<T extends BlockEntity> implements BlockEntityRender
             ps.translate(0.5F, 0.5F, 0.5F);
             ps.mulPose(Axis.YP.rotationDegrees(-view.facing.toYRot()));
             ps.translate(-0.5F, -0.5F, -0.5F);
-            HollowChest.render(box.faces, box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2], view.storage.walls, (float) (view.floor * 16), true,
+            HollowChest.render(facesNow(box, view.facing, tape.quads), box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2], view.storage.walls, (float) (view.floor * 16), true,
                     ps.last(), buffers.getBuffer(box.type), overlay, view, at -> view.at(pos, at.x / 16 - 0.5, at.z / 16 - 0.5, at.y / 16));
             if (glass()) backing(box, glass, view.storage.walls, (float) (view.floor * 16), 1, ps.last(), buffers, overlay,
                     view.lightAt(view.at(pos, 0, 0, 0.3), true));

@@ -142,12 +142,12 @@ final class Mc {
     }
 
     /** The outer faces of a block's model, in blocks; each corner: x, y, z, u, v. */
-    static List<float[][]> quads(BlockState state) {
+    static List<float[][]> quads(BlockState state, @javax.annotation.Nullable BlockPos pos) {
         BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
         RandomSource random = RandomSource.create(42);
         List<float[][]> quads = new ArrayList<>();
         for (Direction side : Direction.values()) {
-            for (BakedQuad q : Platform.quads(model, state, side, random)) {
+            for (BakedQuad q : Platform.quads(model, state, side, random, pos)) {
                 int[] v = q.getVertices();
                 int stride = v.length / 4; // position, color, texture, ...
                 float[][] quad = new float[4][5];

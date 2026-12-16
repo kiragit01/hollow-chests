@@ -42,7 +42,7 @@ final class Platform {
 
     // ---- drawing
 
-    static List<BakedQuad> quads(BakedModel model, BlockState state, @Nullable Direction side, RandomSource random) {
+    static List<BakedQuad> quads(BakedModel model, BlockState state, @Nullable Direction side, RandomSource random, @Nullable net.minecraft.core.BlockPos pos) {
         return model.getQuads(state, side, random);
     }
 
