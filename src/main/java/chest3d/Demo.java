@@ -255,6 +255,7 @@ final class Demo {
         pullTest();
         plainTest();
         switchesTest();
+        glowTest();
         soundTest();
         sortTest();
         searchTest();
@@ -468,6 +469,67 @@ final class Demo {
         }
         shulkerLidTest();
         finish();
+    }
+
+    /** Glowstone lying in a chest lights what is around it at night; the setting off, it does not. */
+    private static void glowTest() {
+        BlockPos at = new BlockPos(160, -60, 0);
+        cmd("fill 157 -60 -3 163 -56 5 air");
+        cmd("setblock 160 -60 0 chest[facing=south]");
+        DemoFilms.put("160 -60 0", 4, Items.GLOWSTONE, 8, Items.IRON_PICKAXE, 1, Items.APPLE, 5, Items.DIAMOND, 9, Items.OAK_LOG, 20, Items.BOOK, 3);
+        cmd("time set 18000");
+        open("160.5 -60 2.5 180 40", at);
+        wait(50);
+        shot("8_glow");
+        double[] lit = {0, 0};
+        java.util.function.Consumer<Integer> measure = k -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            ChestView view = screen.view();
+            for (Pile.Body b : view.pile.bodies) {
+                if (b == null || b.item == Items.GLOWSTONE) continue;
+                lit[k] = Math.max(lit[k], (view.lightAt(b.pos, true) & 0xFFFF) / 16.0);
+            }
+        };
+        plan.add(() -> {
+            measure.accept(0);
+            Chest3DConfig.GLOW.set(false);
+        });
+        // the glowstone taken into the hand lights too
+        double[] carried = {0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            Chest3DConfig.GLOW.set(true);
+            for (int i = 0; i < 27; i++) if (screen.getMenu().getSlot(i).getItem().is(Items.GLOWSTONE)) {
+                pointAt(seen(screen, i));
+                double[] gui = screen.view().toGui(seen(screen, i).add(0, 0.02, 0), screen.width, screen.height);
+                screen.mouseClicked(gui[0], gui[1], 0);
+                screen.mouseReleased(gui[0], gui[1], 0);
+                break;
+            }
+        });
+        wait(15);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            ChestView view = screen.view();
+            check(view.carriedPos != null && (view.lightAt(view.carriedPos.add(0.15, 0, 0), true) & 0xFFFF) / 16.0 >= 8,
+                    "glow test: the glowstone in the hand lights what is by it");
+            double[] gui = view.toGui(view.carriedPos, screen.width, screen.height);
+            screen.mouseClicked(gui[0], gui[1], 0); // put back
+            screen.mouseReleased(gui[0], gui[1], 0);
+            Chest3DConfig.GLOW.set(false);
+        });
+        wait(15);
+        wait(3);
+        plan.add(() -> {
+            measure.accept(1);
+            check(lit[0] >= 8 && lit[1] < 4, "glow test: the glowstone lights the items by it (block light " + Math.round(lit[0]) + "; the setting off: "
+                    + Math.round(lit[1]) + ")");
+        });
+        shot("8_glow_off");
+        plan.add(() -> Chest3DConfig.GLOW.set(true));
+        plan.add(() -> Minecraft.getInstance().player.closeContainer());
+        cmd("time set 2500");
+        wait(10);
     }
 
     /** The items dropped into a chest opened afresh are heard (the demo's volume is 0: counted); lying still, they are not. */

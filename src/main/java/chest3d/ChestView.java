@@ -194,6 +194,8 @@ public final class ChestView {
     private Vec3 handVel = Vec3.ZERO;
     private ItemStack lightItem = ItemStack.EMPTY;
     private int lightEmission, chestLight;
+    /** The items that give light: where (x, y, z) and how much. */
+    private final List<double[]> glowing = new ArrayList<>();
     private boolean armsSwapped;
     /** Where the player's eyes were when it was opened. */
     private Vec3 opener = Vec3.ZERO;
@@ -991,6 +993,17 @@ public final class ChestView {
                 lightItem = s;
             }
         }
+        // what gives light among the items lights what lies around it (the setting)
+        glowing.clear();
+        for (Pile.Body b : Chest3DConfig.GLOW.get() ? pile.bodies : new Pile.Body[0]) {
+            int e = b == null ? 0 : Block.byItem(b.item).defaultBlockState().getLightEmission();
+            if (e > 0) glowing.add(new double[]{b.pos.x, b.pos.y + 0.05, b.pos.z, e});
+        }
+        // and the one in the hand, or thrown (last frame's place: near enough)
+        Vec3 inHand = pile.flying != null ? pile.flying.pos : carriedPos;
+        int e = inHand == null || !Chest3DConfig.GLOW.get() ? 0
+                : Block.byItem(pile.flying != null ? pile.flying.item : carriedShown.getItem()).defaultBlockState().getLightEmission();
+        if (e > 0) glowing.add(new double[]{inHand.x, inHand.y + 0.05, inHand.z, e});
         if (lifts) {
             // the other hand opens the lid and holds it open (with the light, if there is one)
             Vec3 holds = holding(l), atLid = lidHand(holds, lightAnchor, lightAtClose);
@@ -1274,6 +1287,7 @@ public final class ChestView {
             double t = Util.getMillis() / 1000.0, flicker = (0.5 + 0.5 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1)) * 0.8;
             block = Math.max(block, lightEmission - 1 - p.distanceTo(lightPos) * 5 - flicker);
         }
+        for (double[] g : glowing) block = Math.max(block, g[3] - 1 - Math.sqrt(p.distanceToSqr(g[0], g[1], g[2])) * 5);
         // fractions of a level too: the lightmap is sampled smoothly
         return (int) (Mth.clamp(block, 0, 15) * 16) | (int) (Mth.clamp(sky, 0, 15) * 16) << 16;
     }
