@@ -47,9 +47,12 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - **Throw it in.** A quick swing with a click throws the carried item. It tumbles, lands in the chest and takes the
   nearest free slot. Thrown over the edge, it drops into the world.
 - **Your own arms.** The player's arm, with your skin, reaches for the item under the cursor and holds what you took;
-  the free hand holds the open lid.
+  the other hand lifts the lid by its edge, holds it open and lowers it again as you leave.
 - **Light matters.** It is darker inside than outside. A torch or a lantern in either hand is raised over the chest and
-  lights its contents, flickering.
+  lights its contents, flickering. Glowing items (glowstone, a torch, a sea lantern) light the chest around them too.
+- **You hear it.** Items that fall and knock against each other make their own block's sound.
+- **Sort and find.** Ctrl+G lays the items out in rows by kind (the slots stay as they are). Ctrl+F: type to find
+  items, the rest go dim.
 
 ![A torch over the chest](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/light.gif)
 
@@ -63,7 +66,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 
 - Chest, trapped chest, double chest (one long box)
 - Ender chest: its floor is the starry void of the End
-- Barrel: standing, it opens at the top; lying on its side, you look into it from its lid's end
+- Barrel: its lid swings open on its hinge, opposite the handle; standing, it opens at the top, lying on its side, at its lid's end
 - Shulker box (lid up): your hands lift its lid straight up and hold it there
 - **Other mods' chests and barrels** built on the vanilla ones: Quark, Lootr, More Chest Variants and the like
 - **Iron Chests**: up to 108 slots, the items smaller the more room there is; the crystal chest shows its items
@@ -86,7 +89,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   own screen.
 - **Loaders:** NeoForge, Forge and Fabric (needs Fabric API); see the files for game versions.
 - **Settings** (Mods → Hollow Chests → Config on NeoForge; the file in `config/` on Forge and Fabric): physics on/off, show or hide the arm, hold the item you take as it lay or
-  straighten it, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
+  straighten it, light from glowing items, the barrel's lid, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
   chests, barrels, shulker boxes or other mods' storages, or for single blocks or whole mods by name.
 
 ### About
@@ -122,15 +125,15 @@ Made in the spirit of Cinematic Interactions. This is a standalone mod: it needs
 - Game Versions: **1.21.1**; Mod Loader: **NeoForge**; Environment: **Client** и **Server** (на сервере не обязателен); Java: **21**
 - Related Projects: ничего; у файлов для Fabric — **Fabric API**, Required Dependency
 
-Файлы 1.2.1 (каждый грузится отдельно, Environment и Changelog у всех одни):
+Файлы 1.3.0 (каждый грузится отдельно, Environment и Changelog у всех одни):
 
 | Файл | Game Version | Mod Loader | Java |
 |---|---|---|---|
-| `build/libs/hollowchests-1.2.1.jar` | 1.21.1 | NeoForge | 21 |
-| `ports/fabric-1.21.1/build/libs/hollowchests-fabric-1.21.1-1.2.1.jar` | 1.21.1 | Fabric | 21 |
-| `ports/forge-1.20.1/build/libs/hollowchests-forge-1.20.1-1.2.1.jar` | 1.20.1 | Forge | 17 |
-| `ports/fabric-1.20.1/build/libs/hollowchests-fabric-1.20.1-1.2.1.jar` | 1.20.1 | Fabric | 17 |
-| `ports/neoforge-26.4/build/libs/hollowchests-neoforge-26.4-1.2.1.jar` | 26.4 | NeoForge | 25 |
-| `ports/fabric-26.4/build/libs/hollowchests-fabric-26.4-1.2.1.jar` | 26.4 | Fabric | 25 |
+| `build/libs/hollowchests-1.3.0.jar` | 1.21.1 | NeoForge | 21 |
+| `ports/fabric-1.21.1/build/libs/hollowchests-fabric-1.21.1-1.3.0.jar` | 1.21.1 | Fabric | 21 |
+| `ports/forge-1.20.1/build/libs/hollowchests-forge-1.20.1-1.3.0.jar` | 1.20.1 | Forge | 17 |
+| `ports/fabric-1.20.1/build/libs/hollowchests-fabric-1.20.1-1.3.0.jar` | 1.20.1 | Fabric | 17 |
+| `ports/neoforge-26.4/build/libs/hollowchests-neoforge-26.4-1.3.0.jar` | 26.4 | NeoForge | 25 |
+| `ports/fabric-26.4/build/libs/hollowchests-fabric-26.4-1.3.0.jar` | 26.4 | Fabric | 25 |
 
 - Changelog: раздел версии в `CHANGELOG.md`

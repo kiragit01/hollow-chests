@@ -778,8 +778,37 @@ final class Demo {
                     wait(15);
                 }
             }
+            if (Platform.isLoaded("lootr")) lootrFound(x + 6);
             finish();
         });
+    }
+
+    /**
+     * A chest and a barrel with loot as a structure has them: the game's own blocks with a loot table, which Lootr turns
+     * into its own. Opened (twice): in the world, not the plain screen.
+     */
+    private static void lootrFound(int x) {
+        String[] blocks = {"chest[facing=south]", "barrel[facing=up]"};
+        for (int i = 0; i < blocks.length; i++) {
+            BlockPos at = new BlockPos(x + 6 * i, -60, 20);
+            String name = "m_lootr_found_" + blocks[i].substring(0, blocks[i].indexOf('['));
+            cmd("fill " + (at.getX() - 2) + " -60 18 " + (at.getX() + 3) + " -57 24 air");
+            cmd("setblock " + at.getX() + " -60 20 minecraft:" + blocks[i] + "{LootTable:\"minecraft:chests/simple_dungeon\"}");
+            wait(20);
+            for (int k = 1; k <= 2; k++) {
+                int time = k;
+                open((at.getX() + 0.5) + " -60 22.5 180 40", at);
+                wait(20);
+                shot(name + "_" + k);
+                plan.add(() -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    check(mc.screen instanceof ChestViewScreen, name + " (" + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(at).getBlock())
+                            + "), opened " + time + "x: in the world (" + (mc.screen == null ? "no screen" : mc.screen.getClass().getSimpleName()) + ")");
+                });
+                closeChest();
+                wait(20);
+            }
+        }
     }
 
     /**

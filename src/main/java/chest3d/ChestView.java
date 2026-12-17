@@ -562,10 +562,7 @@ public final class ChestView {
         if (storage == Storage.SHULKER) { // the hands holding the lid up in sight too
             double low = (4 + ShulkerViewRenderer.LIFT) / 16.0;
             for (int u = -1; u <= 1; u += 2) frame.add(at(blocks[0], u * 0.45, 0.5, low + 0.3)); // the lid and the hands at it
-        } else if (side) { // a barrel's door, swung open toward the camera: all of its free edge in sight, where a hand holds it
-            frame.add(lidGrip(new Vec3(0, 1, 0), 1));
-            frame.add(lidGrip(new Vec3(0, -1, 0), 1));
-        }
+        } // a barrel's door is let out of the frame: framing it too took the camera far back from the barrel's inside
         float[] pitches = side ? SIDE_PITCHES : storage == Storage.SHULKER ? HELD_LID_PITCHES : PITCHES;
         Window window = Minecraft.getInstance().getWindow();
         double aspect = (double) window.getWidth() / window.getHeight();

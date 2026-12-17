@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.1
+## 1.3.0
 
 - The hand lifts the lid: it comes to a chest's front edge, opens it and holds it; shutting, it takes it down again. A double chest opened from its right end is opened by the right hand.
 - A barrel's lid swings open on its hinge, opposite the handle its texture has, lifted by the hand (setting "Barrel lid").

@@ -9,6 +9,9 @@ import net.minecraft.client.KeyMapping;
 
 /** What the mod needs of its loader, for Fabric on Minecraft 26. */
 final class Platform {
+    /** Registered once: a second register of it throws. */
+    private static final KeyMapping.Category KEYS = KeyMapping.Category.register(Stacks.id(Rummage.MODID));
+
     private Platform() {}
 
     static boolean isLoaded(String mod) {
@@ -16,7 +19,7 @@ final class Platform {
     }
 
     static KeyMapping key(String name, int code) {
-        return new KeyMapping("key." + Rummage.MODID + "." + name, InputConstants.Type.KEYBOARD, code, KeyMapping.Category.register(Stacks.id(Rummage.MODID)));
+        return new KeyMapping("key." + Rummage.MODID + "." + name, InputConstants.Type.KEYBOARD, code, KEYS);
     }
 
     static InputConstants.Key keyOf(KeyMapping mapping) {
