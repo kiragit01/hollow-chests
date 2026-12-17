@@ -55,7 +55,7 @@ final class ForgeClient {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Chest3DConfig.SPEC);
         modBus.addListener(ForgeClient::registerRenderers);
         modBus.addListener(ForgeClient::wrapModels);
-        modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(Chest3D.TURN));
+        modBus.addListener((RegisterKeyMappingsEvent e) -> { e.register(Chest3D.TURN); e.register(Chest3D.SORT); });
         MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
             if (e.getLevel().isClientSide()) Chest3D.used(e.getPos());
         });

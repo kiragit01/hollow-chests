@@ -815,9 +815,81 @@ final class Pile {
         return best;
     }
 
+    /** Since when the items go to their places laid out anew ({@link #sort}); 0: they do not. */
+    private long sortedAt;
+    static final long SORT_MS = 900;
+
+    /**
+     * The items laid out anew, by kind, in rows from the back (the cells' order); square to the chest. Each glides to
+     * its place through the others, then lies there among them again. Only how they lie: the slots stay as they are.
+     */
+    void sort(ChestView view) {
+        if (!Chest3DConfig.PHYSICS.get() || held != null || flying != null) return; // without physics they lie by their slots already
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < bodies.length; i++) if (bodies[i] != null) order.add(i);
+        order.sort(java.util.Comparator.comparing((Integer i) -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(bodies[i].item).toString())
+                .thenComparing(i -> -bodies[i].stack.getCount()).thenComparing(i -> i));
+        // In rows from the back, each from the viewer's left, each item as wide and deep as it is (armor takes more room
+        // than an apple): a row is full when the next does not fit. The room left over goes between them; too many rows
+        // for the floor are pressed together, and what overlaps then is pushed apart as they lie down.
+        AABB in = view.interior();
+        Direction front = view.facing, right = front.getCounterClockWise();
+        double w = Math.abs(right.getStepX()) * in.getXsize() + Math.abs(right.getStepZ()) * in.getZsize(),
+                d = Math.abs(front.getStepX()) * in.getXsize() + Math.abs(front.getStepZ()) * in.getZsize();
+        List<List<Integer>> rows = new ArrayList<>();
+        List<double[]> sizes = new ArrayList<>(); // a row's width and depth
+        for (int i : order) {
+            double bw = 2 * bodies[i].hx(), bd = 2 * bodies[i].hz();
+            if (rows.isEmpty() || !rows.get(rows.size() - 1).isEmpty() && sizes.get(rows.size() - 1)[0] + bw > w) {
+                rows.add(new ArrayList<>());
+                sizes.add(new double[2]);
+            }
+            rows.get(rows.size() - 1).add(i);
+            double[] size = sizes.get(rows.size() - 1);
+            size[0] += bw;
+            size[1] = Math.max(size[1], bd);
+        }
+        double deep = 0;
+        for (double[] size : sizes) deep += size[1];
+        double squeeze = Math.min(1, d / deep), between = Math.max(0, (d - deep) / (rows.size() + 1)), v = -d / 2 + between;
+        Vec3 c = in.getCenter();
+        for (int r = 0; r < rows.size(); r++) {
+            double rowDeep = sizes.get(r)[1] * squeeze, apart = Math.max(0, (w - sizes.get(r)[0]) / (rows.get(r).size() + 1)), u = -w / 2 + apart;
+            for (int i : rows.get(r)) {
+                Body b = bodies[i];
+                double bw = 2 * b.hx(), mid = rows.get(r).size() == 1 && bw > w ? 0 : u + bw / 2;
+                Vec3 at = c.add(right.getStepX() * mid + front.getStepX() * (v + rowDeep / 2), 0, right.getStepZ() * mid + front.getStepZ() * (v + rowDeep / 2));
+                Rigid.Body body = b.rigid;
+                body.goalRot.rotationY(Math.toRadians(180 - view.facing.toYRot()));
+                body.goal = body.goalRot.transform(new Vector3d(body.com)).add(at.x, in.minY + b.look.half() + 0.002, at.z);
+                body.ghost = true;
+                body.wake();
+                u += bw + apart;
+            }
+            v += rowDeep + between;
+        }
+        sortedAt = Util.getMillis();
+    }
+
+    /** For the demo: whether the items are on their way to the places {@link #sort} gave them. */
+    boolean sorting() {
+        return sortedAt != 0;
+    }
+
     /** Moves everything on by {@code dt} seconds. */
     void step(ChestView view, float dt, boolean physics) {
         AABB in = view.interior();
+        if (sortedAt != 0 && Util.getMillis() - sortedAt > SORT_MS) { // there: among the others again
+            sortedAt = 0;
+            for (Body b : bodies) {
+                if (b == null || b.rigid.goal == null) continue;
+                b.rigid.goal = null;
+                b.rigid.ghost = false;
+                b.rigid.vel.zero();
+                b.rigid.spin.zero();
+                b.rigid.wake();
+            }
+        }
         if (!physics) for (int i = 0; i < bodies.length; i++) if (bodies[i] != null) settle(bodies[i], view.cellCenter(i), dt, in);
         double[] speed = new double[bodies.length + 1];
         for (int i = 0; i < bodies.length; i++) if (bodies[i] != null) speed[i] = bodies[i].rigid.vel.length();

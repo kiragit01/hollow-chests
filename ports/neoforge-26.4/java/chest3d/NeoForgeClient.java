@@ -35,6 +35,7 @@ public final class NeoForgeClient {
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.registerCategory(Platform.KEYS);
             e.register(Chest3D.TURN);
+            e.register(Chest3D.SORT);
         });
         modBus.addListener((RegisterClientPayloadHandlersEvent e) -> e.register(NeoForgeMod.ShownPayload.TYPE, (p, context) -> Onlooker.hear(p.shown())));
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {

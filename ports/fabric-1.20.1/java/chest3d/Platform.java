@@ -32,8 +32,8 @@ final class Platform {
         return FabricLoader.getInstance().isModLoaded(mod);
     }
 
-    static KeyMapping turnKey() {
-        return new KeyMapping("key." + Rummage.MODID + ".turn", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, "key.categories." + Rummage.MODID);
+    static KeyMapping key(String name, int code) {
+        return new KeyMapping("key." + Rummage.MODID + "." + name, InputConstants.Type.KEYSYM, code, "key.categories." + Rummage.MODID);
     }
 
     static InputConstants.Key keyOf(KeyMapping mapping) {

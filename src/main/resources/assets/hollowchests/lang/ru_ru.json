@@ -19,5 +19,6 @@
   "hollowchests.full": "%s / %s, заполнен",
   "key.categories.hollowchests": "Hollow Chests",
   "key.category.hollowchests.hollowchests": "Hollow Chests",
-  "key.hollowchests.turn": "Вращать взятый предмет (зажать и двигать мышь; короткое нажатие: выровнять)"
+  "key.hollowchests.turn": "Вращать взятый предмет (зажать и двигать мышь; короткое нажатие: выровнять)",
+  "key.hollowchests.sort": "Ctrl + эта клавиша: разложить предметы в сундуке рядами, по видам"
 }

@@ -24,7 +24,8 @@ public final class Chest3D {
     public static final String MODID = Rummage.MODID;
     public static final Logger LOGGER = LogUtils.getLogger();
     /** Held in an open chest, the mouse turns the carried item. */
-    static final KeyMapping TURN = Platform.turnKey();
+    static final KeyMapping TURN = Platform.key("turn", com.mojang.blaze3d.platform.InputConstants.KEY_R),
+            SORT = Platform.key("sort", com.mojang.blaze3d.platform.InputConstants.KEY_G);
 
     /** The block the local player last used: the menu that opens next belongs to it. */
     private static BlockPos lastUsed;
