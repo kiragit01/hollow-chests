@@ -167,24 +167,19 @@ final class HollowChest {
      */
     static void notches(Face[] f, float lift, float wall, PoseStack.Pose pose, VertexConsumer vc, int overlay, ChestView view, Function<Vector3f, Vec3> world) {
         Quad q = new Quad(vc, pose, overlay, view, world);
-        Vector3f up = new Vector3f(0, lift - 4, 0); // a point of the back is drawn as the one 4 px above it on the shut lid
         int[] of = {2, 5, 3, 4}; // north, then on round the box as (x, z) -> (16 - z, x) turns it
         float y0 = 4 + lift, y1 = 8 + lift, w = wall;
-        float[][][] quads = { // the north notch: its back, top and two ends, each facing into it
-                {{4, y0, w}, {4, y1, w}, {12, y1, w}, {12, y0, w}, {0, 0, -1}},
+        float[][][] quads = { // the north notch: the wall's cut, its top and two ends, each facing into it
                 {{4, y1, 0}, {12, y1, 0}, {12, y1, w}, {4, y1, w}, {0, -1, 0}},
                 {{4, y0, 0}, {4, y1, 0}, {4, y1, w}, {4, y0, w}, {1, 0, 0}},
                 {{12, y0, 0}, {12, y0, w}, {12, y1, w}, {12, y1, 0}, {-1, 0, 0}}};
-        for (int k = 0; k < 4; k++) {
-            Face s = f[of[k]];
-            Face back = new Face(new Vector3f(s.a).add(up), new Vector3f(s.b).add(up), new Vector3f(s.d).add(up), s.au, s.av, s.bu, s.bv, s.du, s.dv);
-            for (int i = 0; i < quads.length; i++) {
+        for (int k = 0; k < 4; k++)
+            for (float[][] quad : quads) {
                 float[][] c = new float[4][];
-                for (int j = 0; j < 4; j++) c[j] = turn(quads[i][j], k, 16);
-                float[] n = turn(quads[i][4], k, 0);
-                q.face(i == 0 ? back : f[1], false, n[0], n[1], n[2], c);
+                for (int j = 0; j < 4; j++) c[j] = turn(quad[j], k, 16);
+                float[] n = turn(quad[4], k, 0);
+                q.face(f[1], false, n[0], n[1], n[2], c);
             }
-        }
     }
 
     /** The whole box, as its model is: drawn by the renderer while the level does not draw the model yet. */
