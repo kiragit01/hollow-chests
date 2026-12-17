@@ -389,7 +389,7 @@ final class Demo {
     private static void lidTest(String name, String tp, BlockPos chest, int end) {
         boolean shots = Boolean.getBoolean("chest3d.demo.lid");
         double[] deepest = {0}, off = {0}, right = {0};
-        int[] seen = {0}, moving = {0};
+        int[] seen = {0}, moving = {0}, when = {-1};
         cmd("tp @p " + tp);
         wait(10);
         plan.add(() -> {
@@ -407,6 +407,7 @@ final class Demo {
                 double in = view != null ? view.armInLid() : -1, from = view != null ? view.offLid() : -1;
                 if (in >= 0) seen[0]++;
                 if (from >= 0) moving[0]++;
+                if (in > deepest[0]) when[0] = tick;
                 deepest[0] = Math.max(deepest[0], in);
                 off[0] = Math.max(off[0], from);
                 if (shots) McDemo.screenshot(name + "_" + tick, () -> {});
@@ -416,7 +417,7 @@ final class Demo {
         plan.add(() -> check(seen[0] >= 12 && deepest[0] < 0.02 && moving[0] >= 6 && off[0] < 0.08 && (end == 0 || right[0] * end > 0.5),
                 name + ": the other hand opens the lid and shuts it (" + seen[0] + " ticks), at its corner while it moves (" + moving[0] + " ticks, "
                 + Math.round(off[0] * 1000) + " mm off at most), no arm in the lid or the box (deepest " + Math.round(deepest[0] * 1000)
-                + " mm), holds it " + Math.round(right[0] * 100) / 100.0 + " right of its middle"));
+                + " mm, tick " + when[0] + "), holds it " + Math.round(right[0] * 100) / 100.0 + " right of its middle"));
     }
 
     /** Carried to a shulker box's lid held up over it, an item stays down by the box: up at the lid it would seem to lie on it. */

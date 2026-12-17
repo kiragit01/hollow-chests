@@ -57,5 +57,6 @@ subprojects {
             'chest3d.demo.exit' : providers.gradleProperty('chest3d_demo_exit').getOrElse('false'),
             'chest3d.demo.quick': providers.gradleProperty('chest3d_demo_quick').getOrElse('false'),
             'chest3d.demo.mods' : providers.gradleProperty('chest3d_mods').getOrElse('false'),
+            'chest3d.demo.lid'  : providers.gradleProperty('chest3d_lid').getOrElse('false'),
             'chest3d.demo.film' : providers.gradleProperty('chest3d_film').getOrElse('')]
 }
