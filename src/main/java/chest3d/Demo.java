@@ -257,6 +257,7 @@ final class Demo {
         switchesTest();
         soundTest();
         sortTest();
+        searchTest();
         plan.add(() -> ChestView.showBoxes = true);
         scene("5_gear_boxes", "26.5 -60 2.5 180 40", new BlockPos(26, -60, 0), -1);
         scene("7_heap", "38.5 -60 2.5 180 40", new BlockPos(38, -60, 0), -1);
@@ -559,6 +560,52 @@ final class Demo {
 
     /** A kind of storage turned off in the settings, or a block named there, keeps its usual screen; on again, the world's view. */
     @SuppressWarnings("unchecked")
+    /** Ctrl+F and what is typed: the diamonds stand out, the keys typed do nothing of their own (Q drops nothing); Esc lets go of it, then of the chest. */
+    private static void searchTest() {
+        BlockPos at = new BlockPos(170, -60, 0);
+        cmd("fill 167 -60 -3 173 -56 5 air");
+        cmd("setblock 170 -60 0 chest[facing=south]");
+        DemoFilms.put("170 -60 0", 2, Items.DIAMOND, 9, Items.APPLE, 5, Items.IRON_PICKAXE, 1, Items.OAK_LOG, 30, Items.DIAMOND_SWORD, 1, Items.BREAD, 6, Items.EMERALD, 3,
+                Items.COBBLESTONE, 64, Items.DIAMOND, 4);
+        open("170.5 -60 2.5 180 40", at);
+        wait(40);
+        int[] items = {0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("search test: the 3D screen did not open");
+                return;
+            }
+            for (int i = 0; i < 27; i++) items[0] += screen.getMenu().getSlot(i).getItem().getCount();
+            screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_F, 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL);
+            int drop = Platform.keyOf(Minecraft.getInstance().options.keyDrop).getValue();
+            for (char c : "qqqq".toCharArray()) { // the drop key, typed
+                screen.keyPressed(drop, 0, 0);
+                screen.charTyped(c, 0);
+            }
+            for (int i = 0; i < 4; i++) screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE, 0, 0); // all of it
+            for (char c : "dia".toCharArray()) screen.charTyped(c, 0);
+        });
+        wait(30);
+        shot("8_search");
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            ChestView view = screen.view();
+            int found = 0, kept = 0;
+            for (int i = 0; i < 27; i++) {
+                if (view.found(screen.getMenu().getSlot(i).getItem())) found++;
+                kept += screen.getMenu().getSlot(i).getItem().getCount();
+            }
+            check(view.search.equals("dia") && found == 3 && kept == items[0], "search test: \"" + view.search + "\" typed, " + found
+                    + " stacks found (the diamonds, the diamond sword), " + (items[0] - kept) + " items dropped by the keys");
+            screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
+            check(Minecraft.getInstance().screen == screen && view.search.isEmpty(), "search test: Esc lets go of the search, the chest stays open");
+            screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
+        });
+        wait(5); // (on 26 the screen goes in the next frame)
+        plan.add(() -> check(!(Minecraft.getInstance().screen instanceof ChestViewScreen), "search test: Esc again shuts the chest"));
+        wait(10);
+    }
+
     private static void switchesTest() {
         java.util.function.Consumer<Boolean> barrels = on -> Chest3DConfig.BARRELS.set(on);
         Object[][] cases = {{barrels, "", new BlockPos(48, -60, 0), "48.5 -60 2.5 180 40", "barrels off"},

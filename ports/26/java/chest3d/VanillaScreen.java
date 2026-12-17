@@ -178,6 +178,15 @@ abstract class VanillaScreen extends AbstractContainerScreen<AbstractContainerMe
         return keyReleased(e.key(), e.keycode(), e.modifiers());
     }
 
+    public boolean charTyped(char c, int modifiers) {
+        return super.charTyped(new net.minecraft.client.input.CharacterEvent(c));
+    }
+
+    @Override
+    public final boolean charTyped(net.minecraft.client.input.CharacterEvent e) {
+        return charTyped((char) e.codepoint(), 0);
+    }
+
     // ---- drawing
 
     /** What the screen draws in place of the game's background and slots. */
