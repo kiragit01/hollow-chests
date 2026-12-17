@@ -183,6 +183,8 @@ public final class ChestView {
     private ItemStack lightItem = ItemStack.EMPTY;
     private int lightEmission, chestLight;
     private boolean armsSwapped;
+    /** Where the player's eyes were when it was opened. */
+    private Vec3 opener = Vec3.ZERO;
     /**
      * Its lid is opened by the other hand, not the one at the items, and drawn as that hand has it ({@link #lid}): a chest
      * drawn by our own renderer, a shulker box.
@@ -440,6 +442,7 @@ public final class ChestView {
      * (cramped places), the nearest place in sight.
      */
     private boolean findViewpoint(ClientLevel level, Vec3 eye) {
+        opener = eye;
         int last = blocks.length - 1;
         Vec3 c = interior().getCenter();
         c = new Vec3(c.x, blocks[0].getY() + floor, c.z);
@@ -863,8 +866,11 @@ public final class ChestView {
         double ez = Math.abs(away.x) * in.getXsize() / 2 + Math.abs(away.z) * in.getZsize() / 2;
         Vec3 handTarget;
         if (held == null) {
+            // a double chest seen across: on the front wall by its middle, on this hand's side, not over at the lid's far end
+            double across = l.x * right.getStepX() + l.z * right.getStepZ();
             handTarget = this.side ? new Vec3(in.getCenter().x, in.minY + 0.1, in.getCenter().z).subtract(l.scale(ex)).subtract(away.scale(ez + 0.12))
-                    : holdsLid() ? shulkerLid(1) : !lids.isEmpty() ? onLid(l.scale(-1)) : onRim(in, l.add(away).scale(-1));
+                    : holdsLid() ? shulkerLid(1) : lids.isEmpty() ? onRim(in, l.add(away).scale(-1))
+                    : blocks.length > 1 && Math.abs(across) > 0.7 ? onFront(in, -Math.signum(across) * 0.3) : onLid(l.scale(-1));
         } else {
             Vec3 back = handAnchor.subtract(held).multiply(1, 0, 1).normalize();
             handTarget = held.add(back.scale(carriedTarget != null ? 0.1 : 0.15)).add(0, carriedTarget != null ? 0.03 : 0.08, 0);
@@ -945,7 +951,11 @@ public final class ChestView {
         // busy one does not reach through the lid.
         // By where the camera comes to, not where it is on the way: else a hand crosses the chest while it turns in.
         Vec3 ends = new Vec3(Math.cos(Math.toRadians(yaw)), 0, Math.sin(Math.toRadians(yaw)));
-        armsSwapped = !holdsLid() && ends.x * facing.getStepX() + ends.z * facing.getStepZ() > 0.5;
+        double front = ends.x * facing.getStepX() + ends.z * facing.getStepZ(); // the chest's front to the camera's left
+        // A double chest seen across, opened from its end on the camera's right: the right hand lifts that end, the left
+        // one takes the items; else the left hand would reach over to the far left end.
+        double from = opener.subtract(interior().getCenter()).dot(new Vec3(right.getStepX(), 0, right.getStepZ()));
+        armsSwapped = !holdsLid() && (front > 0.5 || blocks.length > 1 && front > -0.5 && from * (right.getStepX() * ends.x + right.getStepZ() * ends.z) < 0);
         Vec3 sideways = new Vec3(camera.getLeftVector()).scale(armsSwapped ? -side : side);
         handAnchor = cam.add(look.scale(depth)).subtract(sideways).subtract(up.scale(down));
         lightAnchor = cam.add(look.scale(depth)).add(sideways).subtract(up.scale(down));
@@ -1035,6 +1045,11 @@ public final class ChestView {
         return tip.distanceTo(at(blocks[0], end, -7 / 16.0 + 14 / 16.0 * Math.cos(a), 9 / 16.0 + 14 / 16.0 * Math.sin(a)));
     }
 
+    /** For the demo: how far right of the chest's middle, as the camera has it, the hand that opens the lid holds it (blocks). */
+    double lidHeldRight() {
+        return holding(anchorArms()).subtract(interior().getCenter()).dot(new Vec3(-Math.cos(Math.toRadians(yaw)), 0, -Math.sin(Math.toRadians(yaw))));
+    }
+
     /** How deep in the lid as the hand has it now, or in the box's walls, the arm from {@code anchor}'s side to {@code tip} is at most (see armInLid). */
     private double armIn(Vec3 anchor, Vec3 tip) {
         Vec3 dir = armDir(anchor, tip);
@@ -1094,6 +1109,13 @@ public final class ChestView {
             for (Vec3 p : places) if (best == null || p.subtract(best).dot(toward) > 1e-6) best = p;
         }
         return best;
+    }
+
+    /** On top of the front wall, {@code along} blocks off its middle toward {@link #right}: for a hand to hold on to. */
+    private Vec3 onFront(AABB in, double along) {
+        Vec3 f = Vec3.atLowerCornerOf(facing.getNormal()), s = Vec3.atLowerCornerOf(right.getNormal());
+        double hf = (Math.abs(f.x) * in.getXsize() + Math.abs(f.z) * in.getZsize()) / 2;
+        return new Vec3(in.getCenter().x, in.maxY + 0.05, in.getCenter().z).add(f.scale(hf + wall0())).add(s.scale(along));
     }
 
     /** Half a wall's thickness: from the inside to the rim's middle. */
@@ -1229,20 +1251,43 @@ public final class ChestView {
             if (arms) drawArm(ps, buffers, origin, lightAnchor, lightHand, armsSwapped);
         }
         // shortcut: a light in the hand that holds a shulker box's lid is not drawn (it lights all the same); draw it by the lid if missed
-        if (lightHand != null && lightAnchor != null && lightPos != null && !holdsLid()) {
-            // the light itself, in the fist (as large as the game has it in a hand), upright on the screen: the camera looks down on it
-            boolean flat = !Mc.model(lightItem).solid();
-            float size = flat ? 0.45f : 0.25f;
-            Vec3 fist = lightHand.subtract(armDir(lightAnchor, lightHand).scale(0.1));
-            ps.pushPose();
-            ps.translate(fist.x - origin.x, fist.y - origin.y, fist.z - origin.z);
-            ps.mulPose(Mc.facingCamera());
-            ps.mulPose(Axis.YP.rotationDegrees(30)); // a little turned: its thickness shows, as a held item's does
-            ps.translate(0, size * 0.3, 0);
-            ps.scale(size, size, size);
-            Mc.drawItem(ps, buffers, LightTexture.FULL_BRIGHT, lightItem, 0);
-            ps.popPose();
+        if (lightHand != null && lightAnchor != null && lightPos != null && !holdsLid()) drawLight(ps, buffers, origin);
+    }
+
+    /**
+     * The light in the fist of the hand at the lid (about as large to the arm as the game has a held item): a block on
+     * the fist, upright, turned with the arm; a sprite (a torch, a lantern) as the game has one in the first person, up
+     * out of the fist and before it, upright on the screen, its face to the camera. The camera looks down: upright in the
+     * world a sprite would be a sliver, and one hanging from the fist would be behind it; square to the arm it would lie
+     * on its side where the arm goes up the screen; in the fist, the fist's top would hide its foot.
+     */
+    private void drawLight(PoseStack ps, MultiBufferSource buffers, Vec3 origin) {
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 arm = armDir(lightAnchor, lightHand), fist = lightHand.subtract(arm.scale(0.1)), up, face;
+        boolean solid = Mc.model(lightItem).solid();
+        float size;
+        if (solid) { // square to the arm, as far up as that goes, its face back along the arm; on the fist (0.1 thick), a little in it
+            Vec3 square = new Vec3(0, 1, 0).subtract(arm.scale(arm.y));
+            up = square.lengthSqr() > 0.04 ? square.normalize() : new Vec3(0, 1, 0);
+            face = arm.scale(-1).subtract(up.scale(-arm.dot(up)));
+            face = (face.lengthSqr() > 1e-6 ? face : up.cross(new Vec3(1, 0, 0))).normalize();
+            size = 0.4f; // FIXED: a block half as large as given
+            fist = fist.add(up.scale(0.1 + size / 4 - 0.02));
+        } else { // held 3 px over the sprite's bottom (16 px; FIXED: as large as given), a torch's stick's foot
+            up = new Vec3(camera.getUpVector());
+            face = new Vec3(camera.getLookVector()).scale(-1);
+            size = 0.45f;
+            fist = fist.add(up.scale(5 / 16.0 * size)).add(face.scale(0.12));
         }
+        Vec3 across = up.cross(face);
+        ps.pushPose();
+        ps.translate(fist.x - origin.x, fist.y - origin.y, fist.z - origin.z);
+        ps.mulPose(new Quaternionf(new Quaterniond().setFromNormalized(new Matrix3d(across.x, across.y, across.z, up.x, up.y, up.z, face.x, face.y, face.z))));
+        // FIXED turns a sprite's face away: back to the camera, a little round, so that its thickness shows
+        if (!solid) ps.mulPose(Axis.YP.rotationDegrees(160));
+        ps.scale(size, size, size);
+        Mc.drawItem(ps, buffers, LightTexture.FULL_BRIGHT, lightItem, 0);
+        ps.popPose();
     }
 
     /**
