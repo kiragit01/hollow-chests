@@ -226,6 +226,7 @@ final class Demo {
             }
             cmd("item replace entity @p weapon.offhand with minecraft:torch");
             lidTest("lid_side_left_torch", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11));
+            barrels();
             cmd("item replace entity @p weapon.offhand with minecraft:air");
             finish();
             return;
@@ -283,6 +284,9 @@ final class Demo {
         cmd("time set midnight");
         cmd("item replace entity @p weapon.offhand with minecraft:torch");
         scene("4_dark_torch", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
+        // the barrels' lids held open by the hands, the torch's at the door of the one on its side
+        scene("9_barrel_torch", "48.5 -60 2.5 180 40", new BlockPos(48, -60, 0), -1);
+        scene("9_barrel_side_torch", "52.5 -60 2.5 180 40", new BlockPos(52, -60, 0), -1);
         sideChests();
         scene("4_side_left", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11), -1);
         scene("4_side_left_in", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11), 2);
@@ -298,12 +302,41 @@ final class Demo {
             wait(10);
         }
         lids(); // (a torch in the other hand)
+        barrels();
         plan.add(() -> Chest3DConfig.HAND.set(false));
         scene("4_dark_torch_no_hand", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0), 12);
         plan.add(() -> Chest3DConfig.HAND.set(true));
         cmd("item replace entity @p weapon.offhand with minecraft:air");
         cmd("time set noon");
         finish();
+    }
+
+    /**
+     * Barrels opened from every side, standing up and on their sides: the lid hinged opposite the handle its texture has
+     * there, the other hand opening it (screenshots 10_barrel_*).
+     */
+    private static void barrels() {
+        cmd("fill -2 -60 18 30 -56 28 air");
+        Object[] food = {Items.COD, 20, Items.APPLE, 9, Items.BREAD, 6, Items.OAK_PLANKS, 64};
+        cmd("setblock 2 -60 22 barrel[facing=up]" + items(0, 3, food));
+        cmd("setblock 10 -60 24 barrel[facing=north]" + items(0, 3, food));
+        cmd("setblock 16 -60 22 barrel[facing=east]" + items(0, 3, food));
+        cmd("setblock 24 -60 22 barrel[facing=west]" + items(0, 3, food));
+        String[][] cases = {{"up_north", "2.5 -60 19.5 0 40", "2 22"}, {"up_east", "4.5 -60 22.5 90 40", "2 22"}, {"up_west", "0.5 -60 22.5 -90 40", "2 22"},
+                {"up_south", "48.5 -60 2.5 180 40", "48 0"}, {"side_north", "10.5 -60 21.5 0 40", "10 24"}, {"side_east", "18.5 -60 22.5 90 40", "16 22"},
+                {"side_west", "21.5 -60 22.5 -90 40", "24 22"}, {"side_south", "52.5 -60 2.5 180 40", "52 0"}};
+        for (String[] it : cases) {
+            String[] xz = it[2].split(" ");
+            BlockPos pos = new BlockPos(Integer.parseInt(xz[0]), -60, Integer.parseInt(xz[1]));
+            plan.add(() -> { // the game's barrel has its handle at the left of its lid's texture: west standing, on its side on the right
+                ChestView v = ChestView.of(Minecraft.getInstance().level, pos, Direction.NORTH, null);
+                Direction lid = Minecraft.getInstance().level.getBlockState(pos).getValue(net.minecraft.world.level.block.BarrelBlock.FACING);
+                Direction handle = lid.getAxis().isHorizontal() ? lid.getCounterClockWise() : Direction.WEST;
+                check(v != null && v.handle == handle, "barrel " + it[0] + ": the handle at its " + (v == null ? "?" : v.handle) + " side (" + handle + "), the lid hinged opposite");
+            });
+            scene("10_barrel_" + it[0], it[1], pos, -1);
+            lidTest("lid_barrel_" + it[0], it[1], pos);
+        }
     }
 
     /** A double chest used from its sides, with the open lid on the left and on the right. */
