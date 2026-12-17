@@ -23,6 +23,9 @@ public final class Chest3DConfig {
     public static final ModConfigSpec.BooleanValue GLOW = BUILDER
             .comment("Items that give light (a torch, glowstone, a sea lantern) light up the open chest around them, as a light in the hand does.")
             .define("glow", true);
+    public static final ModConfigSpec.BooleanValue BARREL_LID = BUILDER
+            .comment("A barrel's lid swings open on its hinge, lifted by the hand. Off: the barrel opens without its lid, as before.")
+            .define("barrelLid", true);
     public static final ModConfigSpec.DoubleValue ITEM_SCALE = BUILDER
             .comment("The size of the items in an open chest.",
                     "Larger items find less room on the floor and pile up on each other: the chest looks fuller.",

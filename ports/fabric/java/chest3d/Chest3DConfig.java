@@ -58,6 +58,8 @@ public final class Chest3DConfig {
     public static final Value<Boolean> HAND = flag("hand", true, "Show the player's arms in an open chest. Off: items and a held light move on their own.");
     public static final Value<Boolean> STRAIGHTEN = flag("straightenTaken", false, "An item taken into the hand turns to the nearest straight pose: flat, on its side or on its end, square to the chest.\n"
             + "Off: it is held as it lay, and turned from there; a tap of the turn key straightens it.");
+    public static final Value<Boolean> GLOW = flag("glow", true, "Items that give light (a torch, glowstone, a sea lantern) light up the open chest around them, as a light in the hand does.");
+    public static final Value<Boolean> BARREL_LID = flag("barrelLid", true, "A barrel's lid swings open on its hinge, lifted by the hand. Off: the barrel opens without its lid, as before.");
     public static final Value<Double> ITEM_SCALE = size("itemScale", 1.5, 0.5, 2.5, "The size of the items in an open chest (0.5 to 2.5).\n"
             + "Larger items find less room on the floor and pile up on each other: the chest looks fuller.\n"
             + "Without physics items keep to their slots' places, and are no larger than 1 there.");

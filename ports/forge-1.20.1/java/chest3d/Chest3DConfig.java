@@ -20,6 +20,12 @@ public final class Chest3DConfig {
             .comment("An item taken into the hand turns to the nearest straight pose: flat, on its side or on its end, square to the chest.",
                     "Off: it is held as it lay, and turned from there; a tap of the turn key straightens it.")
             .define("straightenTaken", false);
+    public static final ForgeConfigSpec.BooleanValue GLOW = BUILDER
+            .comment("Items that give light (a torch, glowstone, a sea lantern) light up the open chest around them, as a light in the hand does.")
+            .define("glow", true);
+    public static final ForgeConfigSpec.BooleanValue BARREL_LID = BUILDER
+            .comment("A barrel's lid swings open on its hinge, lifted by the hand. Off: the barrel opens without its lid, as before.")
+            .define("barrelLid", true);
     public static final ForgeConfigSpec.DoubleValue ITEM_SCALE = BUILDER
             .comment("The size of the items in an open chest.",
                     "Larger items find less room on the floor and pile up on each other: the chest looks fuller.",

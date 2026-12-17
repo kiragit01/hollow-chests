@@ -232,7 +232,9 @@ public final class ChestView {
             // (ShulkerViewRenderer). A barrel's is swung open on its hinge (BarrelViewRenderer).
             if (storage == Storage.SHULKER) lids.add(new AABB(at(p, -0.5, -0.5, (4 + ShulkerViewRenderer.LIFT) / 16.0),
                     at(p, 0.5, 0.5, (16 + ShulkerViewRenderer.LIFT) / 16.0))); // lifted over the box
-            else if (storage == Storage.BARREL) lids.add(openLid(p));
+            else if (storage == Storage.BARREL) {
+                if (handle != null) lids.add(openLid(p)); // none: the setting off, or a lid not known
+            }
             else {
                 double w = blocks.length == 1 ? 7 / 16.0 : 0.5;
                 lids.add(new AABB(at(p, -w, -0.5 - 4 / 16.0, 9 / 16.0), at(p, w, -0.5 + 1 / 16.0, 23 / 16.0)));
@@ -278,7 +280,7 @@ public final class ChestView {
             side = lid.getAxis().isHorizontal();
             if (side) facing = lid;
             HollowChest.Face[] shut = HollowChest.faces(state.trySetValue(BarrelBlock.OPEN, false), pos, new Quaternionf());
-            handle = shut == null ? null : HollowChest.left(shut[(side ? lid : Direction.UP).ordinal()]);
+            handle = shut == null || !Chest3DConfig.BARREL_LID.get() ? null : HollowChest.left(shut[(side ? lid : Direction.UP).ordinal()]);
             if (!side && handle != null) facing = handle; // standing: its front at the handle, the lid hinged at its back as a chest's
         } else if (state.getBlock() instanceof ShulkerBoxBlock && state.getValue(ShulkerBoxBlock.FACING) == Direction.UP) {
             // shortcut: a shulker box on a wall or a ceiling opens sideways or down, and gets the plain GUI; open it at
@@ -294,7 +296,7 @@ public final class ChestView {
         ChestView view = new ChestView(blocks, storage, facing, side, handle, menu, perBlock);
         if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
         view.lightUp(level); // lit from the first frame on: the level draws it before the screen's first frame, and it was black then
-        view.lifts = storage == Storage.SHULKER || storage == Storage.BARREL || ModStorages.ours(level, pos); // another mod's renderer draws its lid as the game has it
+        view.lifts = storage == Storage.SHULKER || storage == Storage.BARREL && handle != null || ModStorages.ours(level, pos); // another mod's renderer draws its lid as the game has it
         return view;
     }
 
@@ -1062,7 +1064,7 @@ public final class ChestView {
         // By where the camera comes to, not where it is on the way: else a hand crosses the chest while it turns in.
         Vec3 ends = new Vec3(Math.cos(Math.toRadians(yaw)), 0, Math.sin(Math.toRadians(yaw)));
         // A barrel's door (on its side) swings out to its hinge's side: the other hand, that opens it, comes from there.
-        Direction lidSide = this.side ? hingeSide() : facing.getOpposite();
+        Direction lidSide = this.side && handle != null ? hingeSide() : facing.getOpposite();
         double front = -(ends.x * lidSide.getStepX() + ends.z * lidSide.getStepZ()); // a chest's front to the camera's left
         // A double chest seen across, opened from its end on the camera's right: the right hand lifts that end, the left
         // one takes the items; else the left hand would reach over to the far left end.

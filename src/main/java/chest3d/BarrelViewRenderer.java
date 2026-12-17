@@ -70,7 +70,7 @@ final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRend
             // The lid, from the shut barrel's model (the open one's top is a hole): swung open on its hinge as the other hand has it (ChestView).
             // shortcut: another player's barrel opens its lid with their view and shuts it at once as that ends (450 ms after they shut it); follow Onlooker's shut time if that shows.
             HollowChest.Face[] lid = HollowChest.faces(state.trySetValue(BarrelBlock.OPEN, false), pos, new Quaternionf());
-            if (lid != null) {
+            if (lid != null && view.lifts) { // the setting off: no lid, the barrel open as the game has it
                 float open = view == ChestView.current ? view.lid() : view.blend();
                 Vector3f hinge = view.hinge();
                 AABB shut = view.lidBox();

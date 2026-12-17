@@ -59,7 +59,7 @@ final class BarrelViewRenderer implements BlockEntityRenderer<BarrelBlockEntity,
             ps.popPose();
             // The lid, from the shut barrel's model (the open one's top is a hole): swung open on its hinge as the other hand has it (ChestView).
             HollowChest.Face[] lid = HollowChest.faces(state.trySetValue(BarrelBlock.OPEN, false), new Quaternionf());
-            if (lid != null) {
+            if (lid != null && view.lifts) { // the setting off: no lid, the barrel open as the game has it
                 float open = view == ChestView.current ? view.lid() : view.blend();
                 Vector3f hinge = view.hinge();
                 AABB shut = view.lidBox();

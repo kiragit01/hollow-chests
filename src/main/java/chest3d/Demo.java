@@ -340,6 +340,13 @@ final class Demo {
             scene("10_barrel_" + it[0], it[1], pos, -1);
             lidTest("lid_barrel_" + it[0], it[1], pos);
         }
+        BlockPos up = new BlockPos(2, -60, 22);
+        plan.add(() -> { // the setting off: no lid, nothing for the hand to lift
+            Chest3DConfig.BARREL_LID.set(false);
+            ChestView v = ChestView.of(Minecraft.getInstance().level, up, Direction.NORTH, null);
+            check(v != null && v.handle == null && !v.lifts, "barrel lid off: the barrel opens without its lid");
+            Chest3DConfig.BARREL_LID.set(true);
+        });
     }
 
     /** A double chest used from its sides, with the open lid on the left and on the right. */

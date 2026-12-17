@@ -2,6 +2,13 @@
 
 ## 1.2.1
 
+- The hand lifts the lid: it comes to a chest's front edge, opens it and holds it; shutting, it takes it down again. A double chest opened from its right end is opened by the right hand.
+- A barrel's lid swings open on its hinge, opposite the handle its texture has, lifted by the hand (setting "Barrel lid").
+- Items falling and knocking in the chest are heard, each by its own sound.
+- Ctrl+G lays the chest's items out in rows by kind; only how they lie, the slots stay. The key can be changed.
+- Ctrl+F: type to find items in the chest: the rest go dim. Esc lets go.
+- Items that give light (a torch, glowstone, a sea lantern) light the open chest around them, also in the hand (setting "Light from the items").
+- A torch or lantern in the hand is held upright.
 - On Minecraft 26.4 other mods' chests open in the world too: Lootr's, Upgraded Iron Chests' and the like. Storages of more than 108 slots keep their own screen.
 - Fixed: opened from the side, a hand holding the lid jumped across the chest for a moment.
 - Fixed: in Lootr's chests, and others of their own kind, the items showed only after a second.
