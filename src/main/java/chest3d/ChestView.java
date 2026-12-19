@@ -69,10 +69,10 @@ public final class ChestView {
 
     private static final int COLS = 6, ROWS = 5;
     private static final float[] PITCHES = {70, 62, 78, 55, 85};
-    /** For a box open at its front: as steep as its upper wall lets the whole floor be seen, items lying flat show best so. */
     /** A shulker box's, its lid held up over its back wall in sight. */
     private static final float[] HELD_LID_PITCHES = {58, 54, 62, 50, 66};
-    private static final float[] SIDE_PITCHES = {50, 46, 42, 38, 34, 28};
+    /** For a box open at its front: low enough that its back wall and what lies by it are in sight, not only its floor. */
+    private static final float[] SIDE_PITCHES = {30, 26, 34, 22, 38, 42};
     private static final double NEAREST = 0.8, FARTHEST = 3.4, STEP = 0.05;
     /** The arm's size against the player model's: a full-size arm hides a third of the chest. */
     private static final float ARM_SCALE = 0.8f;
@@ -539,7 +539,8 @@ public final class ChestView {
         opener = eye;
         int last = blocks.length - 1;
         Vec3 c = interior().getCenter();
-        c = new Vec3(c.x, blocks[0].getY() + floor, c.z);
+        // open at its front: looked at half way from its middle to its opening, from low: its back wall in sight, and near
+        c = side ? c.add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.25)) : new Vec3(c.x, blocks[0].getY() + floor, c.z);
         List<Vec3> targets = new ArrayList<>(List.of(c.add(0, 0.04, 0)));
         List<Vec3> frame = new ArrayList<>();
         for (double v : new double[]{vMin + 0.06, vMax - 0.06}) {
@@ -642,6 +643,11 @@ public final class ChestView {
             if (in == null || !inOpening(in, 0.005)) return false; // in through the opening, not through a wall
             BlockHitResult hit = level.clip(Mc.sight(cam, t));
             if (hit.getType() != HitResult.Type.MISS && !shows(hit.getBlockPos())) return false;
+            if (storage == Storage.BARREL && handle != null) { // its door as it stands, turned back shut: its box round it hid the hinge's corner from near by
+                Vector3f a = unswung(cam, 1), b = unswung(t, 1);
+                if (lidBox().clip(new Vec3(a.x, a.y, a.z), new Vec3(b.x, b.y, b.z)).isPresent()) return false;
+                continue;
+            }
             for (AABB lid : lids) if (lid.clip(cam, t).isPresent()) return false;
         }
         return true;
@@ -1101,7 +1107,9 @@ public final class ChestView {
      */
     private Vec3 gone(Vec3 from, Vec3 anchor) {
         float k = ease(Math.min(1, (Util.getMillis() - closedAt) / (float) CLOSE_MS));
-        Vec3 out = !side && inBox(from) ? new Vec3(from.x, blocks[0].getY() + rim + 0.25, from.z) : from;
+        // on its side, out through its opening first, before it: else off sideways through its wall
+        Vec3 out = !inBox(from) ? from : side ? from.add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.5 - v(0, from) + 0.15))
+                : new Vec3(from.x, blocks[0].getY() + rim + 0.25, from.z);
         return k < 0.4f ? from.lerp(out, k / 0.4f) : out.lerp(anchor, 0.7 * (k - 0.4f) / 0.6f);
     }
 
