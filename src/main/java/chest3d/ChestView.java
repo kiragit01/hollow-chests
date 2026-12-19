@@ -1358,7 +1358,7 @@ public final class ChestView {
             // The spot lies on what is under the hovered item too: that has to be drawn first, now, and not at the
             // frame's end, where the game draws items. (A shader pack's buffers draw see-through things last themselves.)
             if (!ShaderCompat.packInUse()) Mc.flush(given);
-            drawGlow(ps, buffers, glow.subtract(origin), glowRadius, noRoom);
+            drawGlow(ps, ShaderCompat.marksOnly() ? given : buffers, glow.subtract(origin), glowRadius, noRoom);
         }
         Minecraft mc = Minecraft.getInstance();
         if (carriedPos != null && !carriedShown.isEmpty() && pile.held != null && pile.flying == null) {
@@ -1520,8 +1520,11 @@ public final class ChestView {
     private static void drawGlow(PoseStack ps, MultiBufferSource buffers, Vec3 at, float r, boolean noRoom) {
         float y = (float) at.y + 0.004f;
         float[][] corners = {{-r, -r, 0, 0}, {-r, r, 0, 1}, {r, r, 1, 1}, {r, -r, 1, 0}};
-        Mc.draw(ps, buffers, RenderType.entityTranslucentEmissive(GLOW), (pose, vc) -> {
-            for (float[] c : corners) Mc.vertex(vc, pose, (float) at.x + c[0], y, (float) at.z + c[1], 255, noRoom ? 70 : 236, noRoom ? 50 : 190, noRoom ? 210 : 170, c[2], c[3],
+        // under Photon or BSL a mark on what is there, as the cracks on a block (SpotType): an emissive one is bright and solid there
+        var pack = ShaderCompat.marksOnly() ? SpotType.of(noRoom) : null;
+        Mc.draw(ps, buffers, pack != null ? pack : RenderType.entityTranslucentEmissive(GLOW), (pose, vc) -> {
+            for (float[] c : corners) Mc.vertex(vc, pose, (float) at.x + c[0], y, (float) at.z + c[1], 255, pack != null ? 255 : noRoom ? 70 : 236, pack != null ? 255 : noRoom ? 50 : 190,
+                    pack != null ? 255 : noRoom ? 210 : 170, c[2], c[3],
                     OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, 0, 1, 0);
         });
     }

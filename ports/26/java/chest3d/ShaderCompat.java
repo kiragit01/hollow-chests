@@ -11,6 +11,11 @@ final class ShaderCompat {
 
     private ShaderCompat() {}
 
+    /** Photon or BSL in use, for the light spot (the root's ShaderCompat): not looked at on 26, see SpotType there. */
+    static boolean marksOnly() {
+        return false;
+    }
+
     static boolean packInUse() {
         try {
             return PACK_IN_USE != null && (boolean) PACK_IN_USE.invoke();

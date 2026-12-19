@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.RenderType;
 final class ShaderCompat {
     private static final MethodHandle PACK_IN_USE = api("isShaderPackInUse"), SHADOW_PASS = api("isRenderingShadowPass");
     private static final MethodHandle AS_ENTITY = asEntity();
+    private static final MethodHandle PACK_NAME = packName();
 
     private ShaderCompat() {}
 
@@ -27,6 +28,20 @@ final class ShaderCompat {
      */
     static boolean packInUse() {
         return call(PACK_IN_USE);
+    }
+
+    /**
+     * Whether the pack in use is Photon or BSL: they draw the game's emissive see-through kind bright and solid, and its
+     * light spot is drawn there as the marks on a block are ({@link SpotType}). Other packs draw it as the game does.
+     */
+    static boolean marksOnly() {
+        if (PACK_NAME == null || !call(PACK_IN_USE)) return false;
+        try {
+            String name = String.valueOf(PACK_NAME.invoke()).toLowerCase(java.util.Locale.ROOT);
+            return name.contains("photon") || name.contains("bsl");
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     static MultiBufferSource asEntities(MultiBufferSource given) {
@@ -58,6 +73,18 @@ final class ShaderCompat {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** {@code Iris.getCurrentPackName()}, or null without Iris. */
+    private static MethodHandle packName() {
+        for (String iris : new String[]{"net.irisshaders.iris.Iris", "net.coderbot.iris.Iris"}) {
+            try {
+                return MethodHandles.publicLookup().findStatic(Class.forName(iris), "getCurrentPackName", MethodType.methodType(String.class));
+            } catch (Throwable t) {
+                // the next, or none
+            }
+        }
+        return null;
     }
 
     /** Iris's own marking of an entity's render types (as its entity render dispatcher mixin does), or null. */
