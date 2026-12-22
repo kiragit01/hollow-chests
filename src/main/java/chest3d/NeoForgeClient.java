@@ -3,6 +3,7 @@ package chest3d;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockModelShaper;
@@ -15,11 +16,11 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -33,6 +34,7 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
@@ -54,7 +56,7 @@ public final class NeoForgeClient {
         container.registerConfig(ModConfig.Type.CLIENT, Chest3DConfig.SPEC);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modBus.addListener(NeoForgeClient::registerRenderers);
-        modBus.addListener(NeoForgeClient::wrapModels);
+        modBus.addListener(EventPriority.LOWEST, NeoForgeClient::wrapModels); // over what other mods put there
         modBus.addListener((RegisterKeyMappingsEvent e) -> { e.register(Chest3D.TURN); e.register(Chest3D.SORT); });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
             if (e.getLevel().isClientSide()) Chest3D.used(e.getPos());
@@ -70,9 +72,14 @@ public final class NeoForgeClient {
             camera.setPosition(Chest3D.position(camera.getPosition(), k));
             e.setFOV(Chest3D.fov((float) e.getFOV(), k));
         });
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES)
+                ModStorages.drawBaked(e.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), e.getCamera().getPosition());
+        });
         NeoForge.EVENT_BUS.addListener((RenderHandEvent e) -> e.setCanceled(ChestView.current != null));
         NeoForge.EVENT_BUS.addListener((RenderHighlightEvent.Block e) -> e.setCanceled(ChestView.current != null));
         NeoForge.EVENT_BUS.addListener((RenderGuiLayerEvent.Pre e) -> e.setCanceled(ChestView.current != null));
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> ModStorages.keepShut());
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Onlooker.tick());
         NeoForge.EVENT_BUS.addListener((RenderPlayerEvent.Pre e) -> {
             if (!Onlooker.leans(e.getEntity())) return;
@@ -94,10 +101,10 @@ public final class NeoForgeClient {
         event.registerBlockEntityRenderer(BlockEntityType.SHULKER_BOX, ShulkerViewRenderer::new);
     }
 
-    /** An open barrel is drawn hollow by its renderer: its block models are to draw nothing then. */
+    /** An open barrel is drawn hollow by its renderer: its block models are to draw nothing then. So a chest's a mod has made blocks. */
     private static void wrapModels(ModelEvent.ModifyBakingResult event) {
-        // other mods' barrels too, see ModStorages
-        for (Block block : BuiltInRegistries.BLOCK) if (block instanceof BarrelBlock) for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+        // other mods' too, see ModStorages
+        for (Block block : BuiltInRegistries.BLOCK) if (ChestView.hideable(block)) for (BlockState state : block.getStateDefinition().getPossibleStates()) {
             event.getModels().computeIfPresent(BlockModelShaper.stateToModelLocation(state), (location, model) -> new BarrelModel(model));
         }
     }

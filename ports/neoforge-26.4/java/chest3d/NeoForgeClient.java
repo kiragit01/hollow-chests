@@ -7,10 +7,10 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -18,6 +18,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.model.DelegateBlockStateModel;
@@ -31,7 +32,7 @@ public final class NeoForgeClient {
     public NeoForgeClient(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, Chest3DConfig.SPEC);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
-        modBus.addListener(NeoForgeClient::wrapModels);
+        modBus.addListener(EventPriority.LOWEST, NeoForgeClient::wrapModels); // over what other mods put there
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.registerCategory(Platform.KEYS);
             e.register(Chest3D.TURN);
@@ -41,14 +42,16 @@ public final class NeoForgeClient {
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
             if (e.getLevel().isClientSide()) Chest3D.used(e.getPos());
         });
+        NeoForge.EVENT_BUS.addListener((SubmitCustomGeometryEvent e) -> ModStorages.drawBaked(e.getPoseStack(), e.getSubmitNodeCollector(), e.getLevelRenderState().cameraRenderState));
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> ModStorages.keepShut());
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Onlooker.tick());
         if (Boolean.getBoolean("chest3d.demo")) Demo.start();
     }
 
-    /** An open barrel is drawn hollow by its renderer: its block models are to draw nothing then. */
+    /** An open barrel is drawn hollow by its renderer: its block models are to draw nothing then. So a chest's a mod has made blocks. */
     private static void wrapModels(ModelEvent.ModifyBakingResult event) {
-        // other mods' barrels too, see ModStorages
-        for (Block block : BuiltInRegistries.BLOCK) if (block instanceof BarrelBlock) for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+        // other mods' too, see ModStorages
+        for (Block block : BuiltInRegistries.BLOCK) if (ChestView.hideable(block)) for (BlockState state : block.getStateDefinition().getPossibleStates()) {
             event.getBakingResult().blockStateModels().computeIfPresent(state, (s, model) -> new BarrelModel(model));
         }
     }

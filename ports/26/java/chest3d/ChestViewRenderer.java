@@ -51,7 +51,7 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
             return;
         }
         float open = 1 - state.open; // as vanilla
-        open = view == ChestView.current && view.lifts ? view.lid() : 1 - open * open * open; // or as the hand lifts it (ChestView#lid)
+        open = view == ChestView.current && view.lifts ? view.lid() : view.baked ? view.blend() : 1 - open * open * open; // or as the hand lifts it (ChestView#lid)
         ModelPart model = models.select(state.type), lid = model.getChild("lid"), lock = model.getChild("lock");
         SpriteId id = Sheets.chooseSprite(state.material, state.type);
         TextureAtlasSprite sprite = sprites.get(id);

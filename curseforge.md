@@ -85,6 +85,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - Where the camera finds no way to look into the storage (a chest walled in, a shulker box on a wall or ceiling),
   the vanilla screen opens instead.
 - **Shaders:** works with Iris shader packs.
+- **FPS mods that draw chests as plain blocks** (Enhanced Block Entities, Legendary Block Entities, Better Block Entities, FastChest and their ports): the open chest is still the 3D one.
 - **Other mods' chests:** a chest of another mod opens in the world when the mod can find its box; otherwise it keeps its
   own screen.
 - **Loaders:** NeoForge, Forge and Fabric (needs Fabric API); see the files for game versions.

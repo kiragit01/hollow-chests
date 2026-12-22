@@ -196,6 +196,13 @@ final class Onlooker {
         }
     }
 
+    /** The views of the other players' open chests. */
+    static List<ChestView> views() {
+        List<ChestView> views = new java.util.ArrayList<>();
+        for (Seen seen : SEEN.values()) views.add(seen.view);
+        return views;
+    }
+
     /** The view of another player's open chest that this block is of, or null. */
     @Nullable
     static ChestView at(BlockPos pos) {

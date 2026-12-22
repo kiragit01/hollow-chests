@@ -131,6 +131,17 @@ final class Mc {
         return quads;
     }
 
+    /** Whether the level draws a chest or a shulker box so, as a block: the game's own have no faces in their models, a mod may give them some. */
+    static boolean baked(BlockState state) {
+        List<BlockStateModelPart> parts = new ArrayList<>();
+        Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state).collectParts(RandomSource.create(42), parts);
+        for (BlockStateModelPart part : parts) {
+            if (!part.getQuads(null).isEmpty()) return true;
+            for (Direction side : Direction.values()) if (!part.getQuads(side).isEmpty()) return true;
+        }
+        return false;
+    }
+
     /** The picture a block's faces are in. */
     static Identifier atlas(BlockState state) {
         return Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state).particleMaterial().sprite().atlasLocation();

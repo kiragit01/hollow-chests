@@ -59,7 +59,7 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
 
         // The lid: lifted straight up by the hands, as far as the camera has come in; from there on as the vanilla
         // renderer draws the model: upside down, its foot 24 px down.
-        float open = view == ChestView.current ? view.lid() : state.progress; // lifted by the hand that opens it (ChestView#lid)
+        float open = view == ChestView.current ? view.lid() : view.baked ? view.blend() : state.progress; // lifted by the hand that opens it (ChestView#lid)
         ps.pushPose();
         ps.translate(0.5f, 0.5f + ShulkerViewRenderer.LIFT / 16f * open, 0.5f);
         ps.scale(1, -1, -1);

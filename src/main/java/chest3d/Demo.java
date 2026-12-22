@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.NarratorStatus;
@@ -93,6 +94,11 @@ final class Demo {
             if (!launched && mc.getOverlay() == null && (mc.screen instanceof TitleScreen || mc.screen instanceof AccessibilityOnboardingScreen)) {
                 launched = true;
                 openWorld(mc);
+            }
+            if (!launched && mc.getOverlay() == null && ++entering == 200) { // a mod's own first screen, or the loader's warnings: nobody is there to click it away
+                Chest3D.LOGGER.info("[demo] past the screen {} {}", mc.screen, mc.screen == null ? "" : mc.screen.getNarrationMessage().getString());
+                entering = 0;
+                mc.setScreen(new TitleScreen());
             }
             // On 1.20.1 the game's own network code now and then stops reading as it logs in (two threads switch the channel's
             // reading off and on, the socket is left unread); it gives up after 30 seconds. Then once more.
@@ -914,13 +920,17 @@ final class Demo {
         wait(25); // camera move, lid, items dropping in
         rest();
         plan.add(() -> pointAt(hover));
-        wait(3);
+        int[] lids = {0};
+        plan.add(() -> lids[0] = ModStorages.lidsUp);
+        wait(12); // the server says twice that it is open
         plan.add(() -> {
             ChestView view = ChestView.current;
+            if (view != null && view.baked) check(ModStorages.lidsUp == lids[0], name + ": the lid of the mod that draws chests stays down (" + (ModStorages.lidsUp - lids[0]) + " times up)");
             Chest3D.LOGGER.info("[demo] {}: {}", name, Minecraft.getInstance().screen instanceof ChestViewScreen && view != null
                     ? String.format("3D view, camera yaw %.0f pitch %.0f at %s", view.yaw, view.pitch, view.camPos)
                     : "plain GUI (" + Minecraft.getInstance().screen + ")");
             if (view == null) return;
+            check(Util.getMillis() - view.drawnAt < 1000, name + ": its inside is drawn");
             double worst = deepest(view.pile);
             check(worst < 0.008, name + ": no two items in the same space (deepest " + Math.round(worst * 1000) + " mm)");
             if (view.side) {

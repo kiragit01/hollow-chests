@@ -16,7 +16,6 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,6 +25,7 @@ import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.client.event.RenderHighlightEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.ViewportEvent;
@@ -54,7 +54,7 @@ final class ForgeClient {
     static void start(IEventBus modBus) {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Chest3DConfig.SPEC);
         modBus.addListener(ForgeClient::registerRenderers);
-        modBus.addListener(ForgeClient::wrapModels);
+        modBus.addListener(ForgeClient::wrapModels); // over what other mods put there: see the order in mods.toml
         modBus.addListener((RegisterKeyMappingsEvent e) -> { e.register(Chest3D.TURN); e.register(Chest3D.SORT); });
         MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
             if (e.getLevel().isClientSide()) Chest3D.used(e.getPos());
@@ -74,9 +74,16 @@ final class ForgeClient {
             float k = Chest3D.blend();
             if (k > 0 && e.usedConfiguredFov()) e.setFOV(Chest3D.fov((float) e.getFOV(), k));
         });
+        MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES)
+                ModStorages.drawBaked(e.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), e.getCamera().getPosition());
+        });
         MinecraftForge.EVENT_BUS.addListener((RenderHandEvent e) -> e.setCanceled(ChestView.current != null));
         MinecraftForge.EVENT_BUS.addListener((RenderHighlightEvent.Block e) -> e.setCanceled(ChestView.current != null));
         MinecraftForge.EVENT_BUS.addListener((RenderGuiEvent.Pre e) -> e.setCanceled(ChestView.current != null));
+        MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent e) -> {
+            if (e.phase == TickEvent.Phase.START) ModStorages.keepShut();
+        });
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent e) -> {
             if (e.phase == TickEvent.Phase.END) Onlooker.tick();
         });
@@ -100,10 +107,10 @@ final class ForgeClient {
         event.registerBlockEntityRenderer(BlockEntityType.SHULKER_BOX, ShulkerViewRenderer::new);
     }
 
-    /** An open barrel is drawn hollow by its renderer: its block models are to draw nothing then. */
+    /** An open barrel is drawn hollow by its renderer: its block models are to draw nothing then. So a chest's a mod has made blocks. */
     private static void wrapModels(ModelEvent.ModifyBakingResult event) {
-        // other mods' barrels too, see ModStorages
-        for (Block block : BuiltInRegistries.BLOCK) if (block instanceof BarrelBlock) for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+        // other mods' too, see ModStorages
+        for (Block block : BuiltInRegistries.BLOCK) if (ChestView.hideable(block)) for (BlockState state : block.getStateDefinition().getPossibleStates()) {
             event.getModels().computeIfPresent(BlockModelShaper.stateToModelLocation(state), (location, model) -> new BarrelModel(model));
         }
     }

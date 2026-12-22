@@ -66,7 +66,7 @@ final class ShulkerViewRenderer extends ShulkerBoxRenderer {
 
         // The lid: lifted straight up by the hand that opens it (ChestView#lid); from there on as the vanilla renderer draws
         // the model: upside down, its foot 24 px down.
-        float open = view == ChestView.current ? view.lid() : box.getProgress(partialTick);
+        float open = view == ChestView.current ? view.lid() : view.baked ? view.blend() : box.getProgress(partialTick);
         poseStack.pushPose();
         poseStack.translate(0.5f, 0.5f + LIFT / 16f * open, 0.5f);
         poseStack.scale(1, -1, -1);

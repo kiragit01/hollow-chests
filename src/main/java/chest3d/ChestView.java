@@ -186,6 +186,8 @@ public final class ChestView {
      * that one. With the other half of a double chest its floor would be drawn after the light spot, and over it.
      */
     private BlockPos drawnLast, drawsContents;
+    /** When its inside was last drawn; for the demo: with a mod that draws chests its own way it may never be. */
+    long drawnAt;
     /** The carried stack as it shows (less what a drag over slots has dealt out), and how it is drawn. */
     private ItemStack carriedShown = ItemStack.EMPTY;
     private Pile.Look carriedLook;
@@ -204,6 +206,15 @@ public final class ChestView {
      * drawn by our own renderer, a shulker box.
      */
     boolean lifts;
+    /**
+     * Whether a mod has this chest or shulker box drawn with the level, as a block (Enhanced Block Entities, FastChest): its model
+     * is to be hidden, as a barrel's, and nobody asks its renderer to draw it (ModStorages#drawBaked).
+     */
+    boolean baked;
+    /** Its renderer was asked by the game all the same, in this frame. */
+    private boolean asked;
+    /** While {@link ModStorages#drawBaked} draws. */
+    static boolean drawingBaked;
     /** At the close: how far the lid was open, where the hands were. */
     private float lidAtClose;
     @Nullable private Vec3 handAtClose, lightAtClose;
@@ -296,6 +307,7 @@ public final class ChestView {
         ChestView view = new ChestView(blocks, storage, facing, side, handle, menu, perBlock);
         if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
         view.lightUp(level); // lit from the first frame on: the level draws it before the screen's first frame, and it was black then
+        view.baked = storage != Storage.BARREL && Mc.baked(state);
         view.lifts = storage == Storage.SHULKER || storage == Storage.BARREL && handle != null || ModStorages.ours(level, pos); // another mod's renderer draws its lid as the game has it
         return view;
     }
@@ -333,17 +345,36 @@ public final class ChestView {
 
     /**
      * Whether the block at {@code pos} is drawn by the view in place of its block model: an open barrel, which unlike
-     * a chest is part of the level's drawing (see BarrelViewRenderer).
+     * a chest is part of the level's drawing (see BarrelViewRenderer); or a chest a mod has made that ({@link #baked}).
      */
     static boolean hides(BlockPos pos) {
         ChestView view = at(pos);
-        return view != null && view.storage == Storage.BARREL;
+        return view != null && (view.storage == Storage.BARREL || view.baked);
+    }
+
+    /** Whether the block may be one {@link #hides} is asked about: its models are to be wrapped. A chest of a mod's own kind goes by its name. */
+    static boolean hideable(net.minecraft.world.level.block.Block block) {
+        return block instanceof BarrelBlock || block instanceof AbstractChestBlock<?> || block instanceof ShulkerBoxBlock
+                || block instanceof net.minecraft.world.level.block.EntityBlock && net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).getPath().contains("chest");
+    }
+
+    /** The blocks of the views, and of one just shut, that a mod has made part of the level: see {@link #baked}. {@code toDraw}: that the game did not draw in this frame. */
+    static java.util.Set<BlockPos> baked(boolean toDraw) {
+        java.util.Set<BlockPos> all = new java.util.LinkedHashSet<>();
+        List<ChestView> views = Onlooker.views();
+        if (current != null) views.add(current);
+        for (ChestView view : views) {
+            if (view.baked && !(toDraw && view.asked)) all.addAll(List.of(view.blocks));
+            if (toDraw) view.asked = false;
+        }
+        if (shutBaked) for (BlockPos p : shut) if (justShut(p) && at(p) == null) all.add(p); // till the level has its model back
+        return all;
     }
 
     /** Has the level draw the view's blocks anew, now: with or without their block models, see {@link #hides}. */
     void redraw() {
         Minecraft mc = Minecraft.getInstance();
-        if (storage != Storage.BARREL || mc.level == null) return;
+        if (storage != Storage.BARREL && !baked || mc.level == null) return;
         for (BlockPos p : blocks) Mc.redraw(p);
     }
 
@@ -663,6 +694,7 @@ public final class ChestView {
      * chest's lid, shut by the hand, is down before the game's, which comes down when the server tells (ChestViewRenderer).
      */
     private static BlockPos[] shut = {};
+    private static boolean shutBaked;
     private static long shutAt;
 
     /**
@@ -685,6 +717,7 @@ public final class ChestView {
             current = null;
             if (storage == Storage.BARREL || lifts) {
                 shut = blocks;
+                shutBaked = baked;
                 shutAt = now;
             }
             redraw();
@@ -1325,6 +1358,8 @@ public final class ChestView {
 
     void renderContents(BlockPos pos, PoseStack ps, MultiBufferSource given) {
         drawnLast = pos;
+        asked |= !drawingBaked;
+        drawnAt = Util.getMillis();
         if (!pos.equals(drawsContents)) return;
         MultiBufferSource buffers = ShaderCompat.asEntities(given); // all of this moves
         Vec3 origin = Vec3.atLowerCornerOf(pos);

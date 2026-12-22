@@ -161,6 +161,11 @@ final class Mc {
         return quads;
     }
 
+    /** Whether the level draws a chest or a shulker box so, as a block: by itself the game never does, a mod may make it. */
+    static boolean baked(BlockState state) {
+        return state.getRenderShape() == net.minecraft.world.level.block.RenderShape.MODEL;
+    }
+
     static ItemModel model(ItemStack s) {
         // the model a lying item is drawn with: a trident's and a spyglass's sprite, not what is held in the hand
         BakedModel model = Minecraft.getInstance().getItemRenderer().getItemModelShaper().getItemModel(s);

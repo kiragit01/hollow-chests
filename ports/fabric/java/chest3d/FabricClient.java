@@ -27,6 +27,8 @@ public final class FabricClient implements ClientModInitializer {
             return InteractionResult.PASS;
         });
         WorldRenderEvents.BLOCK_OUTLINE.register((context, outline) -> ChestView.current == null);
+        WorldRenderEvents.AFTER_ENTITIES.register(context -> ModStorages.drawBaked(context.matrixStack(), context.consumers(), context.camera().getPosition()));
+        ClientTickEvents.START_CLIENT_TICK.register(mc -> ModStorages.keepShut());
         ClientTickEvents.END_CLIENT_TICK.register(mc -> Onlooker.tick());
         FabricMod.hearShown();
         if (Boolean.getBoolean("chest3d.demo")) Demo.start();

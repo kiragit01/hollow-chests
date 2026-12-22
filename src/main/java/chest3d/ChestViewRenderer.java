@@ -30,9 +30,8 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 /**
  * The vanilla chest renderer, except for the chest open in the world: that one is drawn hollow ({@link HollowChest}),
  * with its contents, the hands and the hover glow. Drawn here so it all gets the chest's light and goes through the
- * block entity pass like the chest does (shader packs included).
- * shortcut: a mod that draws chests without their block entity renderer (baked chest models) hides all of this;
- * move the drawing to RenderLevelStageEvent if such a mod has to work.
+ * block entity pass like the chest does (shader packs included); by ModStorages#drawBaked where a mod has chests drawn
+ * as blocks, without their renderer.
  */
 final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends ChestRenderer<T> {
     /** As the vanilla renderer has it: the chests are presents then. */
@@ -72,6 +71,8 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
         float open = 0;
         if (view != null && view == ChestView.current && view.lifts) {
             open = view.lid(); // the hand lifts it (ChestView), not the server's word, which may come before the hand is there
+        } else if (view != null && view.baked) {
+            open = view.blend(); // the game's lid is kept shut there (ModStorages)
         } else if (view != null) {
             // as vanilla: the lid opens with the chest's openness, shared by both halves
             DoubleBlockCombiner.NeighborCombineResult<? extends ChestBlockEntity> both = block.combine(state, level, pos, true);

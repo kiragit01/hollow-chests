@@ -27,3 +27,18 @@ Works on any server; installed there too, players see each other rummage in thei
     versionRange="[1.20.1]"
     ordering="NONE"
     side="BOTH"
+
+# they put their models of chests in, ours go round them (the event has no priorities between mods here)
+[[dependencies.${mod_id}]]
+    modId="legendaryblockentities"
+    mandatory=false
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="enhancedblockentities"
+    mandatory=false
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="CLIENT"
