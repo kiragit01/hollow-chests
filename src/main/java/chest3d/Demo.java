@@ -224,6 +224,11 @@ final class Demo {
             shulkers();
             return;
         }
+        if (Boolean.getBoolean("chest3d.demo.lean")) {
+            leans();
+            finish();
+            return;
+        }
         if (Boolean.getBoolean("chest3d.demo.lid")) {
             sideChests();
             lids();
@@ -1365,6 +1370,103 @@ final class Demo {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Chests with something on them: gradlew runDemo -Pchest3d_lean=true, shot at every other tick as they open and shut. */
+    private static void leans() {
+        Object[] some = {Items.DIAMOND, 12, Items.IRON_SWORD, 1, Items.OAK_LOG, 64, Items.APPLE, 5, Items.TORCH, 33, Items.REDSTONE, 20, Items.BOW, 1,
+                Items.ARROW, 40, Items.IRON_CHESTPLATE, 1, Items.COBBLESTONE, 64, Items.BREAD, 6, Items.BOOK, 3, Items.GOLD_INGOT, 16};
+        cmd("fill -4 -60 -4 64 -55 6 air");
+        cmd("setblock 0 -60 0 chest[facing=south]" + items(0, some)); // under a chest
+        cmd("setblock 0 -59 0 chest[facing=south]" + items(0, some));
+        for (int y = -60; y <= -58; y++) for (int x = 6; x < 12; x += 2) { // a wall of double ones
+            cmd("setblock " + x + " " + y + " 0 chest[facing=south,type=right]" + items(0, some));
+            cmd("setblock " + (x + 1) + " " + y + " 0 chest[facing=south,type=left]" + items(1, some));
+        }
+        cmd("setblock 18 -60 0 chest[facing=south]" + items(0, some)); // under a slab
+        cmd("setblock 18 -59 0 smooth_stone_slab");
+        cmd("setblock 24 -60 0 ender_chest[facing=south]"); // under stairs
+        cmd("setblock 24 -59 0 oak_stairs[facing=north]");
+        Object[] full = new Object[54];
+        Item[] kinds = {Items.STONE, Items.IRON_CHESTPLATE, Items.COBBLESTONE, Items.DIAMOND_SWORD, Items.OAK_LOG, Items.SHIELD, Items.GLASS, Items.IRON_INGOT, Items.TNT};
+        for (int i = 0; i < 27; i++) {
+            full[2 * i] = kinds[i % kinds.length];
+            full[2 * i + 1] = new ItemStack(kinds[i % kinds.length]).getMaxStackSize();
+        }
+        cmd("setblock 30 -60 0 chest[facing=south]" + items(0, 1, full)); // every slot full, under a chest
+        cmd("setblock 30 -59 0 chest[facing=south]");
+        lean("lean_full", "30.5 -60 2.5 180 40", new BlockPos(30, -60, 0));
+        lean("lean_single", "0.5 -60 2.5 180 40", SINGLE);
+        lean("lean_double", "9.0 -60 2.8 180 40", new BlockPos(8, -60, 0));
+        lean("lean_double_middle", "9.0 -60 2.8 180 10", new BlockPos(8, -59, 0));
+        lean("lean_double_top", "9.0 -60 2.8 180 -10", new BlockPos(8, -58, 0));
+        lean("lean_slab", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0));
+        lean("lean_stairs", "24.5 -60 2.5 180 40", new BlockPos(24, -60, 0));
+    }
+
+    private static void lean(String name, String tp, BlockPos chest) {
+        cmd("tp @p " + tp);
+        wait(10);
+        plan.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(chest), Direction.UP, chest, false));
+        });
+        for (int t = 0; t < 20; t += 2) {
+            int tick = t;
+            plan.add(() -> McDemo.screenshot(name + "_open_" + tick, () -> {}));
+            wait(1);
+        }
+        plan.add(() -> pointAt(2));
+        wait(15);
+        shot(name);
+        int[] seen = {0}, all = {0}, off = {0};
+        for (int slot : new int[]{0, 4, 5, 10, 12, 18, 22, 24, 26, 27, 31, 32, 45, 49, 51, 53}) { // the corners', and between
+            java.util.function.Supplier<Pile.Body> body = () -> Minecraft.getInstance().screen instanceof ChestViewScreen screen
+                    && slot < screen.view().pile.bodies.length ? screen.view().pile.bodies[slot] : null;
+            for (int i = 0; i < 4; i++) { // the head turns after the mouse: it is to go after the item, as a player's does
+                plan.add(() -> {
+                    if (body.get() != null) pointAt(body.get().pos);
+                });
+                wait(4);
+            }
+            if (slot == 0 || slot == 26 || slot == 49) shot(name + "_corner_" + slot);
+            plan.add(() -> {
+                if (body.get() == null || !(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+                all[0]++;
+                double[] at = screen.view().toGui(body.get().pos, screen.width, screen.height);
+                boolean in = at[0] > 4 && at[0] < screen.width - 4 && at[1] > 4 && at[1] < screen.height - ChestViewScreen.PANEL_SHUT;
+                if (!in) off[0]++;
+                if (in && screen.view().target(at[0], at[1], screen.width, screen.height, false).kind() == ChestView.Kind.BODY) seen[0]++;
+            });
+        }
+        plan.add(() -> check(all[0] > 0 && off[0] == 0 && seen[0] >= all[0] * 0.8, name + ": under what is over it, the mouse gets to " + seen[0] + " of "
+                + all[0] + " items, " + off[0] + " off the screen"));
+        plan.add(() -> pointAt(22)); // in the front row
+        wait(10);
+        shot(name + "_front");
+        ItemStack[] had = {ItemStack.EMPTY};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            for (int i = 0; had[0].isEmpty(); i++) had[0] = screen.getMenu().getSlot(i).getItem().copy();
+            take(screen, had[0].getItem());
+        });
+        for (int slot : new int[]{8, 14, 20}) { // carried over the others, to the front
+            plan.add(() -> pointAt(ChestView.current.cellCenter(slot)));
+            wait(12);
+            shot(name + "_carried_" + slot);
+        }
+        plan.add(() -> {
+            if (Minecraft.getInstance().screen instanceof ChestViewScreen screen)
+                check(!screen.getMenu().getCarried().isEmpty() && screen.view().carriedPos != null && screen.view().interior().inflate(0.2).contains(screen.view().carriedPos) && screen.view().carriedPos.y < screen.view().camPos.y - 0.1,
+                        name + ": what is carried is in the gap, at " + screen.view().carriedPos);
+        });
+        plan.add(() -> Minecraft.getInstance().player.closeContainer());
+        for (int t = 0; t < 10; t += 2) {
+            int tick = t;
+            plan.add(() -> McDemo.screenshot(name + "_shut_" + tick, () -> {}));
+            wait(1);
+        }
+        wait(10);
     }
 
     /** The keys shown at the bottom: for a while, then never again. */

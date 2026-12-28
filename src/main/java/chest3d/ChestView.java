@@ -73,6 +73,12 @@ public final class ChestView {
     private static final float[] HELD_LID_PITCHES = {58, 54, 62, 50, 66};
     /** For a box open at its front: low enough that its back wall and what lies by it are in sight, not only its floor. */
     private static final float[] SIDE_PITCHES = {30, 26, 34, 22, 38, 42};
+    /** Under another chest: wide, from that near. */
+    private static final float[] LEAN_FOVS = {70, 80, 90};
+    /** The head turns after the mouse then, by so much at the screen's edges (degrees). */
+    private static final float TURN = 18, NOD = 10;
+    /** The room the camera needs around it under another chest: its near plane's corners. */
+    private static final double HEAD = 0.12;
     private static final double NEAREST = 0.8, FARTHEST = 3.4, STEP = 0.05;
     /** The arm's size against the player model's: a full-size arm hides a third of the chest. */
     private static final float ARM_SCALE = 0.8f;
@@ -150,6 +156,10 @@ public final class ChestView {
     boolean lidStays;
     /** The storage was open already, in the plain GUI: its lid is up from the first frame on. */
     private boolean lidUp;
+    /** The camera is in under what is over the storage, see {@link #leanIn}: it comes after the lid is out of its way. */
+    private boolean leans;
+    /** Turned by so much toward the mouse then, see {@link #turnHead} (degrees). */
+    float headYaw, headPitch;
     private float closeFrom;
     private long lastFrame = openedAt;
 
@@ -517,7 +527,8 @@ public final class ChestView {
     /** How much smaller than in a chest of 27 its items are drawn. */
     float crowding() {
         // a little smaller up to 81 slots (Iron Chests' iron and gold ones); more so past that, to lie side by side (diamond)
-        return perBlock <= 27 ? 1 : (float) Math.pow(27.0 / perBlock, perBlock > 81 ? 0.5 : 0.25);
+        float near = leans ? 0.7f : 1; // seen from nearer then; and a full chest's heap is not to reach the camera
+        return perBlock <= 27 ? near : near * (float) Math.pow(27.0 / perBlock, perBlock > 81 ? 0.5 : 0.25);
     }
 
     private boolean inInterior(Vec3 p, double margin) {
@@ -639,7 +650,58 @@ public final class ChestView {
                 return true;
             }
         }
-        return false;
+        return leanIn(level, aspect, bottom);
+    }
+
+    /**
+     * From nowhere is all of its floor in sight: there is another chest on this one, or a slab. The camera puts its head
+     * in at the chest's front then, under what is over it, to where the most of its slots are seen from; of places as
+     * good, the one with the narrower view.
+     * shortcut: from the middle of the front only; try to its sides too when a chest is met with that place taken.
+     */
+    private boolean leanIn(ClientLevel level, double aspect, double bottom) {
+        if (side || storage == Storage.SHULKER) return false; // open at its front, or its lid held up over it: no gap to look in at
+        float yaw = facing.toYRot() + 180;
+        double best = 0;
+        for (double y = rim + 0.8; y >= rim + HEAD; y -= 0.03) {
+            for (double v = 0; v < 1.4; v += 0.05) {
+                Vec3 pos = at(blocks[0], (blocks.length - 1) / 2.0, v, y);
+                if (!roomFor(level, pos)) continue;
+                List<Vec3> seen = new ArrayList<>();
+                for (int i = 0; i < slots; i++) {
+                    Vec3 item = cellCenter(i).add(0, 0.08, 0);
+                    if (sees(level, pos, item, lids)) seen.add(item);
+                }
+                if (seen.size() + (0.5 * y - 0.004 * LEAN_FOVS[0]) * slots / 27 <= best) continue; // no better, however it looks from there
+                for (float f : LEAN_FOVS) {
+                    double tan = Math.tan(Math.toRadians(f / 2));
+                    for (float p = 25; p <= 75; p += 2) {
+                        double score = (0.5 * y - 0.004 * f) * slots / 27; // from higher, it is less of a close-up
+                        for (Vec3 item : seen) if (fits(pos, yaw, p, List.of(item), tan, aspect, bottom)) score++;
+                        if (score <= best) continue;
+                        best = score;
+                        look(pos, yaw, p, f);
+                    }
+                }
+            }
+        }
+        return leans = best > slots * 0.7;
+    }
+
+    /** Under another chest the head turns to where the mouse is, smoothly: hardly in the middle of the screen, most at its edges. */
+    private void turnHead(double mouseX, double mouseY, int guiWidth, int guiHeight, float dt) {
+        double x = Mth.clamp(2 * mouseX / guiWidth - 1, -1, 1), y = Mth.clamp(2 * mouseY / (guiHeight - ChestViewScreen.PANEL_SHUT) - 1, -1, 1);
+        float k = 1 - (float) Math.exp(-dt * 6);
+        headYaw += ((float) (x * Math.abs(x)) * TURN - headYaw) * k;
+        headPitch += ((float) (y * Math.abs(y)) * NOD - headPitch) * k;
+    }
+
+    /** Whether the camera has room at {@code pos}; this storage's own block is no hindrance: it is open. */
+    private boolean roomFor(ClientLevel level, Vec3 pos) {
+        AABB head = new AABB(pos, pos).inflate(HEAD);
+        for (BlockPos p : BlockPos.betweenClosed(BlockPos.containing(head.minX, head.minY, head.minZ), BlockPos.containing(head.maxX, head.maxY, head.maxZ)))
+            if (!shows(p)) for (AABB box : level.getBlockState(p).getCollisionShape(level, p).toAabbs()) if (box.move(p).intersects(head)) return false;
+        return true;
     }
 
     private static Vec3 place(Vec3 c, Direction2 dir, double d) {
@@ -673,19 +735,28 @@ public final class ChestView {
     private boolean inSight(ClientLevel level, Vec3 cam, List<Vec3> targets, List<AABB> lids) {
         // out before the opening: over the rim, or in front of a box open there
         if ((side ? v(0, cam) <= 0.55 : cam.y <= blocks[0].getY() + rim + 0.05) || !level.noCollision(new AABB(cam, cam).inflate(0.15))) return false;
-        for (Vec3 t : targets) {
-            Vec3 in = entry(cam, t.subtract(cam).normalize());
-            if (in == null || !inOpening(in, 0.005)) return false; // in through the opening, not through a wall
-            BlockHitResult hit = level.clip(Mc.sight(cam, t));
-            if (hit.getType() != HitResult.Type.MISS && !shows(hit.getBlockPos())) return false;
-            if (storage == Storage.BARREL && handle != null) { // its door as it stands, turned back shut: its box round it hid the hinge's corner from near by
-                Vector3f a = unswung(cam, 1), b = unswung(t, 1);
-                if (lidBox().clip(new Vec3(a.x, a.y, a.z), new Vec3(b.x, b.y, b.z)).isPresent()) return false;
-                continue;
-            }
-            for (AABB lid : lids) if (lid.clip(cam, t).isPresent()) return false;
-        }
+        for (Vec3 t : targets) if (!sees(level, cam, t, lids)) return false;
         return true;
+    }
+
+    private boolean sees(ClientLevel level, Vec3 cam, Vec3 t, List<AABB> lids) {
+        Vec3 in = entry(cam, t.subtract(cam).normalize());
+        if (in == null || !inOpening(in, 0.005)) return false; // in through the opening, not through a wall
+        BlockHitResult hit = level.clip(Mc.sight(cam, t));
+        if (hit.getType() != HitResult.Type.MISS && !shows(hit.getBlockPos())) return false;
+        if (storage == Storage.BARREL && handle != null) { // its door as it stands, turned back shut: its box round it hid the hinge's corner from near by
+            Vector3f a = unswung(cam, 1), b = unswung(t, 1);
+            return lidBox().clip(new Vec3(a.x, a.y, a.z), new Vec3(b.x, b.y, b.z)).isEmpty();
+        }
+        for (AABB lid : lids) if (lid.clip(cam, t).isPresent()) return false;
+        return true;
+    }
+
+    /** Smaller as the camera comes in under another chest: from that near it hid half of the inside. */
+    private float armScale() {
+        if (!leans) return ARM_SCALE;
+        double far = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceTo(interior().getCenter());
+        return ARM_SCALE * (float) Mth.clamp(far, 0.45, 1);
     }
 
     /** Whether the hands hold the lid up: a shulker box's (ShulkerViewRenderer). */
@@ -716,7 +787,7 @@ public final class ChestView {
     /** 0 = the player's own camera, 1 = looking at the chest. Ends the view once it has closed. */
     float blend() {
         long now = Util.getMillis();
-        float k = closedAt < 0 ? Math.min(1, (now - openedAt) / (float) OPEN_MS) : closeFrom * (1 - Math.min(1, (now - closedAt) / (float) CLOSE_MS));
+        float k = closedAt < 0 ? Mth.clamp((now - openedAt - (leans && !lidUp ? REACH_MS : 0)) / (float) OPEN_MS, 0, 1) : closeFrom * (1 - Math.min(1, (now - closedAt) / (float) CLOSE_MS));
         if (closedAt >= 0 && k <= 0 && current == this) {
             current = null;
             if (storage == Storage.BARREL || lifts && (baked || !lidStays)) {
@@ -749,7 +820,7 @@ public final class ChestView {
 
     void close() {
         lidAtClose = lid();
-        closeFrom = Math.min(1, (Util.getMillis() - openedAt) / (float) OPEN_MS);
+        closeFrom = Math.max(0, Math.min(1, (Util.getMillis() - openedAt - (leans && !lidUp ? REACH_MS : 0)) / (float) OPEN_MS));
         closedAt = Util.getMillis();
         target = Target.NONE;
         carriedPos = glow = null;
@@ -937,6 +1008,7 @@ public final class ChestView {
         float dt = Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
         float k = 1 - (float) Math.exp(-dt * 14);
+        if (leans) turnHead(mouseX, mouseY, guiWidth, guiHeight, dt);
         boolean physics = Chest3DConfig.PHYSICS.get();
         ItemStack carried = menu.getCarried();
         boolean carrying = !carried.isEmpty() && pile.flying == null;
@@ -975,7 +1047,7 @@ public final class ChestView {
             };
             if (physics && inChest) carriedTarget = carriedTarget.add(0, carriedRaise, 0);
             // No higher than a heap can be: what lies on the carried item is under the mouse too, and would be gone over for ever.
-            if (physics && inChest && !side) carriedTarget = new Vec3(carriedTarget.x, Math.min(carriedTarget.y, in.maxY + 0.3 + under), carriedTarget.z);
+            if (physics && inChest && !side) carriedTarget = new Vec3(carriedTarget.x, Math.min(carriedTarget.y, leans ? camPos.y - 0.2 : in.maxY + 0.3 + under), carriedTarget.z); // in sight, under the camera
             // Between the walls, no nearer one than it has room as it is turned: held into a wall, it would be pressed out of it askew.
             if (physics && inChest && held != null && !pile.parked && carriedTarget.y - under < in.maxY) {
                 carriedTarget = new Vec3(between(carriedTarget.x, in.minX + held.reach(-1, 0, 0), in.maxX - held.reach(1, 0, 0)),
@@ -1231,7 +1303,7 @@ public final class ChestView {
         if (storage == Storage.BARREL) { // in its lid as that is drawn now, or in the barrel's walls
             AABB lid = lidBox(), in = interior(), block = new AABB(blocks[0]);
             double deepest = 0;
-            for (double s = 0.04; s <= ARM * ARM_SCALE; s += 0.005) {
+            for (double s = 0.04; s <= ARM * armScale(); s += 0.005) {
                 Vec3 p = tip.subtract(dir.scale(s));
                 Vector3f at = unswung(p, lid());
                 deepest = Math.max(deepest, inside(at.x - lid.minX, lid.maxX - at.x, at.y - lid.minY, lid.maxY - at.y, at.z - lid.minZ, lid.maxZ - at.z));
@@ -1241,7 +1313,7 @@ public final class ChestView {
         }
         double a = lid() * Math.PI / 2, far = blocks.length - 1 + 7 / 16.0, deepest = 0; // the box's and the lid's sides, off blocks[0]'s middle
         AABB in = interior();
-        for (double s = 0.04; s <= ARM * ARM_SCALE; s += 0.005) {
+        for (double s = 0.04; s <= ARM * armScale(); s += 0.005) {
             Vec3 p = tip.subtract(dir.scale(s));
             double u = u(0, p), v = v(0, p) + 7 / 16.0, y = p.y - blocks[0].getY();
             // in the lid: along it from the hinge, and up through it
@@ -1529,11 +1601,11 @@ public final class ChestView {
      */
     private void drawArm(PoseStack ps, MultiBufferSource buffers, Vec3 origin, Vec3 anchor, Vec3 tip, boolean rightArm) {
         Vec3 dir = armDir(anchor, tip);
-        Vec3 shoulder = tip.subtract(dir.scale(ARM * ARM_SCALE));
+        Vec3 shoulder = tip.subtract(dir.scale(ARM * armScale()));
         ps.pushPose();
         ps.translate(shoulder.x - origin.x, shoulder.y - origin.y, shoulder.z - origin.z);
         ps.mulPose(new Quaternionf().rotationTo(0, 1, 0, (float) dir.x, (float) dir.y, (float) dir.z));
-        ps.scale(ARM_SCALE, ARM_SCALE, ARM_SCALE);
+        ps.scale(armScale(), armScale(), armScale());
         // the arm part's shoulder joint to the origin, and its box (off the joint by a pixel) onto the line
         ps.translate((rightArm ? 6 : -6) / 16f, -2 / 16f, 0);
         Mc.drawArm(ps, buffers, lightAt(tip, false), rightArm);
@@ -1562,8 +1634,8 @@ public final class ChestView {
         // up: how much higher than the fingertips it is to be over the wall; less than nothing for fingertips over the rim, its
         // way up to them from the shoulder then no steeper than keeps it over the wall. Where: going up from fingertips under
         // the rim, at the wall's inner edge (by its outer one it is higher still); coming up to them, past its outer edge.
-        double up = in.maxY + 0.11 * ARM_SCALE / 0.8 - tip.y, way = back <= 0 ? 0 : up > 0 ? back : back + wall;
-        if (way > 0 && way < ARM * ARM_SCALE && -dir.y / flat < up / way) dir = new Vec3(dir.x / flat, -up / way, dir.z / flat).normalize();
+        double up = in.maxY + 0.11 * armScale() / 0.8 - tip.y, way = back <= 0 ? 0 : up > 0 ? back : back + wall;
+        if (way > 0 && way < ARM * armScale() && -dir.y / flat < up / way) dir = new Vec3(dir.x / flat, -up / way, dir.z / flat).normalize();
         return dir;
     }
 

@@ -114,12 +114,12 @@ public final class Chest3D {
 
     static float yaw(float own, float k) {
         ChestView view = ChestView.current;
-        return view == null ? own : own + Mth.wrapDegrees(view.yaw - own) * k;
+        return view == null ? own : own + Mth.wrapDegrees(view.yaw + view.headYaw - own) * k;
     }
 
     static float pitch(float own, float k) {
         ChestView view = ChestView.current;
-        return view == null ? own : Mth.lerp(k, own, view.pitch);
+        return view == null ? own : Mth.lerp(k, own, view.pitch + view.headPitch);
     }
 
     static Vec3 position(Vec3 own, float k) {
