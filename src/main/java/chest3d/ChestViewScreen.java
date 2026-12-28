@@ -185,7 +185,8 @@ final class ChestViewScreen extends VanillaScreen {
             return true; // the rest are letters: no key's own deed
         }
         if (Chest3D.pressed(Chest3D.SEARCH, keyCode, scanCode, modifiers)) {
-            searching = ownLetter = true;
+            searching = true;
+            ownLetter = (modifiers & InputConstants.MOD_CONTROL) == 0; // with Ctrl no letter comes
             return true;
         }
         if (keyCode == InputConstants.KEY_ESCAPE && !view.search.isEmpty()) { // what was found is let go first, then the chest
@@ -227,7 +228,8 @@ final class ChestViewScreen extends VanillaScreen {
     @Override
     public boolean charTyped(char c, int modifiers) {
         if (!searching) return super.charTyped(c, modifiers);
-        if (!ownLetter && c >= ' ' && c != 127 && view.search.length() < 40) view.search += c;
+        if (ownLetter) ownLetter = false;
+        else if (c >= ' ' && c != 127 && view.search.length() < 40) view.search += c;
         return true;
     }
 
