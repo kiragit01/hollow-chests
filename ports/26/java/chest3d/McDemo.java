@@ -57,6 +57,12 @@ final class McDemo {
                 new TitleScreen());
     }
 
+    /** A key struck, as the window tells the game of it: through the loader's events, to the screen. */
+    static void press(int key) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.keyboardHandler.keyPress(mc.getWindow().handle(), 1, new net.minecraft.client.input.KeyEvent(key, 0, 0, false));
+    }
+
     /** An item in a block's data. */
     static String stackNbt(int slot, String item, int count) {
         return "{Slot:" + slot + "b,id:\"" + item + "\",count:" + count + "}";

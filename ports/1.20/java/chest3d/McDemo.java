@@ -71,6 +71,12 @@ final class McDemo {
                 registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
     }
 
+    /** A key struck, as the window tells the game of it: through the loader's events, to the screen. */
+    static void press(int key) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.keyboardHandler.keyPress(mc.getWindow().getWindow(), key, 0, GLFW.GLFW_PRESS, 0);
+    }
+
     /** An item in a block's data. */
     static String stackNbt(int slot, String item, int count) {
         return "{Slot:" + slot + "b,id:\"" + item + "\",Count:" + count + "b}";

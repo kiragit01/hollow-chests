@@ -115,6 +115,7 @@ final class Demo {
     }
 
     private static void openWorld(Minecraft mc) {
+        Chest3DConfig.HINTS.set(false); // not in the pictures; hintsTest has them
         if (!ROLE.isEmpty()) {
             // the server's port as tools/together.sh has it, in the run's folder: each port's test its own, side by side
             java.nio.file.Path port = java.nio.file.Path.of("server-port.txt");
@@ -249,6 +250,8 @@ final class Demo {
         drawerTest();
         turnTest();
         plainKeysTest();
+        hintsTest();
+        ownKeyTest();
         if (Boolean.getBoolean("chest3d.demo.quick")) { // -Pchest3d_demo_quick=true: the single chest's tests only
             finish();
             return;
@@ -654,7 +657,7 @@ final class Demo {
                 return;
             }
             for (int i = 0; i < 27; i++) items[0] += screen.getMenu().getSlot(i).getItem().getCount();
-            screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_F, 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL);
+            screen.keyPressed(Platform.keyOf(Chest3D.SEARCH).getValue(), 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL);
             int drop = Platform.keyOf(Minecraft.getInstance().options.keyDrop).getValue();
             for (char c : "qqqq".toCharArray()) { // the drop key, typed
                 screen.keyPressed(drop, 0, 0);
@@ -1322,6 +1325,77 @@ final class Demo {
     }
 
     /** The physics setting off: the items lie flat on the floor, each at its slot's place; one is taken and put back there. */
+    /** The search on a key of the player's own, without Ctrl: that key's letter is not typed for it. By default it is with Ctrl. */
+    private static void ownKeyTest() {
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("own key test: the 3D screen did not open");
+                return;
+            }
+            screen.keyPressed(Platform.keyOf(Chest3D.SEARCH).getValue(), 0, 0);
+            screen.charTyped('f', 0);
+            check(screen.view().search.isEmpty(), "own key test: the default key without Ctrl does not search");
+            bind(Chest3D.SEARCH, "key.keyboard.b", "NONE");
+            screen.keyPressed(Platform.keyOf(Chest3D.SEARCH).getValue(), 0, 0);
+            screen.charTyped('b', 0);
+        });
+        wait(3);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            screen.charTyped('d', 0);
+            check(screen.view().search.equals("d"), "own key test: a key set in Controls searches by itself, \"" + screen.view().search + "\" typed after it");
+            bind(Chest3D.SEARCH, "key.keyboard.f", "CONTROL");
+            screen.keyPressed(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
+        });
+        closeChest();
+    }
+
+    /** As Controls does it: with what is held with it where the loader has that (Forge, NeoForge). */
+    private static void bind(net.minecraft.client.KeyMapping mapping, String key, String with) {
+        try {
+            var k = com.mojang.blaze3d.platform.InputConstants.getKey(key);
+            for (var m : net.minecraft.client.KeyMapping.class.getMethods()) {
+                if (!m.getName().equals("setKeyModifierAndCode")) continue;
+                for (Object modifier : m.getParameterTypes()[0].getEnumConstants()) if (modifier.toString().equals(with)) m.invoke(mapping, modifier, k);
+                return;
+            }
+            mapping.setKey(k);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The keys shown at the bottom: for a while, then never again. */
+    private static void hintsTest() {
+        plan.add(() -> {
+            Chest3DConfig.HINTS.set(true);
+            ChestViewScreen.hinted = 0;
+        });
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        shot("1_hints");
+        wait(2);
+        plan.add(() -> {
+            check(ChestViewScreen.hinted > 0.5 && Chest3DConfig.HINTS.get(), "hints: shown in an open chest");
+            ChestViewScreen.hinted = ChestViewScreen.HINTS_FOR - 0.5f;
+        });
+        wait(40);
+        shot("1_hints_gone");
+        plan.add(() -> {
+            boolean saved = false;
+            try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.list(java.nio.file.Path.of("config"))) {
+                for (java.nio.file.Path p : files.filter(p -> p.getFileName().toString().startsWith(Rummage.MODID + "-client.")).toList())
+                    saved |= java.util.regex.Pattern.compile("(?m)^\\s*hints\\s*=\\s*false").matcher(java.nio.file.Files.readString(p)).find();
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            check(!Chest3DConfig.HINTS.get() && saved, "hints: their time over they are off, in the settings' file too");
+        });
+        closeChest();
+    }
+
     /** The keys for the plain GUI: one in the open chest, one held while it is opened, in place of sneaking then. */
     private static void plainKeysTest() {
         String at = "0.5 -60 2.5 180 40";
@@ -1350,6 +1424,26 @@ final class Demo {
             check(mc.level.getBlockEntity(SINGLE) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest && chest.getOpenNess(1) > 0.9, "plain screen: the chest stays open");
         });
         shot("1_plain");
+        plan.add(() -> {
+            int key = Platform.keyOf(Chest3D.PLAIN).getValue();
+            McDemo.press(key);
+            McDemo.press(key); // held on: the key's repeat
+        });
+        wait(2);
+        shot("1_back_going");
+        wait(25);
+        plan.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            check(mc.screen instanceof ChestViewScreen screen && screen.getMenu() == mc.player.containerMenu && ItemStack.matches(taken[0], screen.getMenu().getCarried()),
+                    "plain screen: its key goes back to the chest in the world, with what is in the hand; held on, no further");
+            check(ChestView.current != null && ChestView.current.lid() == 1, "plain screen: back again, the lid is up as it was");
+        });
+        shot("1_back");
+        plan.add(() -> McDemo.press(Platform.keyOf(Chest3D.PLAIN).getValue()));
+        wait(3);
+        plan.add(() -> McDemo.press(Platform.keyOf(Chest3D.PLAIN).getValue())); // to and fro, the camera still on its way
+        wait(10);
+        plan.add(() -> check(Minecraft.getInstance().screen instanceof ChestViewScreen, "plain screen: to and fro in a hurry, in the world again"));
         closeChest(); // the server gives the player what was in the hand
         open(at, SINGLE);
         plan.add(() -> {

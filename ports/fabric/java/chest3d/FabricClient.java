@@ -2,6 +2,8 @@ package chest3d;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -28,7 +30,8 @@ public final class FabricClient implements ClientModInitializer {
         WorldRenderEvents.BLOCK_OUTLINE.register((context, outline) -> ChestView.current == null);
         WorldRenderEvents.AFTER_ENTITIES.register(context -> ModStorages.drawBaked(context.matrixStack(), context.consumers(), context.camera().getPosition()));
         ClientTickEvents.START_CLIENT_TICK.register(mc -> ModStorages.keepShut());
-        ClientTickEvents.END_CLIENT_TICK.register(mc -> Onlooker.tick());
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> Chest3D.tick());
+        ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> ScreenKeyboardEvents.allowKeyPress(screen).register((s, key, scanCode, modifiers) -> !Chest3D.keyIn(s, key, scanCode, modifiers)));
         FabricMod.hearShown();
         if (Boolean.getBoolean("chest3d.demo")) Demo.start();
     }

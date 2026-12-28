@@ -16,6 +16,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
@@ -43,7 +44,10 @@ public final class NeoForgeClient {
         });
         NeoForge.EVENT_BUS.addListener((SubmitCustomGeometryEvent e) -> ModStorages.drawBaked(e.getPoseStack(), e.getSubmitNodeCollector(), e.getLevelRenderState().cameraRenderState));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> ModStorages.keepShut());
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Onlooker.tick());
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Chest3D.tick());
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (ScreenEvent.KeyPressed.Pre e) -> { // after a recipe viewer's search, typed into
+            if (Chest3D.keyIn(e.getScreen(), e.getKeyEvent().key(), e.getKeyEvent().keycode(), e.getKeyEvent().modifiers())) e.setCanceled(true);
+        });
         if (Boolean.getBoolean("chest3d.demo")) Demo.start();
     }
 

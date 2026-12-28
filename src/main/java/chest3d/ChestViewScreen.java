@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -59,6 +60,9 @@ final class ChestViewScreen extends VanillaScreen {
     private long settleUntil;
     private static final long SETTLE_MS = 200;
     private static final double SETTLE_NEAR = 12, TAP = 3;
+    /** How long the keys have been shown in this game, of so long (seconds). */
+    static float hinted;
+    static final float HINTS_FOR = 30;
     /** For the demo: how many of the drawer's slots the last frame drew with a dragged stack's share. */
     int previewed;
 
@@ -180,24 +184,25 @@ final class ChestViewScreen extends VanillaScreen {
             }
             return true; // the rest are letters: no key's own deed
         }
-        if (keyCode == InputConstants.KEY_F && (modifiers & InputConstants.MOD_CONTROL) != 0) {
-            searching = true;
+        if (Chest3D.pressed(Chest3D.SEARCH, keyCode, scanCode, modifiers)) {
+            searching = ownLetter = true;
             return true;
         }
         if (keyCode == InputConstants.KEY_ESCAPE && !view.search.isEmpty()) { // what was found is let go first, then the chest
             view.search = "";
             return true;
         }
-        if (Mc.matches(Chest3D.SORT, keyCode, scanCode) && (modifiers & com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL) != 0 && !turning) { // with Ctrl: not by a slip
+        if (Chest3D.pressed(Chest3D.SORT, keyCode, scanCode, modifiers) && !turning) {
             view.pile.sort(view);
             return true;
         }
-        if (Mc.matches(Chest3D.PLAIN, keyCode, scanCode)) { // the menu stays open, with what is in the hand
+        if (Chest3D.pressed(Chest3D.PLAIN, keyCode, scanCode, modifiers)) { // the menu stays open, with what is in the hand
+            if (!Chest3D.pressedAnew()) return true;
             view.lidStays = true;
             Minecraft.getInstance().setScreen(plain);
             return true;
         }
-        if (!Mc.matches(Chest3D.TURN, keyCode, scanCode)) return super.keyPressed(keyCode, scanCode, modifiers);
+        if (!Chest3D.pressed(Chest3D.TURN, keyCode, scanCode, modifiers)) return super.keyPressed(keyCode, scanCode, modifiers);
         if (!turning && view.carriedPos != null) {
             turning = true;
             turnedBy = 0;
@@ -216,11 +221,13 @@ final class ChestViewScreen extends VanillaScreen {
 
     /** Whether what is typed is looked for (Ctrl+F). */
     private boolean searching;
+    /** Till the next frame: the letter of the key that began the search comes after it (without Ctrl), not typed for it. */
+    private boolean ownLetter;
 
     @Override
     public boolean charTyped(char c, int modifiers) {
         if (!searching) return super.charTyped(c, modifiers);
-        if (c >= ' ' && c != 127 && view.search.length() < 40) view.search += c;
+        if (!ownLetter && c >= ' ' && c != 127 && view.search.length() < 40) view.search += c;
         return true;
     }
 
@@ -390,6 +397,7 @@ final class ChestViewScreen extends VanillaScreen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        ownLetter = false;
         if (turning && grabbed && Mc.released(Platform.keyOf(Chest3D.TURN))) endTurn();
         if (frozen()) {
             mouseX = (int) turnX;
@@ -432,8 +440,24 @@ final class ChestViewScreen extends VanillaScreen {
             Component line = Component.translatable(Chest3D.MODID + ".search", view.search + (searching && Util.getMillis() / 500 % 2 == 0 ? "_" : " "));
             graphics.drawString(font, line, 10, 34, alpha << 24 | 0xFFE080, true);
             if (!view.search.isEmpty()) graphics.drawString(font, Component.literal("" + found), 16 + font.width(line), 34, alpha << 24 | (found > 0 ? 0xB0B0B0 : 0xFF6050), true);
-        } else {
-            graphics.drawString(font, Component.translatable(Chest3D.MODID + ".search_hint", Chest3D.PLAIN.getTranslatedKeyMessage()), 10, 34, (alpha / 3) << 24 | 0xB0B0B0, true);
+        }
+        if (Chest3DConfig.HINTS.get()) drawHints(graphics, dt);
+    }
+
+    /** The keys, at the bottom left: till they have been seen for a while, see {@link Chest3DConfig#HINTS}. */
+    private void drawHints(GuiGraphics graphics, float dt) {
+        hinted += dt;
+        if (hinted >= HINTS_FOR) {
+            hinted = 0;
+            Chest3DConfig.HINTS.set(false);
+            Chest3DConfig.HINTS.save();
+            return;
+        }
+        int y = height - 18, color = (int) (view.blend() * Math.min(1, HINTS_FOR - hinted) * 220) + 8 << 24 | 0xD0D0D0; // fading out at the end
+        for (KeyMapping key : new KeyMapping[]{Chest3D.TURN, Chest3D.PLAIN, Chest3D.SORT, Chest3D.SEARCH}) {
+            if (key.isUnbound()) continue;
+            graphics.drawString(font, Component.translatable(key.getName() + ".hint", Platform.nameOf(key)), 10, y, color, true);
+            y -= 12;
         }
     }
 

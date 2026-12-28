@@ -43,6 +43,15 @@ public final class Chest3DConfig {
             value = to;
         }
 
+        /** Into the file too, the rest of it as it stands there. */
+        public void save() {
+            try {
+                Files.writeString(file(), Files.readString(file()).replaceAll("(?m)^" + name + "=.*$", name + "=" + value));
+            } catch (IOException e) {
+                Chest3D.LOGGER.warn("Could not write {}", file(), e);
+            }
+        }
+
         private void read(String written) {
             try {
                 value = written == null ? normal : parse.apply(written.trim());
@@ -60,6 +69,8 @@ public final class Chest3DConfig {
             + "Off: it is held as it lay, and turned from there; a tap of the turn key straightens it.");
     public static final Value<Boolean> GLOW = flag("glow", true, "Items that give light (a torch, glowstone, a sea lantern) light up the open chest around them, as a light in the hand does.");
     public static final Value<Boolean> BARREL_LID = flag("barrelLid", true, "A barrel's lid swings open on its hinge, lifted by the hand. Off: the barrel opens without its lid, as before.");
+    public static final Value<Boolean> HINTS = flag("hints", true, "Show the keys of an open chest at the bottom left, for the first 30 seconds of looking into chests.\n"
+            + "The mod turns this off itself then: turn it on to see them again.");
     public static final Value<Double> ITEM_SCALE = size("itemScale", 1.5, 0.5, 2.5, "The size of the items in an open chest (0.5 to 2.5).\n"
             + "Larger items find less room on the floor and pile up on each other: the chest looks fuller.\n"
             + "Without physics items keep to their slots' places, and are no larger than 1 there.");
@@ -86,9 +97,13 @@ public final class Chest3DConfig {
         });
     }
 
+    private static Path file() {
+        return FabricLoader.getInstance().getConfigDir().resolve(Rummage.MODID + "-client.properties");
+    }
+
     /** Reads the file, and writes it anew: with what it did not have yet. */
     static void load() {
-        Path file = FabricLoader.getInstance().getConfigDir().resolve(Rummage.MODID + "-client.properties");
+        Path file = file();
         Properties written = new Properties();
         if (Files.exists(file)) {
             try (Reader in = Files.newBufferedReader(file)) {

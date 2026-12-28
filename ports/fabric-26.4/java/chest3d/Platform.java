@@ -18,12 +18,29 @@ final class Platform {
         return FabricLoader.getInstance().isModLoaded(mod);
     }
 
-    static KeyMapping key(String name, int code, boolean onScreen) {
+    static KeyMapping key(String name, int code, boolean onScreen, boolean ctrl) {
         return new KeyMapping("key." + Rummage.MODID + "." + name, InputConstants.Type.KEYBOARD, code, KEYS);
     }
 
     static InputConstants.Key keyOf(KeyMapping mapping) {
         return KeyMappingHelper.getBoundKeyOf(mapping);
+    }
+
+    /**
+     * Whether Ctrl was held, for a key that needs it ({@code modifiers}: the game's).
+     * shortcut: the game has no keys with Ctrl here, so the ones that come with it need it only as long as they are the
+     * default ones, and a key of the player's own is pressed by itself; a setting for it if somebody wants Ctrl with theirs.
+     */
+    static boolean with(KeyMapping mapping, int modifiers) {
+        return !withCtrl(mapping) || (modifiers & InputConstants.MOD_CONTROL) != 0;
+    }
+
+    private static boolean withCtrl(KeyMapping mapping) {
+        return (mapping == Chest3D.SORT || mapping == Chest3D.SEARCH) && mapping.isDefault();
+    }
+
+    static net.minecraft.network.chat.Component nameOf(KeyMapping mapping) {
+        return withCtrl(mapping) ? net.minecraft.network.chat.Component.literal("Ctrl + ").append(mapping.getTranslatedKeyMessage()) : mapping.getTranslatedKeyMessage();
     }
 
     // ---- the network

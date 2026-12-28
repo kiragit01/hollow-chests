@@ -52,7 +52,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   lights its contents, flickering. Glowing items (glowstone, a torch, a sea lantern) light the chest around them too.
 - **You hear it.** Items that fall and knock against each other make their own block's sound.
 - **Sort and find.** Ctrl+G lays the items out in rows by kind (the slots stay as they are). Ctrl+F: type to find
-  items, the rest go dim.
+  items, the rest go dim. All keys can be changed in Controls.
 
 ![A torch over the chest](https://raw.githubusercontent.com/kiragit01/hollow-chests/main/docs/light.gif)
 
@@ -81,7 +81,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - **Works on any server.** The server sees the ordinary chest menu, so nothing is needed there. Put the mod on the server as
   well, and players who have it see each other at their chests and find chests laid out as others left them; players
   without it can still join.
-- **The classic screen when you want it:** press Tab in an open chest, or sneak while opening it. Both keys can be changed in Controls; with a key of your own set there, sneaking is left alone.
+- **The classic screen when you want it:** press Tab in an open chest (and Tab again to go back), or sneak while opening it. Both keys can be changed in Controls; with a key of your own set there, sneaking is left alone.
 - Where the camera finds no way to look into the storage (a chest walled in, a shulker box on a wall or ceiling),
   the vanilla screen opens instead.
 - **Shaders:** works with Iris shader packs.
@@ -90,7 +90,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   own screen.
 - **Loaders:** NeoForge, Forge and Fabric (needs Fabric API); see the files for game versions.
 - **Settings** (Mods → Hollow Chests → Config on NeoForge; the file in `config/` on Forge and Fabric): physics on/off, show or hide the arm, hold the item you take as it lay or
-  straighten it, light from glowing items, the barrel's lid, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
+  straighten it, light from glowing items, the barrel's lid, key hints, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
   chests, barrels, shulker boxes or other mods' storages, or for single blocks or whole mods by name.
 
 ### About

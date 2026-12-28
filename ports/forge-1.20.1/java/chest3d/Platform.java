@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.client.settings.KeyConflictContext;
+import net.minecraftforge.client.settings.KeyModifier;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.ModList;
@@ -32,13 +33,27 @@ final class Platform {
         return ModList.get().isLoaded(mod);
     }
 
-    /** {@code onScreen}: for an open chest, else for the game itself. */
-    static KeyMapping key(String name, int code, boolean onScreen) {
-        return new KeyMapping("key." + Rummage.MODID + "." + name, onScreen ? KeyConflictContext.GUI : KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, code, "key.categories." + Rummage.MODID);
+    /** {@code onScreen}: for an open chest, else for the game itself; {@code ctrl}: with Ctrl. */
+    static KeyMapping key(String name, int code, boolean onScreen, boolean ctrl) {
+        return new KeyMapping("key." + Rummage.MODID + "." + name, onScreen ? KeyConflictContext.GUI : KeyConflictContext.IN_GAME, ctrl ? KeyModifier.CONTROL : KeyModifier.NONE, InputConstants.Type.KEYSYM, code, "key.categories." + Rummage.MODID);
     }
 
     static InputConstants.Key keyOf(KeyMapping mapping) {
         return mapping.getKey();
+    }
+
+    /** Whether what the key is to be pressed with, as set in Controls, was held ({@code modifiers}: the game's); a key by itself: whatever was. */
+    static boolean with(KeyMapping mapping, int modifiers) {
+        return switch (mapping.getKeyModifier()) {
+            case CONTROL -> (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0; // (Cmd on a Mac)
+            case SHIFT -> (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
+            case ALT -> (modifiers & GLFW.GLFW_MOD_ALT) != 0;
+            case NONE -> true;
+        };
+    }
+
+    static net.minecraft.network.chat.Component nameOf(KeyMapping mapping) {
+        return mapping.getTranslatedKeyMessage();
     }
 
     // ---- drawing

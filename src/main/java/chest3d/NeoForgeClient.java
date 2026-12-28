@@ -62,6 +62,9 @@ public final class NeoForgeClient {
             if (e.getLevel().isClientSide()) Chest3D.used(e.getPos());
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Opening e) -> e.setNewScreen(Chest3D.opening(e.getNewScreen())));
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (ScreenEvent.KeyPressed.Pre e) -> { // after a recipe viewer's search, typed into
+            if (Chest3D.keyIn(e.getScreen(), e.getKeyCode(), e.getScanCode(), e.getModifiers())) e.setCanceled(true);
+        });
         NeoForge.EVENT_BUS.addListener((ViewportEvent.ComputeFov e) -> {
             float k = Chest3D.blend();
             if (k <= 0 || !e.usedConfiguredFov()) return;
@@ -80,7 +83,7 @@ public final class NeoForgeClient {
         NeoForge.EVENT_BUS.addListener((RenderHighlightEvent.Block e) -> e.setCanceled(ChestView.current != null));
         NeoForge.EVENT_BUS.addListener((RenderGuiLayerEvent.Pre e) -> e.setCanceled(ChestView.current != null));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> ModStorages.keepShut());
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Onlooker.tick());
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> Chest3D.tick());
         NeoForge.EVENT_BUS.addListener((RenderPlayerEvent.Pre e) -> {
             if (!Onlooker.leans(e.getEntity())) return;
             e.getRenderer().getModel().rightArmPose = POSE.getValue();

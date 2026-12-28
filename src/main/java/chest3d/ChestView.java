@@ -144,10 +144,12 @@ public final class ChestView {
     /** The FOV the view goes to, and the one the level was last drawn with (for the mouse ray). */
     float fovTarget = FOVS[0], fov = FOVS[0];
 
-    private final long openedAt = Util.getMillis();
+    private long openedAt = Util.getMillis();
     private long closedAt = -1;
     /** The view goes, but the storage stays open, in the plain GUI: its lid is not shut. */
     boolean lidStays;
+    /** The storage was open already, in the plain GUI: its lid is up from the first frame on. */
+    private boolean lidUp;
     private float closeFrom;
     private long lastFrame = openedAt;
 
@@ -734,8 +736,15 @@ public final class ChestView {
     /** How far the lid the hand lifts is open as the hand has it now, 0 shut to 1 open: see {@link #lidHand}. */
     float lid() {
         long now = Util.getMillis();
-        if (closedAt < 0 || lidStays) return ease(Mth.clamp((now - openedAt - REACH_MS) / (float) LIFT_MS, 0, 1));
+        if (closedAt < 0 || lidStays) return lidUp ? 1 : ease(Mth.clamp((now - openedAt - REACH_MS) / (float) LIFT_MS, 0, 1));
         return lidAtClose * (1 - ease(Mth.clamp((now - closedAt - CLOSE_REACH_MS) / (float) LOWER_MS, 0, 1)));
+    }
+
+    /** Comes after the storage's plain GUI: the camera goes on from where {@code before}'s is on its way back, if it still is. */
+    void goOnFrom(@Nullable ChestView before) {
+        lidUp = true;
+        if (before != null && before.closedAt >= 0)
+            openedAt -= (long) (before.closeFrom * Math.max(0, 1 - (openedAt - before.closedAt) / (float) CLOSE_MS) * OPEN_MS);
     }
 
     void close() {

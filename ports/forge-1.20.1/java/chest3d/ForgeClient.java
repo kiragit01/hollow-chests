@@ -35,6 +35,7 @@ import net.minecraftforge.client.model.data.ModelProperty;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.config.ModConfig;
@@ -60,6 +61,9 @@ final class ForgeClient {
             if (e.getLevel().isClientSide()) Chest3D.used(e.getPos());
         });
         MinecraftForge.EVENT_BUS.addListener((ScreenEvent.Opening e) -> e.setNewScreen(Chest3D.opening(e.getNewScreen())));
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (ScreenEvent.KeyPressed.Pre e) -> { // after a recipe viewer's search, typed into
+            if (Chest3D.keyIn(e.getScreen(), e.getKeyCode(), e.getScanCode(), e.getModifiers())) e.setCanceled(true);
+        });
         MinecraftForge.EVENT_BUS.addListener((ViewportEvent.ComputeCameraAngles e) -> {
             float k = Chest3D.blend();
             if (k <= 0) return;
@@ -85,7 +89,7 @@ final class ForgeClient {
             if (e.phase == TickEvent.Phase.START) ModStorages.keepShut();
         });
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent e) -> {
-            if (e.phase == TickEvent.Phase.END) Onlooker.tick();
+            if (e.phase == TickEvent.Phase.END) Chest3D.tick();
         });
         MinecraftForge.EVENT_BUS.addListener((RenderPlayerEvent.Pre e) -> {
             if (!Onlooker.leans(e.getEntity())) return;

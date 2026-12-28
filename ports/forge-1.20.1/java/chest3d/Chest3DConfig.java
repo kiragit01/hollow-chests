@@ -26,6 +26,10 @@ public final class Chest3DConfig {
     public static final ForgeConfigSpec.BooleanValue BARREL_LID = BUILDER
             .comment("A barrel's lid swings open on its hinge, lifted by the hand. Off: the barrel opens without its lid, as before.")
             .define("barrelLid", true);
+    public static final ForgeConfigSpec.BooleanValue HINTS = BUILDER
+            .comment("Show the keys of an open chest at the bottom left, for the first 30 seconds of looking into chests.",
+                    "The mod turns this off itself then: turn it on to see them again.")
+            .define("hints", true);
     public static final ForgeConfigSpec.DoubleValue ITEM_SCALE = BUILDER
             .comment("The size of the items in an open chest.",
                     "Larger items find less room on the floor and pile up on each other: the chest looks fuller.",
