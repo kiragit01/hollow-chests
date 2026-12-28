@@ -1335,7 +1335,7 @@ final class Demo {
                 return;
             }
             screen.keyPressed(Platform.keyOf(Chest3D.SEARCH).getValue(), 0, 0);
-            screen.charTyped('f', 0);
+            for (char c : "ff".toCharArray()) screen.charTyped(c, 0); // (the first is let go by a search that began)
             check(screen.view().search.isEmpty(), "own key test: the default key without Ctrl does not search");
             bind(Chest3D.SEARCH, "key.keyboard.b", "NONE");
             screen.keyPressed(Platform.keyOf(Chest3D.SEARCH).getValue(), 0, 0);
