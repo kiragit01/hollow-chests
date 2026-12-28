@@ -252,4 +252,6 @@ idea {
 // MIT asks for the license text in every copy: the jar carries it
 tasks.named('jar') {
     from('LICENSE')
+    // the demo drives the game and films it with ffmpeg: nothing for players, and a virus to a scanner. -Pchest3d_demo_jar=true: a jar to test with
+    if (!providers.gradleProperty('chest3d_demo_jar').present) exclude 'chest3d/Demo*.class', 'chest3d/Film*.class', 'chest3d/McDemo*.class'
 }

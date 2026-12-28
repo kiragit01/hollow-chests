@@ -25,6 +25,8 @@
   "key.category.hollowchests.hollowchests": "Hollow Chests",
   "key.hollowchests.turn": "Turn the carried item (hold and move the mouse; tap: straighten)",
   "key.hollowchests.sort": "Ctrl + this key: lay the chest's items out in rows, by kind",
-  "hollowchests.search_hint": "Ctrl+F: find",
+  "key.hollowchests.plain": "In an open chest: switch to the classic chest screen",
+  "key.hollowchests.plain_hold": "Hold while opening a chest: the classic chest screen (not set: sneaking)",
+  "hollowchests.search_hint": "Ctrl+F: find   %s: classic screen",
   "hollowchests.search": "Find: %s"
 }

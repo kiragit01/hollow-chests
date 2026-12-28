@@ -5,7 +5,7 @@
 cd "$(dirname "$0")/.."
 port=${1:-}; shift
 if [ -z "$port" ]; then dir=.; task=(runDemo); else dir=ports/$port; task=(-p ports ":$port:runDemo"); fi
-if [ -n "${PROD:-}" ]; then run=run-prod task=(-p ports ":$port:runProdDemo"); else run=run-demo; fi
+if [ -n "${PROD:-}" ]; then run=run-prod task=(-p ports ":$port:runProdDemo" -Pchest3d_demo_jar=true); else run=run-demo; fi
 mkdir -p "$dir/$run"
 rm -f "$dir/$run/logs/latest.log"
 timeout 900 ./gradlew "${task[@]}" -Pchest3d_demo_exit=true "$@" --console=plain > "$dir/$run/out.txt" 2>&1

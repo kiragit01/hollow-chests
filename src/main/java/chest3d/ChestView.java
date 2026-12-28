@@ -146,6 +146,8 @@ public final class ChestView {
 
     private final long openedAt = Util.getMillis();
     private long closedAt = -1;
+    /** The view goes, but the storage stays open, in the plain GUI: its lid is not shut. */
+    boolean lidStays;
     private float closeFrom;
     private long lastFrame = openedAt;
 
@@ -715,7 +717,7 @@ public final class ChestView {
         float k = closedAt < 0 ? Math.min(1, (now - openedAt) / (float) OPEN_MS) : closeFrom * (1 - Math.min(1, (now - closedAt) / (float) CLOSE_MS));
         if (closedAt >= 0 && k <= 0 && current == this) {
             current = null;
-            if (storage == Storage.BARREL || lifts) {
+            if (storage == Storage.BARREL || lifts && (baked || !lidStays)) {
                 shut = blocks;
                 shutBaked = baked;
                 shutAt = now;
@@ -732,7 +734,7 @@ public final class ChestView {
     /** How far the lid the hand lifts is open as the hand has it now, 0 shut to 1 open: see {@link #lidHand}. */
     float lid() {
         long now = Util.getMillis();
-        if (closedAt < 0) return ease(Mth.clamp((now - openedAt - REACH_MS) / (float) LIFT_MS, 0, 1));
+        if (closedAt < 0 || lidStays) return ease(Mth.clamp((now - openedAt - REACH_MS) / (float) LIFT_MS, 0, 1));
         return lidAtClose * (1 - ease(Mth.clamp((now - closedAt - CLOSE_REACH_MS) / (float) LOWER_MS, 0, 1)));
     }
 
@@ -1413,7 +1415,7 @@ public final class ChestView {
             // At the lid as it is drawn in this frame, not in the last one (the screen's frame() comes after the level); shutting,
             // there is no screen any more, and the anchors are to go with the camera too.
             Vec3 l = anchorArms();
-            if (lifts && lightHand != null) {
+            if (lifts && !lidStays && lightHand != null) {
                 Vec3 holds = holding(l), atLid = lidHand(holds, lightAnchor, lightAtClose);
                 lightHand = atLid != null ? atLid : holds;
             } else if (closedAt >= 0 && lightAtClose != null) {

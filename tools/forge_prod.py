@@ -1,4 +1,5 @@
 """The demo in Forge 1.20.1 as players have it, with the jar they get: tools/forge_prod.py <jar> [--run=name] [-Dname=value ...] [other mods' jars ...]
+The jar is one built with -Pchest3d_demo_jar=true: the players' has no demo.
 (tools/demo.sh runs the port with the game's names given back: what breaks by names alone does not show there.)
 The game is the Modrinth app's, read only; the run's own folder is ports/forge-1.20.1/run-prod, or run-prod/<name>: runs side by side."""
 import json, os, pathlib, re, shutil, subprocess, sys

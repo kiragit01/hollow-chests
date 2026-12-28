@@ -25,6 +25,8 @@
   "key.category.hollowchests.hollowchests": "Hollow Chests",
   "key.hollowchests.turn": "Вращать взятый предмет (зажать и двигать мышь; короткое нажатие: выровнять)",
   "key.hollowchests.sort": "Ctrl + эта клавиша: разложить предметы в сундуке рядами, по видам",
-  "hollowchests.search_hint": "Ctrl+F: поиск",
+  "key.hollowchests.plain": "В открытом сундуке: перейти в обычный экран сундука",
+  "key.hollowchests.plain_hold": "Зажать, открывая сундук: обычный экран сундука (не задана: красться)",
+  "hollowchests.search_hint": "Ctrl+F: поиск   %s: обычный экран",
   "hollowchests.search": "Поиск: %s"
 }

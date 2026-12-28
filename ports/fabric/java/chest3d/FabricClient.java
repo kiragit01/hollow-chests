@@ -14,8 +14,7 @@ public final class FabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Chest3DConfig.load();
-        KeyBindingHelper.registerKeyBinding(Chest3D.TURN);
-        KeyBindingHelper.registerKeyBinding(Chest3D.SORT);
+        for (var key : Chest3D.KEYS) KeyBindingHelper.registerKeyBinding(key);
         BlockEntityRenderers.register(BlockEntityType.CHEST, ChestViewRenderer::new);
         BlockEntityRenderers.register(BlockEntityType.TRAPPED_CHEST, ChestViewRenderer::new);
         BlockEntityRenderers.register(BlockEntityType.ENDER_CHEST, ChestViewRenderer::new);

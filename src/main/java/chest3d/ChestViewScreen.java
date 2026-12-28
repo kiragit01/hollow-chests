@@ -4,7 +4,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
@@ -31,6 +33,8 @@ final class ChestViewScreen extends VanillaScreen {
     private static final double SPREAD_STEP = 0.08;
 
     private final ChestView view;
+    /** The game's own screen of the menu, which this one came up in place of: {@link Chest3D#PLAIN}. */
+    private final Screen plain;
     private final int chestSlots;
     /** 0: the hotbar only, 1: the whole inventory. */
     private float drawer;
@@ -59,9 +63,10 @@ final class ChestViewScreen extends VanillaScreen {
     int previewed;
 
     /** {@code menu}: the storage's slots first, then the player's 27 and the hotbar's 9, as the vanilla chest and shulker box menus are. */
-    ChestViewScreen(AbstractContainerMenu menu, Inventory inventory, Component title, ChestView view) {
+    ChestViewScreen(AbstractContainerMenu menu, Inventory inventory, Component title, ChestView view, Screen plain) {
         super(menu, inventory, title, 114 + (menu.slots.size() - 36) / 9 * 18); // the vanilla box, for its "clicked outside" test
         this.view = view;
+        this.plain = plain;
         this.chestSlots = menu.slots.size() - 36;
     }
 
@@ -185,6 +190,11 @@ final class ChestViewScreen extends VanillaScreen {
         }
         if (Mc.matches(Chest3D.SORT, keyCode, scanCode) && (modifiers & com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL) != 0 && !turning) { // with Ctrl: not by a slip
             view.pile.sort(view);
+            return true;
+        }
+        if (Mc.matches(Chest3D.PLAIN, keyCode, scanCode)) { // the menu stays open, with what is in the hand
+            view.lidStays = true;
+            Minecraft.getInstance().setScreen(plain);
             return true;
         }
         if (!Mc.matches(Chest3D.TURN, keyCode, scanCode)) return super.keyPressed(keyCode, scanCode, modifiers);
@@ -423,7 +433,7 @@ final class ChestViewScreen extends VanillaScreen {
             graphics.drawString(font, line, 10, 34, alpha << 24 | 0xFFE080, true);
             if (!view.search.isEmpty()) graphics.drawString(font, Component.literal("" + found), 16 + font.width(line), 34, alpha << 24 | (found > 0 ? 0xB0B0B0 : 0xFF6050), true);
         } else {
-            graphics.drawString(font, Component.translatable(Chest3D.MODID + ".search_hint"), 10, 34, (alpha / 3) << 24 | 0xB0B0B0, true);
+            graphics.drawString(font, Component.translatable(Chest3D.MODID + ".search_hint", Chest3D.PLAIN.getTranslatedKeyMessage()), 10, 34, (alpha / 3) << 24 | 0xB0B0B0, true);
         }
     }
 

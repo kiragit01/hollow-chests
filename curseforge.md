@@ -81,7 +81,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - **Works on any server.** The server sees the ordinary chest menu, so nothing is needed there. Put the mod on the server as
   well, and players who have it see each other at their chests and find chests laid out as others left them; players
   without it can still join.
-- **Sneak while opening** for the plain vanilla screen.
+- **The classic screen when you want it:** press Tab in an open chest, or sneak while opening it. Both keys can be changed in Controls; with a key of your own set there, sneaking is left alone.
 - Where the camera finds no way to look into the storage (a chest walled in, a shulker box on a wall or ceiling),
   the vanilla screen opens instead.
 - **Shaders:** works with Iris shader packs.

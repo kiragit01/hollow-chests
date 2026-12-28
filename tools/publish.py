@@ -140,6 +140,8 @@ def main():
             sys.exit(f"  Не собран {jar}. Сначала gradlew build и gradlew -p ports build.")
         elif inner_version(jar) != v:
             sys.exit(f"  В {jar.name} лежит версия {inner_version(jar)}, а не {v}: собери заново.")
+        elif "chest3d/Demo.class" in zipfile.ZipFile(jar).namelist():
+            sys.exit(f"  {jar.name} собран для тестов (chest3d_demo_jar): собери заново без этого.")
         else:
             print(f"  {len(todo) + 1}. загрузить  {jar.name}  ({build[2]} {build[1]}, Java {build[3]}, {build[4]}{', нужен Fabric API' if build[2] == 'Fabric' else ''})")
             todo.append((build, jar))

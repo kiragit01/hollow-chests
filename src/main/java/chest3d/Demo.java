@@ -11,6 +11,7 @@ import net.minecraft.client.NarratorStatus;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -247,6 +248,7 @@ final class Demo {
         stackTest();
         drawerTest();
         turnTest();
+        plainKeysTest();
         if (Boolean.getBoolean("chest3d.demo.quick")) { // -Pchest3d_demo_quick=true: the single chest's tests only
             finish();
             return;
@@ -1320,6 +1322,79 @@ final class Demo {
     }
 
     /** The physics setting off: the items lie flat on the floor, each at its slot's place; one is taken and put back there. */
+    /** The keys for the plain GUI: one in the open chest, one held while it is opened, in place of sneaking then. */
+    private static void plainKeysTest() {
+        String at = "0.5 -60 2.5 180 40";
+        open(at, SINGLE);
+        wait(25);
+        int[] from = {-1};
+        ItemStack[] taken = {ItemStack.EMPTY};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("plain screen: the 3D screen did not open");
+                return;
+            }
+            for (int i = 26; i >= 0; i--) if (!screen.getMenu().getSlot(i).getItem().isEmpty()) from[0] = i;
+            screen.clicked(screen.getMenu().getSlot(from[0]), from[0], 0, net.minecraft.world.inventory.ClickType.PICKUP);
+            taken[0] = screen.getMenu().getCarried().copy();
+            screen.keyPressed(Platform.keyOf(Chest3D.PLAIN).getValue(), 0, 0);
+        });
+        wait(5);
+        shot("1_plain_going");
+        wait(35);
+        plan.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            check(mc.screen instanceof ContainerScreen && ((ContainerScreen) mc.screen).getMenu() == mc.player.containerMenu, "plain screen: its key goes on to the chest's own screen");
+            check(!taken[0].isEmpty() && ItemStack.matches(taken[0], mc.player.containerMenu.getCarried()), "plain screen: what was in the hand still is (" + taken[0] + ")");
+            check(ChestView.current == null, "plain screen: the camera is back");
+            check(mc.level.getBlockEntity(SINGLE) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest && chest.getOpenNess(1) > 0.9, "plain screen: the chest stays open");
+        });
+        shot("1_plain");
+        closeChest(); // the server gives the player what was in the hand
+        open(at, SINGLE);
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen) || from[0] < 0) return;
+            for (int i = 27; i < 63; i++) if (ItemStack.matches(screen.getMenu().getSlot(i).getItem(), taken[0])) {
+                screen.clicked(screen.getMenu().getSlot(i), i, 0, net.minecraft.world.inventory.ClickType.QUICK_MOVE);
+                break;
+            }
+        });
+        closeChest();
+        for (String hand : new String[]{"mainhand", "offhand"}) cmd("item replace entity @p weapon." + hand + " with minecraft:air"); // sneaking with an item opens no chest
+        InputConstants.Key z = InputConstants.getKey("key.keyboard.z"), tab = InputConstants.getKey("key.keyboard.tab");
+        plan.add(() -> {
+            Chest3D.PLAIN_HOLD.setKey(z);
+            net.minecraft.client.KeyMapping.resetMapping();
+            net.minecraft.client.KeyMapping.set(tab, true);
+            check(Minecraft.getInstance().options.keyPlayerList.isDown(), "plain screen: Tab in the game is still the list of players");
+            net.minecraft.client.KeyMapping.set(tab, false);
+        });
+        wait(1);
+        plan.add(() -> net.minecraft.client.KeyMapping.set(z, true));
+        open(at, SINGLE);
+        plan.add(() -> check(Minecraft.getInstance().screen instanceof ContainerScreen, "plain screen: its other key held, the chest opens in it"));
+        closeChest();
+        plan.add(() -> {
+            net.minecraft.client.KeyMapping.set(z, false);
+            Minecraft.getInstance().options.keyShift.setDown(true);
+        });
+        wait(5);
+        open(at, SINGLE);
+        plan.add(() -> check(Minecraft.getInstance().screen instanceof ChestViewScreen, "plain screen: with that key set, sneaking opens the chest in the world"));
+        closeChest();
+        plan.add(() -> {
+            Chest3D.PLAIN_HOLD.setKey(InputConstants.UNKNOWN);
+            net.minecraft.client.KeyMapping.resetMapping();
+            Minecraft.getInstance().options.keyShift.setDown(true);
+        });
+        wait(5);
+        open(at, SINGLE);
+        plan.add(() -> check(Minecraft.getInstance().screen instanceof ContainerScreen, "plain screen: with none set, sneaking opens it"));
+        closeChest();
+        plan.add(() -> Minecraft.getInstance().options.keyShift.setDown(false));
+        wait(5);
+    }
+
     private static void plainTest() {
         plan.add(() -> Chest3DConfig.PHYSICS.set(false));
         open("32.5 -60 2.5 180 40", new BlockPos(32, -60, 0));

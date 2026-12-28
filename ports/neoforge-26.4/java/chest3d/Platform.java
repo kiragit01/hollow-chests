@@ -20,8 +20,9 @@ final class Platform {
         return ModList.get().isLoaded(mod);
     }
 
-    static KeyMapping key(String name, int code) {
-        return new KeyMapping("key." + Rummage.MODID + "." + name, KeyConflictContext.GUI, InputConstants.Type.KEYBOARD, code, KEYS);
+    /** {@code onScreen}: for an open chest, else for the game itself. */
+    static KeyMapping key(String name, int code, boolean onScreen) {
+        return new KeyMapping("key." + Rummage.MODID + "." + name, onScreen ? KeyConflictContext.GUI : KeyConflictContext.IN_GAME, InputConstants.Type.KEYBOARD, code, KEYS);
     }
 
     static InputConstants.Key keyOf(KeyMapping mapping) {

@@ -18,7 +18,7 @@ final class Platform {
         return FabricLoader.getInstance().isModLoaded(mod);
     }
 
-    static KeyMapping key(String name, int code) {
+    static KeyMapping key(String name, int code, boolean onScreen) {
         return new KeyMapping("key." + Rummage.MODID + "." + name, InputConstants.Type.KEYBOARD, code, KEYS);
     }
 

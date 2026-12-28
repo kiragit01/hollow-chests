@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- Tab in an open chest switches to the classic chest screen; the chest stays open, with what you hold. The key can be changed.
+- A key to hold while opening a chest for the classic screen can be set in Controls (Z, say). Once it is set, sneaking opens the chest in the world like any other click; not set, sneaking gives the classic screen as before.
+- The mod's own test code is no longer in the files.
+
 ## 1.3.0
 
 - The hand lifts the lid: it comes to a chest's front edge, opens it and holds it; shutting, it takes it down again. A double chest opened from its right end is opened by the right hand.

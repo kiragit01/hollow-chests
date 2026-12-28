@@ -57,7 +57,7 @@ public final class NeoForgeClient {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         modBus.addListener(NeoForgeClient::registerRenderers);
         modBus.addListener(EventPriority.LOWEST, NeoForgeClient::wrapModels); // over what other mods put there
-        modBus.addListener((RegisterKeyMappingsEvent e) -> { e.register(Chest3D.TURN); e.register(Chest3D.SORT); });
+        modBus.addListener((RegisterKeyMappingsEvent e) -> { for (var key : Chest3D.KEYS) e.register(key); });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
             if (e.getLevel().isClientSide()) Chest3D.used(e.getPos());
         });

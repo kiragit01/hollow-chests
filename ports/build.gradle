@@ -47,7 +47,11 @@ subprojects {
         }
         dependencies.add('compileOnly', 'com.google.code.findbugs:jsr305:3.0.2') // @Nullable, which not every loader brings
         tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-        tasks.withType(Jar).configureEach { from rootProject.file('../LICENSE') }
+        tasks.withType(Jar).configureEach {
+            from rootProject.file('../LICENSE')
+            // as in ../build.gradle
+            if (!providers.gradleProperty('chest3d_demo_jar').present) exclude 'chest3d/Demo*.class', 'chest3d/Film*.class', 'chest3d/McDemo*.class'
+        }
         base.archivesName = mod.mod_id + '-' + project.name
     }
 

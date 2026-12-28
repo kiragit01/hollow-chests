@@ -1,5 +1,6 @@
 package chest3d;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
@@ -24,8 +25,12 @@ public final class Chest3D {
     public static final String MODID = Rummage.MODID;
     public static final Logger LOGGER = LogUtils.getLogger();
     /** Held in an open chest, the mouse turns the carried item. */
-    static final KeyMapping TURN = Platform.key("turn", com.mojang.blaze3d.platform.InputConstants.KEY_R),
-            SORT = Platform.key("sort", com.mojang.blaze3d.platform.InputConstants.KEY_G);
+    static final KeyMapping TURN = Platform.key("turn", InputConstants.KEY_R, true), SORT = Platform.key("sort", InputConstants.KEY_G, true);
+    /** In an open chest: on to the plain GUI. */
+    static final KeyMapping PLAIN = Platform.key("plain", InputConstants.KEY_TAB, true);
+    /** Held while a chest is opened, the plain GUI comes up at once. Not bound: sneaking does that. */
+    static final KeyMapping PLAIN_HOLD = Platform.key("plain_hold", InputConstants.UNKNOWN.getValue(), false);
+    static final KeyMapping[] KEYS = {TURN, SORT, PLAIN, PLAIN_HOLD};
 
     /** The block the local player last used: the menu that opens next belongs to it. */
     private static BlockPos lastUsed;
@@ -44,15 +49,15 @@ public final class Chest3D {
         Minecraft mc = Minecraft.getInstance();
         BlockPos pos = lastUsed;
         lastUsed = null;
-        // Sneaking (with an empty hand, or the chest would not open) keeps the plain GUI.
+        // Its key held keeps the plain GUI; without one, sneaking (with an empty hand, or the chest would not open).
         if (!(opened instanceof AbstractContainerScreen<?> screen) || pos == null || mc.level == null
                 || !(screen instanceof ContainerScreen || screen instanceof ShulkerBoxScreen || ModStorages.lidded(mc.level, pos)
                 || mc.level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.AbstractChestBlock<?>) || Util.getMillis() - lastUsedAt > 2000 || !Chest3DConfig.ENABLED.get()
-                || mc.level == null || mc.player == null || mc.player.isShiftKeyDown()) return opened;
+                || mc.level == null || mc.player == null || (PLAIN_HOLD.isUnbound() ? mc.player.isShiftKeyDown() : PLAIN_HOLD.isDown())) return opened;
         ChestView view = ChestView.create(mc.level, pos, screen.getMenu(), mc.player.getEyePosition());
         if (view == null) return opened; // not a storage shown in the world, or no free place to look at it from
         ChestView.show(view);
-        return new ChestViewScreen(screen.getMenu(), mc.player.getInventory(), screen.getTitle(), view);
+        return new ChestViewScreen(screen.getMenu(), mc.player.getInventory(), screen.getTitle(), view, screen);
     }
 
     // ---- the camera, on its way between the player's eyes (0) and the open chest (1)
