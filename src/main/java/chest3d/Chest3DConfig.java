@@ -33,6 +33,14 @@ public final class Chest3DConfig {
     public static final ModConfigSpec.BooleanValue DEEP_FLOOR = BUILDER
             .comment("A storage the camera leans into has a lower floor (experimental): more room for its items. Off: its floor is where it always is.")
             .define("deepFloor", true);
+    public static final ModConfigSpec.BooleanValue DEEP_EVERYWHERE = BUILDER
+            .comment("Every chest and barrel has the lower floor, not only under a block: more room for its items, seen from a little farther.")
+            .define("deepFloorEverywhere", false);
+    public static final ModConfigSpec.DoubleValue CAMERA = BUILDER
+            .comment("How far the camera is from an open chest. 1: the whole chest just fits in the screen.",
+                    "Nearer than that the items are larger, and the camera turns a little after the mouse to have the edges in sight.",
+                    "Under a block it is where there is room for it.")
+            .defineInRange("cameraDistance", 1.0, 0.7, 1.5);
     public static final ModConfigSpec.BooleanValue HINTS = BUILDER
             .comment("Show the keys of an open chest at the bottom left, for the first 30 seconds of looking into chests.",
                     "The mod turns this off itself then: turn it on to see them again.")

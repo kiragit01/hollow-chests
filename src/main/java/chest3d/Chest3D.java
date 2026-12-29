@@ -49,7 +49,21 @@ public final class Chest3D {
 
     static void tick() {
         if (held && Mc.released(Platform.keyOf(PLAIN))) held = false;
+        if (Minecraft.getInstance().screen instanceof ChestViewScreen screen) lookAnew(screen);
         Onlooker.tick();
+    }
+
+    /** For the demo: how often {@link #lookAnew} had to. */
+    static int anew;
+
+    /** Something has come in the camera's way, another player put a block on the open chest: it is looked into from elsewhere then, or shown in the plain GUI. */
+    private static void lookAnew(ChestViewScreen screen) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || plain == null || plain.getMenu() != screen.getMenu() || !screen.view().blocked(mc.level)) return;
+        anew++;
+        Screen shown = inWorld(plain, plainAt, true);
+        screen.view().lidStays = true;
+        mc.setScreen(shown != null ? shown : plain);
     }
 
     /** Whether the key pressed is this one, with what is to be held with it (Ctrl). */
@@ -114,21 +128,21 @@ public final class Chest3D {
 
     static float yaw(float own, float k) {
         ChestView view = ChestView.current;
-        return view == null ? own : own + Mth.wrapDegrees(view.yaw + view.headYaw - own) * k;
+        return view == null ? own : own + Mth.wrapDegrees(view.yawNow() - own) * k;
     }
 
     static float pitch(float own, float k) {
         ChestView view = ChestView.current;
-        return view == null ? own : Mth.lerp(k, own, view.pitch + view.headPitch);
+        return view == null ? own : Mth.lerp(k, own, view.pitchNow());
     }
 
     static Vec3 position(Vec3 own, float k) {
         ChestView view = ChestView.current;
-        return view == null ? own : own.lerp(view.camPos, k);
+        return view == null ? own : own.lerp(view.eye(own), k);
     }
 
     static float fov(float own, float k) {
         ChestView view = ChestView.current;
-        return view == null ? own : (view.fov = Mth.lerp(k, own, view.fovTarget));
+        return view == null ? own : (view.fov = Mth.lerp(k, own, view.fovNow()));
     }
 }

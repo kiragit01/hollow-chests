@@ -84,7 +84,7 @@ public final class ChestView {
     private static final double NEAREST = 0.8, FARTHEST = 3.4, STEP = 0.05;
     /** The arm's size against the player model's: a full-size arm hides a third of the chest. */
     private static final float ARM_SCALE = 0.8f;
-    private static final long OPEN_MS = 350, CLOSE_MS = 450;
+    private static final long OPEN_MS = 350, CLOSE_MS = 450, OVER_MS = 600;
     /**
      * The hand at a lid of the game's chests ({@link #lidHand}), in ms: it comes to the lid's front edge, lifts it; shutting,
      * it comes to the open lid's edge and takes it down, before the camera is back.
@@ -165,8 +165,13 @@ public final class ChestView {
     private boolean lidUp;
     /** The camera is in under what is over the storage, see {@link #leanIn}: it takes longer, for the lid to be out of its way. */
     private boolean leans;
-    /** Turned by so much toward the mouse then, see {@link #turnHead} (degrees). */
-    float headYaw, headPitch;
+    /** What the camera is to have in sight, see {@link #findViewpoint}. */
+    private List<Vec3> targets = List.of();
+    /** Turned by so much toward the mouse, see {@link #turnHead} (degrees); how much of that it does: 0 where all is on the screen anyway, 1 under a block. */
+    private float headYaw, headPitch, turns;
+    /** The view this one took over from, the storage open all the while ({@link Chest3D#tick}): the camera is on its way from there. Null: not, or it is here. */
+    @Nullable private ChestView before;
+    private final long madeAt = Util.getMillis();
     private float closeFrom;
     private long lastFrame = openedAt;
 
@@ -361,6 +366,7 @@ public final class ChestView {
         ChestView view = new ChestView(blocks, storage, facing, side, handle, menu, perBlock);
         if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
         if (usual >= 0) view.sunk = usual - view.floor;
+        if (Chest3DConfig.DEEP_EVERYWHERE.get() && storage != Storage.SHULKER) view.deepen(); // (a shulker box's is a pixel over its bottom)
         view.lightUp(level); // lit from the first frame on: the level draws it before the screen's first frame, and it was black then
         view.baked = storage != Storage.BARREL && Mc.baked(state);
         view.lifts = storage == Storage.SHULKER || storage == Storage.BARREL && handle != null || ModStorages.ours(level, pos); // another mod's renderer draws its lid as the game has it
@@ -622,8 +628,8 @@ public final class ChestView {
      * Looks for a camera place around the chest from which the floor's corners and middle are in sight: not inside a
      * block, nothing (see-through blocks aside) and not the open lid in between, in through the chest's opening.
      * Prefers the player's side, then the chest's front, then a 70 degree look down; for each such direction the
-     * nearest distance at which the whole chest fits in the screen above the inventory panel. Where none fits
-     * (cramped places), the nearest place in sight.
+     * nearest distance at which the whole chest fits in the screen above the inventory panel; from there nearer or farther,
+     * as the player has it set. Where none fits (cramped places), the nearest place in sight.
      */
     private boolean findViewpoint(ClientLevel level, Vec3 eye) {
         opener = eye;
@@ -631,7 +637,7 @@ public final class ChestView {
         Vec3 c = interior().getCenter();
         // open at its front: looked at half way from its middle to its opening, from low: its back wall in sight, and near
         c = side ? c.add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.25)) : new Vec3(c.x, blocks[0].getY() + floor, c.z);
-        List<Vec3> targets = new ArrayList<>(List.of(c.add(0, 0.04, 0)));
+        targets = new ArrayList<>(List.of(c.add(0, 0.04, 0)));
         List<Vec3> frame = new ArrayList<>();
         for (double v : new double[]{vMin + 0.06, vMax - 0.06}) {
             targets.add(at(blocks[0], uMin(0) + 0.06, v, floor + 0.04));
@@ -680,6 +686,15 @@ public final class ChestView {
                 for (double d = NEAREST; d <= FARTHEST; d += STEP) {
                     Vec3 pos = place(c, dir, d);
                     if (!fits(pos, dir.azimuth + 180, lookPitch, frame, tan, aspect, bottom) || !inSight(level, pos, targets, lids)) continue;
+                    double set = Chest3DConfig.CAMERA.get();
+                    for (int i = 20; i > 0 && set != 1; i--) { // as far on the way there as there is room
+                        double far = 1 + (set - 1) * i / 20;
+                        Vec3 there = place(c, dir, d * far);
+                        if (!inSight(level, there, targets, lids)) continue;
+                        pos = there;
+                        turns = (float) Mth.clamp((1 - far) / 0.3, 0, 1); // its edges are off the screen then
+                        break;
+                    }
                     look(pos, dir.azimuth + 180, lookPitch, f);
                     return true;
                 }
@@ -695,15 +710,26 @@ public final class ChestView {
             }
         }
         if (side || storage == Storage.SHULKER || !Chest3DConfig.LOOK_IN.get()) return false; // open at its front, or its lid held up over it: no gap to look in at
-        double lower = floor - storage.walls / 16.0;
-        if (lower > 0 && Chest3DConfig.DEEP_FLOOR.get()) { // its floor as thick as its walls: seen from that near its items need the room
-            floor -= lower;
-            sunk += lower;
+        double usual = floor;
+        if (Chest3DConfig.DEEP_FLOOR.get()) { // seen from that near its items need the room
+            deepen();
             if (leanIn(level, aspect, bottom)) return true;
-            floor += lower;
-            sunk -= lower;
+            sunk -= usual - floor;
+            floor = usual;
         }
         return leanIn(level, aspect, bottom);
+    }
+
+    /** Its floor as thick as its walls, no more. */
+    private void deepen() {
+        double thin = Math.min(floor, storage.walls / 16.0);
+        sunk += floor - thin;
+        floor = thin;
+    }
+
+    /** Whether something has come in the camera's way since it was put there: a block another player has placed on the storage, or before it. */
+    boolean blocked(ClientLevel level) {
+        return leans ? !roomFor(level, camPos) : !inSight(level, camPos, targets, lids);
     }
 
     /** Where what is told of this storage's items is measured from: its first block's corner, as if its floor were the usual one. */
@@ -742,15 +768,16 @@ public final class ChestView {
                 }
             }
         }
+        turns = 1;
         return leans = best > slots * 0.7;
     }
 
-    /** Under another chest the head turns to where the mouse is, smoothly: hardly in the middle of the screen, most at its edges. */
+    /** Under another chest, or set to be near, the head turns to where the mouse is, smoothly: hardly in the middle of the screen, most at its edges. */
     private void turnHead(double mouseX, double mouseY, int guiWidth, int guiHeight, float dt) {
         double x = Mth.clamp(2 * mouseX / guiWidth - 1, -1, 1), y = Mth.clamp(2 * mouseY / (guiHeight - ChestViewScreen.PANEL_SHUT) - 1, -1, 1);
         float k = 1 - (float) Math.exp(-dt * 6);
-        headYaw += ((float) (x * Math.abs(x)) * TURN - headYaw) * k;
-        headPitch += ((float) (y * Math.abs(y)) * NOD - headPitch) * k;
+        headYaw += ((float) (x * Math.abs(x)) * TURN * turns - headYaw) * k;
+        headPitch += ((float) (y * Math.abs(y)) * NOD * turns - headPitch) * k;
     }
 
     /** Whether the camera has room at {@code pos}; this storage's own block is no hindrance: it is open. */
@@ -885,11 +912,54 @@ public final class ChestView {
         return lidAtClose * (1 - ease(Mth.clamp((now - closedAt - CLOSE_REACH_MS) / (float) LOWER_MS, 0, 1)));
     }
 
-    /** Comes after the storage's plain GUI: the camera goes on from where {@code before}'s is on its way back, if it still is. */
+    /**
+     * Comes after the storage's plain GUI: the camera goes on from where {@code before}'s is on its way back, if it still is.
+     * Or after a view of it still open: from where that has it, the items as they lie there.
+     */
     void goOnFrom(@Nullable ChestView before) {
         lidUp = true;
-        if (before != null && before.closedAt >= 0)
-            openedAt -= (long) (before.closeFrom * Math.max(0, 1 - (openedAt - before.closedAt) / (float) CLOSE_MS) * OPEN_MS);
+        if (before == null) return;
+        if (before.closedAt < 0) {
+            openedAt -= (long) (before.way(openedAt) * OPEN_MS);
+            this.before = before;
+            before.before = null;
+            if (before.pile.answered) pile.asked = pile.answered = true; // (that remembers them as it goes; the server hears a little later)
+        } else openedAt -= (long) (before.closeFrom * Math.max(0, 1 - (openedAt - before.closedAt) / (float) CLOSE_MS) * OPEN_MS);
+    }
+
+    /** How far the camera is over from {@link #before}'s place, 0 to 1. */
+    private float over() {
+        float t = before == null ? 1 : (Util.getMillis() - madeAt) / (float) OVER_MS;
+        if (t < 1) return ease(t);
+        before = null;
+        return 1;
+    }
+
+    /** The camera's place now; {@code own}: the player's eyes. On its way from another it goes out by them and in again, not through what has come in its way. */
+    Vec3 eye(Vec3 own) {
+        float t = over();
+        return t == 1 ? camPos : before.camPos.lerp(own, t).lerp(own.lerp(camPos, t), t);
+    }
+
+    /** The camera's turns now, and the FOV it goes to. */
+    float yawNow() {
+        float t = over(), to = yaw + headYaw;
+        return t == 1 ? to : Mth.rotLerp(t, before.yaw + before.headYaw, to);
+    }
+
+    float pitchNow() {
+        float t = over(), to = pitch + headPitch;
+        return t == 1 ? to : Mth.lerp(t, before.pitch + before.headPitch, to);
+    }
+
+    float fovNow() {
+        float t = over();
+        return t == 1 ? fovTarget : Mth.lerp(t, before.fovTarget, fovTarget);
+    }
+
+    /** For the demo: the camera is in under what is on the storage. */
+    boolean leans() {
+        return leans;
     }
 
     void close() {
@@ -1082,7 +1152,7 @@ public final class ChestView {
         float dt = Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
         float k = 1 - (float) Math.exp(-dt * 14);
-        if (leans) turnHead(mouseX, mouseY, guiWidth, guiHeight, dt);
+        if (turns > 0) turnHead(mouseX, mouseY, guiWidth, guiHeight, dt);
         boolean physics = Chest3DConfig.PHYSICS.get();
         ItemStack carried = menu.getCarried();
         boolean carrying = !carried.isEmpty() && pile.flying == null;

@@ -481,6 +481,70 @@ final class DemoFilms {
             plan.add(DemoFilms::shut);
             Demo.wait(20);
         }
+        covered(alice, left[0]);
         Demo.finish();
+    }
+
+    /**
+     * Bob has the double chest open, Alice puts slabs on it: his camera goes in under them, the items stay where they lay, and
+     * she sees them still. He opens it covered, and then bare with the lower floor, which she does not have: the same.
+     */
+    private static void covered(boolean alice, Vec3[] left) {
+        BlockPos at = new BlockPos(0, -60, 0), sign = new BlockPos(-9, -60, 12);
+        Minecraft mc = Minecraft.getInstance();
+        if (alice) {
+            cmd("tp @s 0.9 -60 -1.6 0 35");
+            cmd("item replace entity @s weapon.mainhand with stone_slab 8");
+            Demo.until(() -> mc.level.getBlockState(sign).is(net.minecraft.world.level.block.Blocks.GOLD_BLOCK) && Onlooker.lying(at) > 0, 2400);
+            plan.add(() -> mc.options.keyShift.setDown(true)); // sneaking, a block is put on a chest
+            Demo.wait(40);
+            for (int x = 0; x < 2; x++) {
+                BlockPos on = at.offset(x, 0, 0);
+                plan.add(() -> mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(on).add(0, 0.375, 0), Direction.UP, on, false)));
+                Demo.wait(6);
+            }
+            plan.add(() -> mc.options.keyShift.setDown(false));
+            Demo.wait(50);
+            Demo.shot("together_covered_by");
+            plan.add(() -> Demo.check(mc.level.getBlockState(at.above()).is(net.minecraft.world.level.block.Blocks.STONE_SLAB) && Onlooker.lying(at) == 10,
+                    "together: Alice has put slabs on the chest Bob has open, and sees its " + Onlooker.lying(at) + " items still (of 10)"));
+            Demo.until(() -> Onlooker.at(at) == null, 600);
+            return;
+        }
+        cmd("tp @s 1 -60 1.7 180 35");
+        Demo.wait(40);
+        plan.add(() -> use(at));
+        Demo.wait(40);
+        cmd("setblock -9 -60 12 gold_block");
+        Demo.until(() -> mc.level.getBlockState(at.above()).is(net.minecraft.world.level.block.Blocks.STONE_SLAB) && mc.level.getBlockState(at.offset(1, 1, 0)).is(net.minecraft.world.level.block.Blocks.STONE_SLAB), 1200);
+        Demo.wait(40);
+        Demo.shot("together_covered");
+        plan.add(() -> lies(left, true, "together: Alice has put slabs on the chest, Bob looks in under them"));
+        Demo.wait(60); // for Alice to look
+        plan.add(DemoFilms::shut);
+        Demo.wait(30);
+        plan.add(() -> use(at));
+        Demo.wait(50);
+        plan.add(() -> lies(left, true, "together: Bob opens the covered chest"));
+        plan.add(DemoFilms::shut);
+        cmd("fill 0 -59 0 1 -59 0 air");
+        for (boolean deep : new boolean[]{true, false}) { // the usual one last: so the server is to have it as it starts anew
+            Demo.wait(30);
+            plan.add(() -> Chest3DConfig.DEEP_EVERYWHERE.set(deep));
+            plan.add(() -> use(at));
+            Demo.wait(50);
+            plan.add(() -> lies(left, false, "together: Bob opens it with nothing on it again, its floor " + (deep ? "lower" : "the usual one")));
+            plan.add(DemoFilms::shut);
+        }
+        Demo.wait(30);
+    }
+
+    private static void lies(Vec3[] left, boolean under, String what) {
+        if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+            Demo.check(false, what + ": no 3D view");
+            return;
+        }
+        Demo.check(screen.view().leans() == under, what + ": the camera is " + (under ? "in" : "over it"));
+        Demo.lies(screen.view(), left, what + ", the items as Alice left them");
     }
 }

@@ -430,8 +430,7 @@ final class Pile {
     /** When the chest was opened; once the server has answered, when it did. */
     private long createdAt = Util.getMillis();
     /** The server was asked how the items lie here; it has answered, or there is nothing to wait for. Nothing lies there before. */
-    private boolean asked;
-    boolean answered;
+    boolean asked, answered;
     /** As the one who last had the chest open left it, by the server; null: it knows nothing. */
     private Layouts.Saved[] shared;
     /** The chest holds just what it held when it was closed (null: not looked at yet). */

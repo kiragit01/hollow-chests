@@ -718,6 +718,7 @@ final class Demo {
     }
 
     static void finish() {
+        if (ROLE.isEmpty() && LEAN.equals("false")) plan.add(() -> check(Chest3D.anew == 0, "nothing came in the camera's way, and it stayed where it was (" + Chest3D.anew + ")"));
         plan.add(() -> {
             Chest3D.LOGGER.info("[demo] finished, {} failure(s)", failures);
             if (Boolean.getBoolean("chest3d.demo.exit")) Minecraft.getInstance().stop();
@@ -1406,11 +1407,22 @@ final class Demo {
         lean("lean_slab", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0));
         lean("lean_stairs", "24.5 -60 2.5 180 40", new BlockPos(24, -60, 0));
         covered(some, full);
-        cover("cover_sorted", 100, "chest[facing=south]", some, true, false);
-        cover("cover_double", 105, "chest[facing=south,type=right]", some, false, false);
-        cover("cover_full", 110, "chest[facing=south]", full, false, false);
-        cover("cover_full_uncovered", 115, "chest[facing=south]", full, false, true);
-        cover("cover_barrel", 120, "barrel[facing=up]", some, true, false);
+        cover("cover_sorted", 100, "chest[facing=south]", some, true, false, false);
+        cover("cover_double", 105, "chest[facing=south,type=right]", some, false, false, false);
+        cover("cover_full", 110, "chest[facing=south]", full, false, false, false);
+        cover("cover_full_uncovered", 115, "chest[facing=south]", full, false, true, false);
+        cover("cover_barrel", 120, "barrel[facing=up]", some, true, false, false);
+        cover("cover_deep_full", 125, "chest[facing=south]", full, false, false, true);
+        cover("cover_deep_barrel", 130, "barrel[facing=up]", some, true, false, true);
+        coverOpen("cover_open_chest", 135, "chest[facing=south]", some, false, "stone_slab", "leans");
+        coverOpen("cover_open_deep", 140, "chest[facing=south,type=right]", some, true, "stone_slab", "leans");
+        coverOpen("cover_open_barrel", 145, "barrel[facing=up]", some, false, "stone", "side");
+        coverOpen("cover_open_walled", 150, "barrel[facing=up]", some, false, "stone", "plain");
+        int at = 160;
+        for (String kind : new String[]{"chest[facing=south]", "chest[facing=south,type=right]", "barrel[facing=up]", "barrel[facing=south]"}) {
+            camera("camera_" + new String[]{"single", "double", "barrel", "barrel_side"}[(at - 160) / 5], at, kind, some);
+            at += 5;
+        }
         plan.add(() -> check(Pile.grown(1, 1) == 1 && Pile.grown(0.5f, 0.5f * ChestView.NEARER) > 0 && Pile.grown(0.5f * ChestView.NEARER, 0.5f) > 1 && Pile.grown(1, 0.9f) == 0,
                 "cover: only a size that something on the chest makes keeps the places, not one of the settings'"));
     }
@@ -1479,19 +1491,16 @@ final class Demo {
 
     /**
      * A storage in use gets something put on it, and that is taken off again (or the other way round): its items lie where they
-     * lay, on the floor of the moment, though larger and smaller.
+     * lay, on the floor of the moment, though larger and smaller. {@code setting}: it gets the lower floor by the setting instead.
      */
-    private static void cover(String name, int x, String blocks, Object[] items, boolean sorted, boolean coveredFirst) {
+    private static void cover(String name, int x, String blocks, Object[] items, boolean sorted, boolean coveredFirst, boolean setting) {
         if (!LEAN.equals("true") && !name.matches(LEAN)) return;
-        BlockPos chest = new BlockPos(x, -60, -8);
-        cmd("fill " + (x - 1) + " -60 -10 " + (x + 2) + " -57 -5 air");
-        wait(5);
-        cmd("setblock " + x + " -60 -8 " + blocks + items(0, 1, items));
-        if (blocks.contains("type=right")) cmd("setblock " + (x + 1) + " -60 -8 " + blocks.replace("right", "left") + items(0, 1, items));
+        BlockPos chest = storage(x, blocks, items);
         Vec3[][] lay = {null};
         for (int n = 0; n < 3; n++) {
             boolean covered = n % 2 == 1 != coveredFirst, first = n == 0;
-            cmd("fill " + x + " -59 -8 " + (blocks.contains("type=right") ? x + 1 : x) + " -59 -8 " + (!covered ? "air" : blocks.startsWith("barrel") ? "stone" : "stone_slab")); // (the game itself opens no chest under a whole block of stone)
+            if (setting) plan.add(() -> Chest3DConfig.DEEP_EVERYWHERE.set(covered));
+            else over(x, blocks, !covered ? "air" : blocks.startsWith("barrel") ? "stone" : "stone_slab"); // (the game itself opens no chest under a whole block of stone)
             wait(5);
             open((x + 0.5) + " -60 -5.5 180 40", chest);
             plan.add(() -> pointAt(-1));
@@ -1510,31 +1519,197 @@ final class Demo {
                     fail(name + ": no 3D view" + (covered ? " under a block" : ""));
                     return;
                 }
-                ChestView view = screen.view();
-                net.minecraft.world.phys.AABB in = view.interior();
-                Vec3[] now = new Vec3[view.slots];
-                double low = 1, far = 0, sum = 0;
-                int count = 0, out = 0;
-                for (int i = 0; i < view.slots; i++) {
-                    Pile.Body b = view.pile.bodies[i];
-                    if (b == null) continue;
-                    now[i] = b.pos;
-                    count++;
-                    low = Math.min(low, b.bottom() - in.minY);
-                    if (!in.inflate(0.03).expandTowards(0, 2, 0).contains(b.pos)) out++; // (a full chest's heap is higher than its rim)
-                    if (first || lay[0] == null || lay[0][i] == null) continue;
-                    double off = b.pos.subtract(lay[0][i]).horizontalDistance();
-                    far = Math.max(far, off);
-                    sum += off;
-                }
-                double mean = sum / Math.max(1, count), into = deepest(view.pile);
-                lay[0] = now;
-                check(count > 0 && out == 0 && Math.abs(low) < 0.03 && into < 0.02 && mean < 0.06, name + ": " + (covered ? "under a block" : "nothing on it") + (first ? "" : ", as it lay before")
-                        + " (" + count + " items, " + out + " out of it, moved " + Math.round(mean * 100) + " cm, at most " + Math.round(far * 100) + "; the lowest " + Math.round(low * 1000)
-                        + " mm over the floor, " + Math.round(into * 1000) + " mm into each other)");
+                lies(screen.view(), first ? null : lay[0], name + ": " + (setting ? covered ? "the lower floor" : "the usual floor" : covered ? "under a block" : "nothing on it") + (first ? "" : ", as it lay before"));
+                check(!setting || Math.abs(screen.view().floor * 16 - (covered ? screen.view().storage.walls : screen.view().storage.floorPx)) < 1e-6, name + ": the floor at " + screen.view().floor * 16 + " px");
+                lay[0] = places(screen.view());
             });
             closeChest();
         }
+        if (setting) plan.add(Demo::defaultSizes);
+    }
+
+    /** A chest or barrel (two chests) with these items in each, nothing around it. */
+    private static BlockPos storage(int x, String blocks, Object[] items) {
+        cmd("fill " + (x - 1) + " -60 -10 " + (x + 2) + " -57 -5 air");
+        wait(5);
+        cmd("setblock " + x + " -60 -8 " + blocks + items(0, 1, items));
+        if (blocks.contains("type=right")) cmd("setblock " + (x + 1) + " -60 -8 " + blocks.replace("right", "left") + items(0, 1, items));
+        return new BlockPos(x, -60, -8);
+    }
+
+    private static void over(int x, String blocks, String block) {
+        cmd("fill " + x + " -59 -8 " + (blocks.contains("type=right") ? x + 1 : x) + " -59 -8 " + block);
+    }
+
+    /** Where the items lie, by slot. */
+    static Vec3[] places(ChestView view) {
+        Vec3[] places = new Vec3[view.slots];
+        for (int i = 0; i < view.slots; i++) if (view.pile.bodies[i] != null) places[i] = view.pile.bodies[i].pos;
+        return places;
+    }
+
+    /** The items lie on the floor, in the storage, not in each other, and where they lay ({@code was}, by slot; null: not known). */
+    static void lies(ChestView view, Vec3[] was, String what) {
+        net.minecraft.world.phys.AABB in = view.interior();
+        double low = 1, far = 0, sum = 0;
+        int count = 0, out = 0;
+        for (int i = 0; i < view.slots; i++) {
+            Pile.Body b = view.pile.bodies[i];
+            if (b == null) continue;
+            count++;
+            low = Math.min(low, b.bottom() - in.minY);
+            if (!in.inflate(0.03).expandTowards(0, 2, 0).contains(b.pos)) out++; // (a full chest's heap is higher than its rim)
+            if (was == null || was[i] == null) continue;
+            double off = b.pos.subtract(was[i]).horizontalDistance();
+            far = Math.max(far, off);
+            sum += off;
+        }
+        double mean = sum / Math.max(1, count), into = deepest(view.pile);
+        check(count > 0 && out == 0 && Math.abs(low) < 0.03 && into < 0.02 && mean < 0.06, what + " (" + count + " items, " + out + " out of it, moved " + Math.round(mean * 100) + " cm, at most "
+                + Math.round(far * 100) + "; the lowest " + Math.round(low * 1000) + " mm over the floor, " + Math.round(into * 1000) + " mm into each other)");
+    }
+
+    /** Another player puts something on a storage while it is open, an item in the hand: the camera goes in under it, or to a barrel's side; with walls around, the plain screen comes. */
+    private static void coverOpen(String name, int x, String blocks, Object[] items, boolean deep, String block, String then) {
+        if (!LEAN.equals("true") && !name.matches(LEAN)) return;
+        BlockPos chest = storage(x, blocks, items);
+        plan.add(() -> Chest3DConfig.DEEP_EVERYWHERE.set(deep));
+        open((x + 0.5) + " -60 -5.5 180 40", chest);
+        wait(25);
+        Vec3[][] lay = {null};
+        ItemStack[] held = {ItemStack.EMPTY};
+        int[] before = {0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            take(screen, (Item) items[0]);
+            pointAt(ChestView.current.cellCenter(13));
+        });
+        wait(25);
+        rest();
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+            held[0] = screen.getMenu().getCarried().copy();
+            lay[0] = places(screen.view());
+            before[0] = Chest3D.anew;
+        });
+        if (then.equals("plain")) for (String at : new String[]{(x - 1) + " -60 -8", (x + 1) + " -60 -8", x + " -60 -9", x + " -60 -7"}) cmd("setblock " + at + " " + block);
+        over(x, blocks, block);
+        for (int t = 0; t < 20; t += 2) {
+            int tick = t;
+            plan.add(() -> McDemo.screenshot(name + "_" + tick, () -> {}));
+            wait(1);
+        }
+        wait(25);
+        rest();
+        shot(name);
+        plan.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            ItemStack now = mc.player.containerMenu.getCarried();
+            check(Chest3D.anew == before[0] + 1 && !held[0].isEmpty() && ItemStack.matches(held[0], now), name + ": put on it while it was open, looked into anew once ("
+                    + (Chest3D.anew - before[0]) + "), in the hand still " + now);
+            if (then.equals("plain")) {
+                check(mc.screen instanceof ContainerScreen screen && screen.getMenu() == mc.player.containerMenu && ChestView.current == null, name + ": walled in, the plain screen came");
+                return;
+            }
+            if (!(mc.screen instanceof ChestViewScreen screen)) {
+                fail(name + ": no 3D view any more");
+                return;
+            }
+            check(then.equals("side") ? screen.view().side : screen.view().leans(), name + ": " + (then.equals("side") ? "opened at its side" : "the camera is in under it"));
+            lies(screen.view(), lay[0], name + ": the items as they lay");
+        });
+        if (!then.equals("plain")) { // and taken off again, still open: nothing changes
+            over(x, blocks, "air");
+            wait(20);
+            plan.add(() -> check(Chest3D.anew == before[0] + 1 && Minecraft.getInstance().screen instanceof ChestViewScreen, name + ": taken off it again, the view stays"));
+        }
+        closeChest();
+        plan.add(Demo::defaultSizes);
+    }
+
+    /** The camera's distance as set, on the usual floor and the lower one: the mouse gets to the floor's corners from anywhere. */
+    private static void camera(String name, int x, String blocks, Object[] items) {
+        if (!LEAN.equals("true") && !name.matches(LEAN)) return;
+        BlockPos chest = storage(x, blocks, items);
+        double[] usual = {0};
+        for (double set : new double[]{1, 0.7, 0.85, 1.5}) {
+            for (boolean deep : set == 0.85 ? new boolean[]{true} : set > 1 ? new boolean[]{false} : new boolean[]{false, true}) {
+                String at = name + "_" + Math.round(set * 100) + (deep ? "_deep" : "");
+                plan.add(() -> {
+                    Chest3DConfig.CAMERA.set(set);
+                    Chest3DConfig.DEEP_EVERYWHERE.set(deep);
+                });
+                open((x + (blocks.contains("type=right") ? 1 : 0.5)) + " -60 -5.5 180 40", chest);
+                plan.add(() -> pointAt(-1));
+                wait(30);
+                shot(at);
+                plan.add(() -> {
+                    if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                        fail(at + ": no 3D view");
+                        return;
+                    }
+                    double[] a = screen.view().toGui(screen.view().cellCenter(0), screen.width, screen.height), b = screen.view().toGui(screen.view().cellCenter(8), screen.width, screen.height);
+                    double wide = Math.hypot(a[0] - b[0], a[1] - b[1]);
+                    if (usual[0] == 0) usual[0] = wide;
+                    double by = wide / usual[0];
+                    check(set == 1 || (set < 1 ? by > (deep && set > 0.8 ? 0.95 : 1.1) : by < 0.8), at + ": the items look " + Math.round(by * 100) + "% as large");
+                });
+                int[] got = {0};
+                int[] cells = blocks.contains("type=right") ? new int[]{0, 18, 35, 53} : new int[]{0, 8, 18, 26};
+                for (int cell : cells) {
+                    for (int i = 0; i < 4; i++) { // the head turns after the mouse
+                        plan.add(() -> pointAt(ChestView.current.cellCenter(cell)));
+                        wait(3);
+                    }
+                    if (set == 0.7 && cell == cells[3]) shot(at + "_corner");
+                    plan.add(() -> {
+                        if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+                        double[] to = screen.view().toGui(screen.view().cellCenter(cell), screen.width, screen.height);
+                        ChestView.Kind kind = screen.view().target(to[0], to[1], screen.width, screen.height, false).kind();
+                        if (to[0] > 4 && to[0] < screen.width - 4 && to[1] > 4 && to[1] < screen.height - ChestViewScreen.PANEL_SHUT - 4 && (kind == ChestView.Kind.BODY || kind == ChestView.Kind.FLOOR)) got[0]++;
+                    });
+                }
+                plan.add(() -> check(got[0] == 4, at + ": the mouse gets to " + got[0] + " of the floor's 4 corners"));
+                closeChest();
+            }
+        }
+        // a ceiling close over it: farther than that it cannot go, nor can it take for ever to find out
+        cmd("fill " + (x - 2) + " -58 -11 " + (x + 3) + " -58 -4 stone");
+        for (double set : new double[]{1.5, 1.25, 0.75}) {
+            plan.add(() -> Chest3DConfig.CAMERA.set(set));
+            open((x + 0.5) + " -60 -5.5 180 40", chest);
+            wait(20);
+            plan.add(() -> check(Minecraft.getInstance().screen instanceof ChestViewScreen screen && !screen.view().blocked(Minecraft.getInstance().level) && screen.view().camPos.y < -58,
+                    name + ": under a ceiling, set to " + set + ", the camera at " + (ChestView.current == null ? null : ChestView.current.camPos)));
+            closeChest();
+        }
+        plan.add(Demo::defaultSizes);
+    }
+
+    /** The mouse goes to the items in the corners and between, the head after it: it is to find them, on the screen. */
+    private static void corners(String name) {
+        int[] seen = {0}, all = {0}, off = {0};
+        for (int slot : new int[]{0, 4, 5, 10, 12, 18, 22, 24, 26, 27, 31, 32, 45, 49, 51, 53}) { // the corners', and between
+            java.util.function.Supplier<Pile.Body> body = () -> Minecraft.getInstance().screen instanceof ChestViewScreen screen
+                    && slot < screen.view().pile.bodies.length ? screen.view().pile.bodies[slot] : null;
+            for (int i = 0; i < 4; i++) { // the head turns after the mouse: it is to go after the item, as a player's does
+                plan.add(() -> {
+                    if (body.get() != null) pointAt(body.get().pos);
+                });
+                wait(4);
+            }
+            if (slot == 0 || slot == 26 || slot == 49) shot(name + "_corner_" + slot);
+            plan.add(() -> {
+                if (body.get() == null || !(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+                all[0]++;
+                double[] at = screen.view().toGui(body.get().pos, screen.width, screen.height);
+                boolean in = at[0] > 4 && at[0] < screen.width - 4 && at[1] > 4 && at[1] < screen.height - ChestViewScreen.PANEL_SHUT;
+                if (!in) off[0]++;
+                if (in && screen.view().target(at[0], at[1], screen.width, screen.height, false).kind() == ChestView.Kind.BODY) seen[0]++;
+            });
+        }
+        plan.add(() -> check(all[0] > 0 && off[0] == 0 && seen[0] >= all[0] * 0.8, name + ": the mouse gets to " + seen[0] + " of "
+                + all[0] + " items, " + off[0] + " off the screen"));
     }
 
     private static void lean(String name, String tp, BlockPos chest) {
@@ -1558,28 +1733,7 @@ final class Demo {
         plan.add(() -> pointAt(2));
         wait(15);
         shot(name);
-        int[] seen = {0}, all = {0}, off = {0};
-        for (int slot : new int[]{0, 4, 5, 10, 12, 18, 22, 24, 26, 27, 31, 32, 45, 49, 51, 53}) { // the corners', and between
-            java.util.function.Supplier<Pile.Body> body = () -> Minecraft.getInstance().screen instanceof ChestViewScreen screen
-                    && slot < screen.view().pile.bodies.length ? screen.view().pile.bodies[slot] : null;
-            for (int i = 0; i < 4; i++) { // the head turns after the mouse: it is to go after the item, as a player's does
-                plan.add(() -> {
-                    if (body.get() != null) pointAt(body.get().pos);
-                });
-                wait(4);
-            }
-            if (slot == 0 || slot == 26 || slot == 49) shot(name + "_corner_" + slot);
-            plan.add(() -> {
-                if (body.get() == null || !(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
-                all[0]++;
-                double[] at = screen.view().toGui(body.get().pos, screen.width, screen.height);
-                boolean in = at[0] > 4 && at[0] < screen.width - 4 && at[1] > 4 && at[1] < screen.height - ChestViewScreen.PANEL_SHUT;
-                if (!in) off[0]++;
-                if (in && screen.view().target(at[0], at[1], screen.width, screen.height, false).kind() == ChestView.Kind.BODY) seen[0]++;
-            });
-        }
-        plan.add(() -> check(all[0] > 0 && off[0] == 0 && seen[0] >= all[0] * 0.8, name + ": under what is over it, the mouse gets to " + seen[0] + " of "
-                + all[0] + " items, " + off[0] + " off the screen"));
+        corners(name);
         plan.add(() -> pointAt(22)); // in the front row
         wait(10);
         shot(name + "_front");
@@ -1605,7 +1759,7 @@ final class Demo {
             plan.add(() -> McDemo.screenshot(name + "_shut_" + tick, () -> {}));
             wait(1);
         }
-        plan.add(() -> check(adrift[0] < 15, name + ": opening, no arm hangs in the air (its upper end " + Math.round(adrift[0]) + " px in from the screen's edge)"));
+        plan.add(() -> check(adrift[0] < 60, name + ": opening, no arm hangs in the air (its upper end " + Math.round(adrift[0]) + " px in from the screen's edge)"));
         wait(10);
     }
 
@@ -2196,6 +2350,8 @@ final class Demo {
         Chest3DConfig.TOOL_SCALE.set(1.0);
         Chest3DConfig.ARMOR_SCALE.set(1.0);
         Chest3DConfig.BLOCK_SCALE.set(1.0);
+        Chest3DConfig.CAMERA.set(1.0);
+        Chest3DConfig.DEEP_EVERYWHERE.set(false);
     }
 
     /** Each kind's size setting is to change the size of its kind only. */

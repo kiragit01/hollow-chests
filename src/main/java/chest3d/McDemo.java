@@ -56,6 +56,11 @@ final class McDemo {
         GLFW.glfwSetCursorPosCallback(window, null);
         GLFW.glfwSetMouseButtonCallback(window, null);
         GLFW.glfwSetScrollCallback(window, null);
+        // minimized by who works at the machine, the window is 0 by 0: the demo's mouse would be stuck in the corner
+        org.lwjgl.glfw.GLFWWindowSizeCallback sized = GLFW.glfwSetWindowSizeCallback(window, null);
+        if (sized != null) GLFW.glfwSetWindowSizeCallback(window, (w, x, y) -> {
+            if (x > 0 && y > 0) sized.invoke(w, x, y);
+        });
     }
 
     static void connect(String address) {

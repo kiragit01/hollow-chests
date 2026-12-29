@@ -91,7 +91,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   own screen.
 - **Loaders:** NeoForge, Forge and Fabric (needs Fabric API); see the files for game versions.
 - **Settings** (Mods → Hollow Chests → Config on NeoForge; the file in `config/` on Forge and Fabric): physics on/off, show or hide the arm, hold the item you take as it lay or
-  straighten it, light from glowing items, the barrel's lid, looking under what is on top, key hints, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
+  straighten it, light from glowing items, the barrel's lid, looking under what is on top, a lower floor for more room, the camera's distance, key hints, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
   chests, barrels, shulker boxes or other mods' storages, or for single blocks or whole mods by name.
 
 ### About
