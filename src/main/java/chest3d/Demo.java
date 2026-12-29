@@ -1406,6 +1406,13 @@ final class Demo {
         lean("lean_slab", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0));
         lean("lean_stairs", "24.5 -60 2.5 180 40", new BlockPos(24, -60, 0));
         covered(some, full);
+        cover("cover_sorted", 100, "chest[facing=south]", some, true, false);
+        cover("cover_double", 105, "chest[facing=south,type=right]", some, false, false);
+        cover("cover_full", 110, "chest[facing=south]", full, false, false);
+        cover("cover_full_uncovered", 115, "chest[facing=south]", full, false, true);
+        cover("cover_barrel", 120, "barrel[facing=up]", some, true, false);
+        plan.add(() -> check(Pile.grown(1, 1) == 1 && Pile.grown(0.5f, 0.5f * ChestView.NEARER) > 0 && Pile.grown(0.5f * ChestView.NEARER, 0.5f) > 1 && Pile.grown(1, 0.9f) == 0,
+                "cover: only a size that something on the chest makes keeps the places, not one of the settings'"));
     }
 
     /** Barrels that do not open at their lids, looked into at a side; and the settings of all this. */
@@ -1467,6 +1474,66 @@ final class Demo {
                 closeChest();
                 wait(10);
             }
+        }
+    }
+
+    /**
+     * A storage in use gets something put on it, and that is taken off again (or the other way round): its items lie where they
+     * lay, on the floor of the moment, though larger and smaller.
+     */
+    private static void cover(String name, int x, String blocks, Object[] items, boolean sorted, boolean coveredFirst) {
+        if (!LEAN.equals("true") && !name.matches(LEAN)) return;
+        BlockPos chest = new BlockPos(x, -60, -8);
+        cmd("fill " + (x - 1) + " -60 -10 " + (x + 2) + " -57 -5 air");
+        wait(5);
+        cmd("setblock " + x + " -60 -8 " + blocks + items(0, 1, items));
+        if (blocks.contains("type=right")) cmd("setblock " + (x + 1) + " -60 -8 " + blocks.replace("right", "left") + items(0, 1, items));
+        Vec3[][] lay = {null};
+        for (int n = 0; n < 3; n++) {
+            boolean covered = n % 2 == 1 != coveredFirst, first = n == 0;
+            cmd("fill " + x + " -59 -8 " + (blocks.contains("type=right") ? x + 1 : x) + " -59 -8 " + (!covered ? "air" : blocks.startsWith("barrel") ? "stone" : "stone_slab")); // (the game itself opens no chest under a whole block of stone)
+            wait(5);
+            open((x + 0.5) + " -60 -5.5 180 40", chest);
+            plan.add(() -> pointAt(-1));
+            wait(30);
+            if (first && sorted) {
+                plan.add(() -> {
+                    if (Minecraft.getInstance().screen instanceof ChestViewScreen screen)
+                        screen.keyPressed(Platform.keyOf(Chest3D.SORT).getValue(), 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL);
+                });
+                wait(50);
+            }
+            rest();
+            shot(name + "_" + n);
+            plan.add(() -> {
+                if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                    fail(name + ": no 3D view" + (covered ? " under a block" : ""));
+                    return;
+                }
+                ChestView view = screen.view();
+                net.minecraft.world.phys.AABB in = view.interior();
+                Vec3[] now = new Vec3[view.slots];
+                double low = 1, far = 0, sum = 0;
+                int count = 0, out = 0;
+                for (int i = 0; i < view.slots; i++) {
+                    Pile.Body b = view.pile.bodies[i];
+                    if (b == null) continue;
+                    now[i] = b.pos;
+                    count++;
+                    low = Math.min(low, b.bottom() - in.minY);
+                    if (!in.inflate(0.03).expandTowards(0, 2, 0).contains(b.pos)) out++; // (a full chest's heap is higher than its rim)
+                    if (first || lay[0] == null || lay[0][i] == null) continue;
+                    double off = b.pos.subtract(lay[0][i]).horizontalDistance();
+                    far = Math.max(far, off);
+                    sum += off;
+                }
+                double mean = sum / Math.max(1, count), into = deepest(view.pile);
+                lay[0] = now;
+                check(count > 0 && out == 0 && Math.abs(low) < 0.03 && into < 0.02 && mean < 0.06, name + ": " + (covered ? "under a block" : "nothing on it") + (first ? "" : ", as it lay before")
+                        + " (" + count + " items, " + out + " out of it, moved " + Math.round(mean * 100) + " cm, at most " + Math.round(far * 100) + "; the lowest " + Math.round(low * 1000)
+                        + " mm over the floor, " + Math.round(into * 1000) + " mm into each other)");
+            });
+            closeChest();
         }
     }
 

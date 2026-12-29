@@ -565,10 +565,13 @@ public final class ChestView {
         return b == 0 ? a : gcd(b, a % b);
     }
 
+    /** How much smaller the items are where the camera leans in: seen from nearer then; and a full chest's heap is not to reach the camera. */
+    static final float NEARER = 0.7f;
+
     /** How much smaller than in a chest of 27 its items are drawn. */
     float crowding() {
         // a little smaller up to 81 slots (Iron Chests' iron and gold ones); more so past that, to lie side by side (diamond)
-        float near = leans ? 0.7f : 1; // seen from nearer then; and a full chest's heap is not to reach the camera
+        float near = leans ? NEARER : 1;
         return perBlock <= 27 ? near : near * (float) Math.pow(27.0 / perBlock, perBlock > 81 ? 0.5 : 0.25);
     }
 

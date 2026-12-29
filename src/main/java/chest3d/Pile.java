@@ -536,6 +536,16 @@ final class Pile {
         world.add(keeper);
     }
 
+    /**
+     * How much larger an item is than when it was left, if it can lie as it lay: 1, or by {@link ChestView#NEARER} where
+     * something was put on the chest since, or taken off it. 0: another size (the settings'), it is laid anew.
+     */
+    static float grown(float was, float now) {
+        float by = now / was;
+        if (Math.abs(by - 1) < 1e-4) return 1;
+        return Math.abs(by - ChestView.NEARER) < 1e-4 || Math.abs(by * ChestView.NEARER - 1) < 1e-4 ? by : 0;
+    }
+
     /** Another stack for a body; its new boxes, if it has, in the old ones' place. */
     private void restack(Body b, ItemStack s) {
         Rigid.Body was = b.rigid;
@@ -593,9 +603,11 @@ final class Pile {
             Spot spot = expected[i] != null && now - expected[i].when < EXPECT_MS ? expected[i] : null;
             expected[i] = null;
             // (what is put down in the chest's first moment is where it is put, not where its kind lay when the chest was left)
-            if (spot == null && saved != null && i < saved.length && saved[i] != null && saved[i].item() == s.getItem() && saved[i].size() == Look.of(s).size()) {
-                b = new Body(s, saved == shared ? saved[i].pos() : saved[i].pos().add(0, -view.sunk, 0), saved[i].rot());
-                b.rigid.asleep = physics && asLeft && saved[i].still(); // as it lay: nothing moves until something comes to it
+            float grown = spot == null && saved != null && i < saved.length && saved[i] != null && saved[i].item() == s.getItem() ? grown(saved[i].size(), Look.of(s).size()) : 0;
+            if (grown > 0) {
+                Vec3 at = saved == shared ? saved[i].pos() : saved[i].pos().add(0, -view.sunk, 0);
+                b = new Body(s, at.add(0, (at.y - view.interior().minY) * (grown - 1), 0), saved[i].rot()); // (a heap is as much lower as its items are smaller)
+                b.rigid.asleep = physics && asLeft && grown == 1 && saved[i].still(); // as it lay: nothing moves until something comes to it
             } else if (spot != null && spot.from != null && physics && !java.util.Arrays.asList(bodies).contains(spot.from)) { // not one that lies in a slot by now
                 if (spot.from == held && !carried.isEmpty()) {
                     // one of the carried ones put down: a body like the held one, where that is; the two part as this one falls
