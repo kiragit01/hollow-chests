@@ -74,8 +74,9 @@ public final class Chest3DConfig {
     public static final Value<Boolean> DEEP_FLOOR = flag("deepFloor", true, "A storage the camera leans into has a lower floor (experimental): more room for its items. Off: its floor is where it always is.");
     public static final Value<Boolean> DEEP_EVERYWHERE = flag("deepFloorEverywhere", false, "Every chest and barrel has the lower floor, not only under a block: more room for its items, seen from a little farther.");
     public static final Value<Double> CAMERA = size("cameraDistance", 1, 0.7, 1.5, "How far the camera is from an open chest (0.7 to 1.5). 1: the whole chest just fits in the screen.\n"
-            + "Nearer than that the items are larger, and the camera turns a little after the mouse to have the edges in sight.\n"
+            + "Nearer than that the items are larger, and the camera moves a little after the mouse to have the edges in sight.\n"
             + "Under a block it is where there is room for it.");
+    public static final Value<Double> CAMERA_DOUBLE = size("cameraDistanceDouble", 0.7, 0.7, 1.5, "The same for a double chest (0.7 to 1.5). That is wide: with all of it in the screen its items are small.");
     public static final Value<Boolean> HINTS = flag("hints", true, "Show the keys of an open chest at the bottom left, for the first 30 seconds of looking into chests.\n"
             + "The mod turns this off itself then: turn it on to see them again.");
     public static final Value<Double> ITEM_SCALE = size("itemScale", 1.5, 0.5, 2.5, "The size of the items in an open chest (0.5 to 2.5).\n"

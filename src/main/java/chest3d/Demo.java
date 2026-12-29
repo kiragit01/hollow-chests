@@ -387,6 +387,8 @@ final class Demo {
         lidTest("lid_double", "7.0 -60 2.8 180 35", new BlockPos(6, -60, 0));
         lidTest("lid_side_left", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11));
         lidTest("lid_side_right", "48.5 -60 13.6 180 35", new BlockPos(48, -60, 11));
+        lidTest("lid_side_left_low", "42.5 -60 13.6 180 35", new BlockPos(42, -60, 11)); // the camera down at the near end, where the hand lifts it
+        lidTest("lid_side_right_low", "48.5 -60 13.6 180 35", new BlockPos(48, -60, 11));
         lidTest("lid_double_right", DOUBLE_RIGHT, DOUBLE, 1); // opened from its right: the right hand lifts the right end
         lidTest("lid_double_left", DOUBLE_LEFT, DOUBLE, -1);
         lidTest("lid_walled", "12.5 -60 2.3 180 40", new BlockPos(12, -60, 0));
@@ -414,7 +416,7 @@ final class Demo {
         });
         for (int t = 0; t < 26; t++) {
             int tick = t;
-            if (t == 1) plan.add(() -> pointAt(-1)); // at nothing: the hand at the items waits, then holds the lid too
+            if (t == 1) plan.add(() -> pointAtGui(4, name.endsWith("_low") ? Minecraft.getInstance().getWindow().getGuiScaledHeight() - ChestViewScreen.PANEL_SHUT - 4 : 4)); // at nothing: the hand at the items waits, then holds the lid too
             if (t == 13) plan.add(() -> pointAt(ON_TOP)); // shut with that hand in the box: it is to come out over the rim
             if (t == 16) plan.add(() -> Minecraft.getInstance().player.closeContainer());
             if (t == 12) plan.add(() -> right[0] = ChestView.current != null ? ChestView.current.lidHeldRight() : 0);
@@ -719,6 +721,18 @@ final class Demo {
 
     static void finish() {
         if (ROLE.isEmpty() && LEAN.equals("false")) plan.add(() -> check(Chest3D.anew == 0, "nothing came in the camera's way, and it stayed where it was (" + Chest3D.anew + ")"));
+        plan.add(() -> { // Controls gives a key's name 200 pixels, then come the buttons
+            for (String language : new String[]{"en_us", "ru_ru"}) {
+                try (var in = new java.io.InputStreamReader(Demo.class.getResourceAsStream("/assets/hollowchests/lang/" + language + ".json"), java.nio.charset.StandardCharsets.UTF_8)) {
+                    var names = com.google.gson.JsonParser.parseReader(in).getAsJsonObject();
+                    int widest = 0;
+                    for (var key : Chest3D.KEYS) widest = Math.max(widest, Minecraft.getInstance().font.width(names.get(key.getName()).getAsString()));
+                    check(widest <= 190, language + ": the keys' names have room in Controls (" + widest + " pixels at most)");
+                } catch (java.io.IOException e) {
+                    fail(language + ": " + e);
+                }
+            }
+        });
         plan.add(() -> {
             Chest3D.LOGGER.info("[demo] finished, {} failure(s)", failures);
             if (Boolean.getBoolean("chest3d.demo.exit")) Minecraft.getInstance().stop();
@@ -1423,6 +1437,7 @@ final class Demo {
             camera("camera_" + new String[]{"single", "double", "barrel", "barrel_side"}[(at - 160) / 5], at, kind, some);
             at += 5;
         }
+        camera("camera_end", at, "chest[facing=south,type=right]", some);
         plan.add(() -> check(Pile.grown(1, 1) == 1 && Pile.grown(0.5f, 0.5f * ChestView.NEARER) > 0 && Pile.grown(0.5f * ChestView.NEARER, 0.5f) > 1 && Pile.grown(1, 0.9f) == 0,
                 "cover: only a size that something on the chest makes keeps the places, not one of the settings'"));
     }
@@ -1632,14 +1647,17 @@ final class Demo {
         if (!LEAN.equals("true") && !name.matches(LEAN)) return;
         BlockPos chest = storage(x, blocks, items);
         double[] usual = {0};
+        boolean end = name.endsWith("_end"), square = !blocks.contains("type=right"); // a double chest may be seen from a corner
+        String from = end ? (x + 3.8) + " -60 -7.5 90 40" : (x + (blocks.contains("type=right") ? 1 : 0.5)) + " -60 -5.5 180 40";
         for (double set : new double[]{1, 0.7, 0.85, 1.5}) {
             for (boolean deep : set == 0.85 ? new boolean[]{true} : set > 1 ? new boolean[]{false} : new boolean[]{false, true}) {
                 String at = name + "_" + Math.round(set * 100) + (deep ? "_deep" : "");
                 plan.add(() -> {
                     Chest3DConfig.CAMERA.set(set);
+                    Chest3DConfig.CAMERA_DOUBLE.set(set);
                     Chest3DConfig.DEEP_EVERYWHERE.set(deep);
                 });
-                open((x + (blocks.contains("type=right") ? 1 : 0.5)) + " -60 -5.5 180 40", chest);
+                open(from, chest);
                 plan.add(() -> pointAt(-1));
                 wait(30);
                 shot(at);
@@ -1655,6 +1673,7 @@ final class Demo {
                     check(set == 1 || (set < 1 ? by > (deep && set > 0.8 ? 0.95 : 1.1) : by < 0.8), at + ": the items look " + Math.round(by * 100) + "% as large");
                 });
                 int[] got = {0};
+                float[] askew = {0};
                 int[] cells = blocks.contains("type=right") ? new int[]{0, 18, 35, 53} : new int[]{0, 8, 18, 26};
                 for (int cell : cells) {
                     for (int i = 0; i < 4; i++) { // the head turns after the mouse
@@ -1664,11 +1683,16 @@ final class Demo {
                     if (set == 0.7 && cell == cells[3]) shot(at + "_corner");
                     plan.add(() -> {
                         if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) return;
+                        ChestView view = screen.view();
+                        if (Math.abs(net.minecraft.util.Mth.degreesDifference(Math.round(view.yaw / 90) * 90, view.yaw)) < 0.01)
+                            askew[0] = Math.max(askew[0], Math.abs(net.minecraft.util.Mth.degreesDifference(view.yaw, view.yawNow())) + Math.abs(view.pitchNow() - view.pitch));
+                        else if (square) askew[0] = 90;
                         double[] to = screen.view().toGui(screen.view().cellCenter(cell), screen.width, screen.height);
                         ChestView.Kind kind = screen.view().target(to[0], to[1], screen.width, screen.height, false).kind();
                         if (to[0] > 4 && to[0] < screen.width - 4 && to[1] > 4 && to[1] < screen.height - ChestViewScreen.PANEL_SHUT - 4 && (kind == ChestView.Kind.BODY || kind == ChestView.Kind.FLOOR)) got[0]++;
                     });
                 }
+                plan.add(() -> check(askew[0] < 0.01, at + ": looked at squarely, the camera stays so (" + askew[0] + " degrees off)"));
                 plan.add(() -> check(got[0] == 4, at + ": the mouse gets to " + got[0] + " of the floor's 4 corners"));
                 closeChest();
             }
@@ -1676,8 +1700,11 @@ final class Demo {
         // a ceiling close over it: farther than that it cannot go, nor can it take for ever to find out
         cmd("fill " + (x - 2) + " -58 -11 " + (x + 3) + " -58 -4 stone");
         for (double set : new double[]{1.5, 1.25, 0.75}) {
-            plan.add(() -> Chest3DConfig.CAMERA.set(set));
-            open((x + 0.5) + " -60 -5.5 180 40", chest);
+            plan.add(() -> {
+                Chest3DConfig.CAMERA.set(set);
+                Chest3DConfig.CAMERA_DOUBLE.set(set);
+            });
+            open(from, chest);
             wait(20);
             plan.add(() -> check(Minecraft.getInstance().screen instanceof ChestViewScreen screen && !screen.view().blocked(Minecraft.getInstance().level) && screen.view().camPos.y < -58,
                     name + ": under a ceiling, set to " + set + ", the camera at " + (ChestView.current == null ? null : ChestView.current.camPos)));
@@ -2351,6 +2378,7 @@ final class Demo {
         Chest3DConfig.ARMOR_SCALE.set(1.0);
         Chest3DConfig.BLOCK_SCALE.set(1.0);
         Chest3DConfig.CAMERA.set(1.0);
+        Chest3DConfig.CAMERA_DOUBLE.set(Chest3DConfig.CAMERA_DOUBLE.getDefault());
         Chest3DConfig.DEEP_EVERYWHERE.set(false);
     }
 

@@ -38,9 +38,12 @@ public final class Chest3DConfig {
             .define("deepFloorEverywhere", false);
     public static final ModConfigSpec.DoubleValue CAMERA = BUILDER
             .comment("How far the camera is from an open chest. 1: the whole chest just fits in the screen.",
-                    "Nearer than that the items are larger, and the camera turns a little after the mouse to have the edges in sight.",
+                    "Nearer than that the items are larger, and the camera moves a little after the mouse to have the edges in sight.",
                     "Under a block it is where there is room for it.")
             .defineInRange("cameraDistance", 1.0, 0.7, 1.5);
+    public static final ModConfigSpec.DoubleValue CAMERA_DOUBLE = BUILDER
+            .comment("The same for a double chest. That is wide: with all of it in the screen its items are small.")
+            .defineInRange("cameraDistanceDouble", 0.7, 0.7, 1.5);
     public static final ModConfigSpec.BooleanValue HINTS = BUILDER
             .comment("Show the keys of an open chest at the bottom left, for the first 30 seconds of looking into chests.",
                     "The mod turns this off itself then: turn it on to see them again.")

@@ -6,10 +6,11 @@
 - Tab goes back too: from the classic chest screen to the chest in the world, however the classic one was opened.
 - A chest under another chest, a slab or stairs opens in the world too: the hand lifts the lid, the camera leans in at the front, and the head turns a little after the mouse. Its floor is lower then, for more room (setting "Deeper chest under a block").
 - A barrel with its lid blocked (in a stack of barrels, or lid to a wall) opens at a side, as a cupboard. An experiment, as the chests under something: setting "Look under what is on top" turns both off.
-- Setting "Camera distance": the camera nearer to an open chest, or farther. Near, it turns a little after the mouse, for the chest's edges.
+- Setting "Camera distance": the camera nearer to an open chest, or farther. Near, it moves a little after the mouse, for the chest's edges. A double chest has its own, and is seen from nearer now (0.7; 1 is as it was).
 - Setting "Deeper chests everywhere": the lower floor for every chest and barrel, not only under a block. Off by default.
 - Somebody puts a block on the chest you have open: the camera goes in under it, to a barrel's side, or the classic screen comes, where there is no way to look in. It was left staring at the block.
 - The key hints have the Latin letters also while the keyboard is in another layout.
+- The keys' names in Controls are short now: they ran under the buttons.
 - All keys can be changed in Controls, the search's too, and Ctrl is no longer a must: set your own key for the search or the sorting, and it works by itself. (A key you had set for the sorting is to be set once more.)
 
 ## 1.3.1
