@@ -1391,7 +1391,7 @@ final class Demo {
         Item[] kinds = {Items.STONE, Items.IRON_CHESTPLATE, Items.COBBLESTONE, Items.DIAMOND_SWORD, Items.OAK_LOG, Items.SHIELD, Items.GLASS, Items.IRON_INGOT, Items.TNT};
         for (int i = 0; i < 27; i++) {
             full[2 * i] = kinds[i % kinds.length];
-            full[2 * i + 1] = new ItemStack(kinds[i % kinds.length]).getMaxStackSize();
+            full[2 * i + 1] = i % 9 == 1 || i % 9 == 3 || i % 9 == 5 ? 1 : 64; // by hand: 26.4 makes no stacks before a world is loaded
         }
         cmd("setblock 30 -60 0 chest[facing=south]" + items(0, 1, full)); // every slot full, under a chest
         cmd("setblock 30 -59 0 chest[facing=south]");

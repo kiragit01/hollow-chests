@@ -4,6 +4,7 @@
 
 - The key hints are at the bottom left now, with all the keys, and only for the first 30 seconds of looking into chests: then they hide for good. Setting "Key hints" brings them back.
 - Tab goes back too: from the classic chest screen to the chest in the world, however the classic one was opened.
+- A chest under another chest, a slab or stairs opens in the world too: the hand lifts the lid, the camera leans in at the front, and the head turns a little after the mouse.
 - All keys can be changed in Controls, the search's too, and Ctrl is no longer a must: set your own key for the search or the sorting, and it works by itself. (A key you had set for the sorting is to be set once more.)
 
 ## 1.3.1
