@@ -594,7 +594,7 @@ final class Pile {
             expected[i] = null;
             // (what is put down in the chest's first moment is where it is put, not where its kind lay when the chest was left)
             if (spot == null && saved != null && i < saved.length && saved[i] != null && saved[i].item() == s.getItem() && saved[i].size() == Look.of(s).size()) {
-                b = new Body(s, saved[i].pos(), saved[i].rot());
+                b = new Body(s, saved == shared ? saved[i].pos() : saved[i].pos().add(0, -view.sunk, 0), saved[i].rot());
                 b.rigid.asleep = physics && asLeft && saved[i].still(); // as it lay: nothing moves until something comes to it
             } else if (spot != null && spot.from != null && physics && !java.util.Arrays.asList(bodies).contains(spot.from)) { // not one that lies in a slot by now
                 if (spot.from == held && !carried.isEmpty()) {
@@ -749,7 +749,7 @@ final class Pile {
         if (!Chest3DConfig.PHYSICS.get()) return; // laid out by their slots: not a layout of one's own, and the last one is kept
         Layouts.Saved[] saved = new Layouts.Saved[bodies.length];
         for (int i = 0; i < bodies.length; i++) {
-            if (bodies[i] != null) saved[i] = new Layouts.Saved(bodies[i].item, bodies[i].look.size(), bodies[i].pos, new Quaterniond(bodies[i].rigid.rot), bodies[i].rigid.asleep);
+            if (bodies[i] != null) saved[i] = new Layouts.Saved(bodies[i].item, bodies[i].look.size(), bodies[i].pos.add(0, view.sunk, 0), new Quaterniond(bodies[i].rigid.rot), bodies[i].rigid.asleep);
         }
         String key = key(view);
         REMEMBERED.remove(key);

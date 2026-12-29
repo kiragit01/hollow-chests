@@ -101,7 +101,7 @@ final class ChestViewRenderer<T extends BlockEntity & LidBlockEntity> extends Ch
         ModelPart.Cube cube = b.cubes.get(0);
         boolean ender = view.storage == ChestView.Storage.ENDER;
         HollowChest.render(HollowChest.faces(cube, false), cube.minX, cube.minY, cube.minZ, cube.maxX, cube.maxY, cube.maxZ, view.storage.walls,
-                view.storage.floorPx, !ender, poseStack.last(), material.buffer(buffers, RenderType::entityCutoutNoCull), overlay, view,
+                (float) (view.floor * 16), !ender, poseStack.last(), material.buffer(buffers, RenderType::entityCutoutNoCull), overlay, view,
                 at -> view.at(pos, at.x / 16 - 0.5, at.z / 16 - 0.5, at.y / 16));
         if (ender) {
             // An ender chest has no floor of its own: what is in it lies over the End. A shader pack draws nothing for

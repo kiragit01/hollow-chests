@@ -224,7 +224,7 @@ final class Demo {
             shulkers();
             return;
         }
-        if (Boolean.getBoolean("chest3d.demo.lean")) {
+        if (!LEAN.equals("false")) {
             leans();
             finish();
             return;
@@ -1372,7 +1372,10 @@ final class Demo {
         }
     }
 
-    /** Chests with something on them: gradlew runDemo -Pchest3d_lean=true, shot at every other tick as they open and shut. */
+    /** "true": all of {@link #leans}; else those whose names match it. */
+    private static final String LEAN = System.getProperty("chest3d.demo.lean", "false");
+
+    /** Chests with something on them: gradlew runDemo -Pchest3d_lean=true (or a part of them: -Pchest3d_lean=lean_single|floor), shot at every other tick as they open and shut. */
     private static void leans() {
         Object[] some = {Items.DIAMOND, 12, Items.IRON_SWORD, 1, Items.OAK_LOG, 64, Items.APPLE, 5, Items.TORCH, 33, Items.REDSTONE, 20, Items.BOW, 1,
                 Items.ARROW, 40, Items.IRON_CHESTPLATE, 1, Items.COBBLESTONE, 64, Items.BREAD, 6, Items.BOOK, 3, Items.GOLD_INGOT, 16};
@@ -1402,18 +1405,87 @@ final class Demo {
         lean("lean_double_top", "9.0 -60 2.8 180 -10", new BlockPos(8, -58, 0));
         lean("lean_slab", "18.5 -60 2.5 180 40", new BlockPos(18, -60, 0));
         lean("lean_stairs", "24.5 -60 2.5 180 40", new BlockPos(24, -60, 0));
+        covered(some, full);
+    }
+
+    /** Barrels that do not open at their lids, looked into at a side; and the settings of all this. */
+    private static void covered(Object[] some, Object[] full) {
+        cmd("fill 35 -60 -3 62 -57 6 air");
+        cmd("setblock 36 -60 0 barrel[facing=up]" + items(0, some)); // under a block
+        cmd("setblock 36 -59 0 stone");
+        for (int x = 41; x < 44; x++) for (int y = -60; y < -57; y++) cmd("setblock " + x + " " + y + " 0 barrel[facing=up]" + items(0, 1, full)); // in a stack of them
+        cmd("setblock 48 -60 0 barrel[facing=west]" + items(0, some)); // its lid against a wall
+        cmd("setblock 47 -60 0 stone");
+        cmd("setblock 48 -59 0 stone");
+        cmd("setblock 54 -60 0 barrel[facing=up]" + items(0, some)); // under a hopper
+        cmd("setblock 54 -59 0 hopper");
+        cmd("setblock 60 -61 0 dirt"); // (one left by the last run would be emptied, and not set anew)
+        cmd("setblock 60 -61 0 barrel[facing=north]" + items(0, some)); // in the ground, its lid against that
+        Object[][] cases = {{"barrel_block", new BlockPos(36, -60, 0), Direction.SOUTH, "36.5 -60 2.5 180 40"}, {"barrel_stack", new BlockPos(42, -59, 0), Direction.SOUTH, "42.5 -60 2.5 180 10"},
+                {"barrel_wall", new BlockPos(48, -60, 0), Direction.SOUTH, "48.5 -60 2.5 180 40"}, {"barrel_hopper", new BlockPos(54, -60, 0), null, "54.5 -60 2.5 180 40"},
+                {"barrel_ground", new BlockPos(60, -61, 0), Direction.UP, "60.5 -60 1.8 180 60"}};
+        for (Object[] c : cases) {
+            if (!LEAN.equals("true") && !((String) c[0]).matches(LEAN)) continue;
+            Direction[] open = {null};
+            plan.add(() -> Chest3DConfig.LOOK_IN.set(false));
+            open((String) c[3], (BlockPos) c[1]);
+            wait(5);
+            plan.add(() -> {
+                boolean plain = Minecraft.getInstance().screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> && !(Minecraft.getInstance().screen instanceof ChestViewScreen);
+                check(plain || c[2] == null, c[0] + ": with the setting off its usual screen");
+                Chest3DConfig.LOOK_IN.set(true);
+            });
+            closeChest();
+            wait(10);
+            open((String) c[3], (BlockPos) c[1]);
+            wait(5);
+            plan.add(() -> {
+                open[0] = Minecraft.getInstance().screen instanceof ChestViewScreen screen ? screen.view().open() : null;
+                check(open[0] != null && (c[2] == null || open[0] == c[2]), c[0] + ": opened at its " + open[0] + " side");
+            });
+            closeChest();
+            wait(10);
+            lean((String) c[0], (String) c[3], (BlockPos) c[1]);
+        }
+        // the lower floor turned off and on: what lay at rest lies on the floor there is
+        if (LEAN.equals("true") || "floor".matches(LEAN)) for (boolean deep : new boolean[]{false, true}) {
+            plan.add(() -> Chest3DConfig.DEEP_FLOOR.set(deep));
+            for (Object[] c : new Object[][]{{"full", new BlockPos(30, -60, 0), "30.5 -60 2.5 180 40"}, {"slab", new BlockPos(18, -60, 0), "18.5 -60 2.5 180 40"}}) {
+                open((String) c[2], (BlockPos) c[1]);
+                wait(30);
+                shot("lean_" + c[0] + (deep ? "_deep" : "_usual_floor"));
+                plan.add(() -> {
+                    if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                        fail("lower floor, " + c[0] + ": no 3D view");
+                        return;
+                    }
+                    double least = 1;
+                    for (Pile.Body b : screen.view().pile.bodies) if (b != null) least = Math.min(least, b.bottom() - screen.view().interior().minY);
+                    check(Math.abs(least) < 0.03 && Math.abs(screen.view().floor - (deep ? 1 : 4) / 16.0) < 1e-6,
+                            "lower floor " + (deep ? "on" : "off") + ", " + c[0] + ": the floor at " + screen.view().floor * 16 + " px, the lowest item " + Math.round(least * 1000) + " mm over it");
+                });
+                closeChest();
+                wait(10);
+            }
+        }
     }
 
     private static void lean(String name, String tp, BlockPos chest) {
+        if (!LEAN.equals("true") && !name.matches(LEAN)) return;
         cmd("tp @p " + tp);
         wait(10);
         plan.add(() -> {
             Minecraft mc = Minecraft.getInstance();
             mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(chest), Direction.UP, chest, false));
         });
+        double[] adrift = {0};
         for (int t = 0; t < 20; t += 2) {
             int tick = t;
-            plan.add(() -> McDemo.screenshot(name + "_open_" + tick, () -> {}));
+            plan.add(() -> {
+                if (ChestView.current != null) adrift[0] = Math.max(adrift[0], ChestView.current.armAdrift(
+                        Minecraft.getInstance().getWindow().getGuiScaledWidth(), Minecraft.getInstance().getWindow().getGuiScaledHeight()));
+                McDemo.screenshot(name + "_open_" + tick, () -> {});
+            });
             wait(1);
         }
         plan.add(() -> pointAt(2));
@@ -1466,6 +1538,7 @@ final class Demo {
             plan.add(() -> McDemo.screenshot(name + "_shut_" + tick, () -> {}));
             wait(1);
         }
+        plan.add(() -> check(adrift[0] < 15, name + ": opening, no arm hangs in the air (its upper end " + Math.round(adrift[0]) + " px in from the screen's edge)"));
         wait(10);
     }
 
@@ -1481,6 +1554,8 @@ final class Demo {
         wait(2);
         plan.add(() -> {
             check(ChestViewScreen.hinted > 0.5 && Chest3DConfig.HINTS.get(), "hints: shown in an open chest");
+            check(ChestViewScreen.latin("CTRL + \u041f", "\u041f", "key.keyboard.g").equals("CTRL + G") && ChestViewScreen.latin("\u0425", "\u0425", "key.keyboard.left.bracket").equals("[")
+                    && ChestViewScreen.latin("\u00d6", "\u00d6", "key.keyboard.semicolon").equals("\u00d6") && ChestViewScreen.latin("Tab", "Tab", "key.keyboard.tab").equals("Tab"), "hints: a key under a Russian layout has its Latin letter");
             ChestViewScreen.hinted = ChestViewScreen.HINTS_FOR - 0.5f;
         });
         wait(40);

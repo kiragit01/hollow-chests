@@ -101,7 +101,7 @@ final class Onlooker {
         boolean whole = tellingOf == null || ticks % WHOLE == 0;
         if (!whole && ticks % EVERY != 0) return;
         tellingOf = view;
-        Vec3 origin = Vec3.atLowerCornerOf(view.blocks[0]);
+        Vec3 origin = view.origin();
         List<Rummage.Place> places = new ArrayList<>();
         java.util.BitSet filled = new java.util.BitSet();
         for (int i = 0; i < told.length; i++) {
@@ -135,7 +135,7 @@ final class Onlooker {
         Rummage.Report r = shown.report();
         if (r.ask()) {
             ChestView own = mc.screen instanceof ChestViewScreen screen ? screen.view() : null;
-            if (own != null && own.blocks[0].equals(r.pos())) own.pile.answer(own, Vec3.atLowerCornerOf(r.pos()), r.places(), shown.stacks());
+            if (own != null && own.blocks[0].equals(r.pos())) own.pile.answer(own, own.origin(), r.places(), shown.stacks());
             return;
         }
         Seen seen = SEEN.get(shown.player());
@@ -152,7 +152,7 @@ final class Onlooker {
             view.redraw();
         }
         seen.heard = Util.getMillis();
-        Vec3 origin = Vec3.atLowerCornerOf(r.pos());
+        Vec3 origin = seen.view.origin();
         seen.handTo = r.hand() == null ? null : origin.add(r.hand());
         for (int i = 0; i < seen.pieces.length; i++) if (!r.filled().get(i)) seen.pieces[i] = null;
         for (int i = 0; i < Math.min(r.places().size(), shown.stacks().size()); i++) {

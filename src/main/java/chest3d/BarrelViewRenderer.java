@@ -49,10 +49,12 @@ final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRend
             if (original != null) original.render(barrel, partialTick, poseStack, buffers, light, overlay);
             HollowChest.Face[] whole = ChestView.justShut(pos) ? HollowChest.faces(barrel.getBlockState(), pos, new Quaternionf()) : null;
             if (whole != null) HollowChest.whole(whole, poseStack.last(), buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS)),
-                    overlay, Mc.lightAt(barrel.getLevel(), pos.above()));
+                    overlay, ChestView.lightAround(barrel.getLevel(), pos));
             return;
         }
-        BlockState state = barrel.getBlockState();
+        BlockState placed = barrel.getBlockState();
+        // Opened at another side than its lid's, it has that one shut.
+        BlockState state = view.open() == placed.getValue(BarrelBlock.FACING) ? placed : placed.trySetValue(BarrelBlock.OPEN, false);
         // The hollow box is open at its top: one open at its front is that box lying on its back.
         Quaternionf turn = view.open().getRotation();
         HollowChest.Face[] faces = HollowChest.faces(state, pos, new Quaternionf(turn).conjugate());
@@ -61,7 +63,7 @@ final class BarrelViewRenderer<T extends BlockEntity> implements BlockEntityRend
             VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS));
             poseStack.pushPose();
             poseStack.rotateAround(turn, 0.5f, 0.5f, 0.5f);
-            HollowChest.render(faces, 0, 0, 0, 16, 16, 16, view.storage.walls, view.side ? view.storage.walls : view.storage.floorPx, true, poseStack.last(),
+            HollowChest.render(faces, 0, 0, 0, 16, 16, 16, view.storage.walls, (float) (view.floor * 16), true, poseStack.last(),
                     vc, overlay, view, at -> {
                         Vector3f in = turn.transform(new Vector3f(at).sub(8, 8, 8)).add(8, 8, 8);
                         return new Vec3(pos.getX() + in.x / 16, pos.getY() + in.y / 16, pos.getZ() + in.z / 16);

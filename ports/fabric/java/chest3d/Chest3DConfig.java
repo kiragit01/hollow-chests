@@ -69,6 +69,9 @@ public final class Chest3DConfig {
             + "Off: it is held as it lay, and turned from there; a tap of the turn key straightens it.");
     public static final Value<Boolean> GLOW = flag("glow", true, "Items that give light (a torch, glowstone, a sea lantern) light up the open chest around them, as a light in the hand does.");
     public static final Value<Boolean> BARREL_LID = flag("barrelLid", true, "A barrel's lid swings open on its hinge, lifted by the hand. Off: the barrel opens without its lid, as before.");
+    public static final Value<Boolean> LOOK_IN = flag("lookIn", true, "Look into storages with something on them too (experimental): under a chest, a slab or stairs the camera leans in at the front;\n"
+            + "a barrel with its lid blocked opens at a side, as a cupboard. Off: their usual screen.");
+    public static final Value<Boolean> DEEP_FLOOR = flag("deepFloor", true, "A storage the camera leans into has a lower floor (experimental): more room for its items. Off: its floor is where it always is.");
     public static final Value<Boolean> HINTS = flag("hints", true, "Show the keys of an open chest at the bottom left, for the first 30 seconds of looking into chests.\n"
             + "The mod turns this off itself then: turn it on to see them again.");
     public static final Value<Double> ITEM_SCALE = size("itemScale", 1.5, 0.5, 2.5, "The size of the items in an open chest (0.5 to 2.5).\n"

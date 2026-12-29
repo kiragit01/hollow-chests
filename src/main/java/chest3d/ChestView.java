@@ -36,6 +36,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
@@ -136,6 +138,11 @@ public final class ChestView {
     /** The inside's floor and the rim, over the block's bottom. The floor is lower in a glass chest (ModChestRenderer). */
     double floor;
     final double rim;
+    /**
+     * How much lower the floor is than where this storage's usually is: looked into under a block, or a barrel at a side.
+     * What the server and the other players are told, and what is remembered, is as on the usual one.
+     */
+    double sunk;
     private final double wall, vMin, vMax;
     /** Where the open lids stand, see the constructor. */
     private final List<AABB> lids = new ArrayList<>();
@@ -156,7 +163,7 @@ public final class ChestView {
     boolean lidStays;
     /** The storage was open already, in the plain GUI: its lid is up from the first frame on. */
     private boolean lidUp;
-    /** The camera is in under what is over the storage, see {@link #leanIn}: it comes after the lid is out of its way. */
+    /** The camera is in under what is over the storage, see {@link #leanIn}: it takes longer, for the lid to be out of its way. */
     private boolean leans;
     /** Turned by so much toward the mouse then, see {@link #turnHead} (degrees). */
     float headYaw, headPitch;
@@ -273,19 +280,47 @@ public final class ChestView {
      */
     @Nullable
     static ChestView create(ClientLevel level, BlockPos pos, AbstractContainerMenu menu, Vec3 eye) {
-        ChestView view = of(level, pos, Direction.fromYRot(Math.toDegrees(Math.atan2(pos.getX() + 0.5 - eye.x, eye.z - pos.getZ() - 0.5))), menu);
+        ChestView view = of(level, pos, Direction.fromYRot(Math.toDegrees(Math.atan2(pos.getX() + 0.5 - eye.x, eye.z - pos.getZ() - 0.5))), menu, null);
         // shortcut: only vanilla sizes, a modded size gets the plain GUI; lay out other grids when such chests matter.
-        return view != null && menu.slots.size() - 36 == view.slots && view.findViewpoint(level, eye) ? view : null;
+        if (view == null || menu.slots.size() - 36 != view.slots) return null;
+        if (view.findViewpoint(level, eye)) return view;
+        if (view.storage != Storage.BARREL || !Chest3DConfig.LOOK_IN.get()) return null;
+        // a barrel not to be looked into there: at another side the player is on, the one most faced first, the top last
+        Vec3 off = eye.subtract(Vec3.atCenterOf(pos));
+        List<Direction> sides = new ArrayList<>(List.of(Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST));
+        sides.sort(Comparator.comparingDouble(d -> -off.dot(Vec3.atLowerCornerOf(d.getNormal()))));
+        sides.add(Direction.UP);
+        for (Direction d : sides) {
+            if (d == view.open() || off.dot(Vec3.atLowerCornerOf(d.getNormal())) <= 0.5) continue;
+            ChestView other = of(level, pos, d, menu, d);
+            if (other != null && other.findViewpoint(level, eye)) return other;
+        }
+        return null;
+    }
+
+    /** Whether what stands at the block's {@code side} is all over it: a lid there does not open. */
+    private static boolean covered(ClientLevel level, BlockPos pos, Direction side) {
+        BlockPos there = pos.relative(side);
+        Vec3 o = Vec3.atLowerCornerOf(side.getNormal());
+        AABB lid = AABB.ofSize(new Vec3(0.5, 0.5, 0.5).subtract(o.scale(0.49)), o.x != 0 ? 0.01 : 0.6, o.y != 0 ? 0.01 : 0.6, o.z != 0 ? 0.01 : 0.6);
+        return !Shapes.joinIsNotEmpty(Shapes.create(lid), level.getBlockState(there).getCollisionShape(level, there), BooleanOp.ONLY_FIRST);
     }
 
     /** The storage block at {@code pos} as a view with no viewpoint yet, or null: not one shown this way. {@code toPlayer}: the side it is used from. */
     @Nullable
     static ChestView of(ClientLevel level, BlockPos pos, Direction toPlayer, @Nullable AbstractContainerMenu menu) {
+        return of(level, pos, toPlayer, menu, null);
+    }
+
+    /** {@code openAt}: the side to open a barrel at; null: at its lid, or where that is {@link #covered}, at the side it is used from. */
+    @Nullable
+    private static ChestView of(ClientLevel level, BlockPos pos, Direction toPlayer, @Nullable AbstractContainerMenu menu, @Nullable Direction openAt) {
         BlockState state = level.getBlockState(pos);
         BlockPos[] blocks = {pos};
         Storage storage;
         Direction facing = toPlayer, handle = null;
         boolean side = false;
+        double usual = -1;
         if (state.getBlock() instanceof AbstractChestBlock<?> chest && state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             storage = chest instanceof EnderChestBlock ? Storage.ENDER : Storage.CHEST;
             facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
@@ -301,11 +336,16 @@ public final class ChestView {
             // On its side it is opened at its lid, and looked into from there; with the lid up, from above.
             // shortcut: with the lid down too, at its bottom then: nobody looks into a barrel from under it.
             storage = Storage.BARREL;
-            Direction lid = state.getValue(BarrelBlock.FACING);
+            // Its lid covered (it is in a stack), a side of it opens as a cupboard's door does.
+            Direction lid = state.getValue(BarrelBlock.FACING).getAxis().isHorizontal() ? state.getValue(BarrelBlock.FACING) : Direction.UP;
+            usual = (lid == Direction.UP ? storage.floorPx : storage.walls) / 16.0;
+            if (openAt != null) lid = openAt;
+            else if ((menu == null || Chest3DConfig.LOOK_IN.get()) && covered(level, pos, lid) && !covered(level, pos, toPlayer)) lid = toPlayer;
             side = lid.getAxis().isHorizontal();
             if (side) facing = lid;
             HollowChest.Face[] shut = HollowChest.faces(state.trySetValue(BarrelBlock.OPEN, false), pos, new Quaternionf());
-            handle = shut == null || !Chest3DConfig.BARREL_LID.get() ? null : HollowChest.left(shut[(side ? lid : Direction.UP).ordinal()]);
+            handle = shut == null || !Chest3DConfig.BARREL_LID.get() ? null : side && lid != state.getValue(BarrelBlock.FACING) ? facing.getClockWise() // a door, not a flap over it
+                    : HollowChest.left(shut[lid.ordinal()]);
             if (!side && handle != null) facing = handle; // standing: its front at the handle, the lid hinged at its back as a chest's
         } else if (state.getBlock() instanceof ShulkerBoxBlock && state.getValue(ShulkerBoxBlock.FACING) == Direction.UP) {
             // shortcut: a shulker box on a wall or a ceiling opens sideways or down, and gets the plain GUI; open it at
@@ -320,6 +360,7 @@ public final class ChestView {
         if (perBlock * blocks.length > Rummage.MOST) return null; // more than a box has room for, or the server tells of (a netherite chest's 270)
         ChestView view = new ChestView(blocks, storage, facing, side, handle, menu, perBlock);
         if (ModStorages.glass(level, pos)) view.floor = 1 / 16.0; // a glass chest's items show through: not half way up it
+        if (usual >= 0) view.sunk = usual - view.floor;
         view.lightUp(level); // lit from the first frame on: the level draws it before the screen's first frame, and it was black then
         view.baked = storage != Storage.BARREL && Mc.baked(state);
         view.lifts = storage == Storage.SHULKER || storage == Storage.BARREL && handle != null || ModStorages.ours(level, pos); // another mod's renderer draws its lid as the game has it
@@ -650,7 +691,21 @@ public final class ChestView {
                 return true;
             }
         }
+        if (side || storage == Storage.SHULKER || !Chest3DConfig.LOOK_IN.get()) return false; // open at its front, or its lid held up over it: no gap to look in at
+        double lower = floor - storage.walls / 16.0;
+        if (lower > 0 && Chest3DConfig.DEEP_FLOOR.get()) { // its floor as thick as its walls: seen from that near its items need the room
+            floor -= lower;
+            sunk += lower;
+            if (leanIn(level, aspect, bottom)) return true;
+            floor += lower;
+            sunk -= lower;
+        }
         return leanIn(level, aspect, bottom);
+    }
+
+    /** Where what is told of this storage's items is measured from: its first block's corner, as if its floor were the usual one. */
+    Vec3 origin() {
+        return Vec3.atLowerCornerOf(blocks[0]).add(0, -sunk, 0);
     }
 
     /**
@@ -660,7 +715,6 @@ public final class ChestView {
      * shortcut: from the middle of the front only; try to its sides too when a chest is met with that place taken.
      */
     private boolean leanIn(ClientLevel level, double aspect, double bottom) {
-        if (side || storage == Storage.SHULKER) return false; // open at its front, or its lid held up over it: no gap to look in at
         float yaw = facing.toYRot() + 180;
         double best = 0;
         for (double y = rim + 0.8; y >= rim + HEAD; y -= 0.03) {
@@ -759,6 +813,17 @@ public final class ChestView {
         return ARM_SCALE * (float) Mth.clamp(far, 0.45, 1);
     }
 
+    /**
+     * For the demo: while the lid is still shut, how far in from the screen's edge (GUI pixels) the upper end of the arm that comes
+     * to it is seen: hung in the air, cut off there. The other arm is not to be seen yet: 999.
+     */
+    double armAdrift(int guiWidth, int guiHeight) {
+        if (!leans || closedAt >= 0 || !lifts || lid() > 0 || lightHand == null) return 0;
+        if (hand != null) return 999;
+        double[] at = toGui(lightHand.subtract(armDir(lightAnchor, lightHand).scale(ARM * armScale())), guiWidth, guiHeight); // (the anchor is before the camera, and so is it)
+        return Math.max(0, Math.min(Math.min(at[0], guiWidth - at[0]), Math.min(at[1], guiHeight - at[1])));
+    }
+
     /** Whether the hands hold the lid up: a shulker box's (ShulkerViewRenderer). */
     private boolean holdsLid() {
         return storage == Storage.SHULKER;
@@ -784,10 +849,16 @@ public final class ChestView {
         return false;
     }
 
+    /** How far the camera is on its way in, 0 to 1. Evenly; in under another chest most of it at first, to have the hand at the lid near by, and the rest as the lid goes up. */
+    private float way(long now) {
+        if (closedAt < 0 && leans && !lidUp) return (float) Math.pow(Mth.clamp((now - openedAt) / (float) (REACH_MS + OPEN_MS), 0, 1), 0.6);
+        return closedAt < 0 ? Mth.clamp((now - openedAt) / (float) OPEN_MS, 0, 1) : closeFrom * (1 - Math.min(1, (now - closedAt) / (float) CLOSE_MS));
+    }
+
     /** 0 = the player's own camera, 1 = looking at the chest. Ends the view once it has closed. */
     float blend() {
         long now = Util.getMillis();
-        float k = closedAt < 0 ? Mth.clamp((now - openedAt - (leans && !lidUp ? REACH_MS : 0)) / (float) OPEN_MS, 0, 1) : closeFrom * (1 - Math.min(1, (now - closedAt) / (float) CLOSE_MS));
+        float k = way(now);
         if (closedAt >= 0 && k <= 0 && current == this) {
             current = null;
             if (storage == Storage.BARREL || lifts && (baked || !lidStays)) {
@@ -820,7 +891,7 @@ public final class ChestView {
 
     void close() {
         lidAtClose = lid();
-        closeFrom = Math.max(0, Math.min(1, (Util.getMillis() - openedAt - (leans && !lidUp ? REACH_MS : 0)) / (float) OPEN_MS));
+        closeFrom = way(Util.getMillis());
         closedAt = Util.getMillis();
         target = Target.NONE;
         carriedPos = glow = null;
@@ -1096,8 +1167,10 @@ public final class ChestView {
             }
         }
         // While the other hand opens the lid, this one waits by the screen's corner; it comes in from there, not out of nowhere.
-        if (lifts && lid() < 0.8f) handTarget = handAnchor.lerp(handTarget, 0.35);
-        hand = hand == null ? handAnchor.lerp(handTarget, 0.3) : hand.lerp(handTarget, 1 - (float) Math.exp(-dt * 16));
+        boolean waits = lifts && lid() < 0.8f;
+        if (waits) handTarget = handAnchor.lerp(handTarget, 0.35);
+        // (under another chest the camera is still far off then: off the screen, a third of that way is half across it)
+        hand = leans && waits ? null : hand == null ? handAnchor.lerp(handTarget, leans ? 0.1 : 0.3) : hand.lerp(handTarget, 1 - (float) Math.exp(-dt * 16));
         // The swing that throws is the mouse's, not the item's: among the others that one is slow to follow.
         Vec3 swung = swing;
         swing = carriedTarget == null ? null : swing == null ? carriedTarget : swing.lerp(carriedTarget, 1 - (float) Math.exp(-dt * 8));
@@ -1205,8 +1278,10 @@ public final class ChestView {
     private Vec3 lidHand(Vec3 grip, Vec3 anchor, @Nullable Vec3 atClose) {
         if (closedAt < 0) {
             long t = Util.getMillis() - openedAt;
-            // not from the anchor itself: a hand there would have no way to point
-            return t >= REACH_MS + LIFT_MS ? null : t >= REACH_MS ? grip : anchor.lerp(grip, 0.3 + 0.7 * ease(t / (float) REACH_MS));
+            // not from the anchor itself: a hand there would have no way to point. From off the screen, once the camera is near, where that
+            // starts far off (under another chest): an arm hung in the air there.
+            double from = leans ? 0.05 : 0.3, wait = leans ? 100 : 0;
+            return t >= REACH_MS + LIFT_MS ? null : t >= REACH_MS ? grip : anchor.lerp(grip, from + (1 - from) * ease((float) Math.max(0, (t - wait) / (REACH_MS - wait))));
         }
         long t = Util.getMillis() - closedAt;
         if (t < CLOSE_REACH_MS) return (atClose != null ? atClose : anchor.lerp(grip, 0.3)).lerp(grip, ease(t / (float) CLOSE_REACH_MS));
@@ -1387,6 +1462,17 @@ public final class ChestView {
     private void lightUp(ClientLevel level) {
         int here = Mc.lightAt(level, blocks[0]), front = Mc.lightAt(level, blocks[0].relative(open()));
         chestLight = LightTexture.pack(Math.max(LightTexture.block(here), LightTexture.block(front)), Math.max(LightTexture.sky(here), LightTexture.sky(front)));
+    }
+
+    /** The brightest light at the block's sides: a solid one has none in it, nor has a side with another at it. */
+    static int lightAround(net.minecraft.world.level.Level level, BlockPos pos) {
+        int block = 0, sky = 0;
+        for (Direction d : Direction.values()) {
+            int light = Mc.lightAt(level, pos.relative(d));
+            block = Math.max(block, LightTexture.block(light));
+            sky = Math.max(sky, LightTexture.sky(light));
+        }
+        return LightTexture.pack(block, sky);
     }
 
     /** Where the hand is now, null: nowhere yet. */

@@ -430,7 +430,7 @@ final class ChestViewScreen extends VanillaScreen {
         if (!carried.isEmpty() && view.carriedPos == null && view.pile.flying == null) {
             drawCarried(graphics, carried, mouseX - 8, mouseY - 8);
         }
-        drawTooltip(graphics, mouseX, mouseY);
+        if (view.blend() > 0.95f && view.lid() > 0.8f) drawTooltip(graphics, mouseX, mouseY); // not of what is still under the lid
         // The title, and how many of the slots are taken: lying loose, the items do not show how much room is left.
         int alpha = (int) (view.blend() * 200) + 30, used = used();
         graphics.drawString(font, title, 10, 10, alpha << 24 | 0xFFFFFF, true);
@@ -458,9 +458,35 @@ final class ChestViewScreen extends VanillaScreen {
         int y = height - 18, color = (int) (view.blend() * Math.min(1, HINTS_FOR - hinted) * 220) + 8 << 24 | 0xD0D0D0; // fading out at the end
         for (KeyMapping key : new KeyMapping[]{Chest3D.TURN, Chest3D.PLAIN, Chest3D.SORT, Chest3D.SEARCH}) {
             if (key.isUnbound()) continue;
-            graphics.drawString(font, Component.translatable(key.getName() + ".hint", Platform.nameOf(key)), 10, y, color, true);
+            graphics.drawString(font, Component.translatable(key.getName() + ".hint", keyName(key)), 10, y, color, true);
             y -= 12;
         }
+    }
+
+    private static String keyName(KeyMapping mapping) {
+        var key = Platform.keyOf(mapping);
+        return latin(Platform.nameOf(mapping).getString(), key.getDisplayName().getString(), key.getName());
+    }
+
+    /**
+     * A key's {@code name} (with Ctrl, as may be) with the Latin letter on it: the game names it {@code key} by the layout the
+     * keyboard is in now, a Russian one's for G. Layouts of Latin letters keep theirs: not all have them at the same keys.
+     * {@code id}: the game's own for the key, by the US layout.
+     */
+    static String latin(String name, String key, String id) {
+        int at = name.lastIndexOf(key);
+        if (at < 0 || key.length() != 1 || !Character.isLetter(key.charAt(0)) || Character.UnicodeScript.of(key.charAt(0)) == Character.UnicodeScript.LATIN) return name;
+        String us = id.substring(id.lastIndexOf("keyboard.") + 9), on = switch (us) {
+            case "left.bracket" -> "[";
+            case "right.bracket" -> "]";
+            case "semicolon" -> ";";
+            case "apostrophe" -> "'";
+            case "comma" -> ",";
+            case "period" -> ".";
+            case "grave.accent" -> "`";
+            default -> us.length() == 1 ? us.toUpperCase(java.util.Locale.ROOT) : key;
+        };
+        return name.substring(0, at) + on + name.substring(at + 1);
     }
 
     @Override

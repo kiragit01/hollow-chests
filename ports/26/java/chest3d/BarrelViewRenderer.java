@@ -37,13 +37,15 @@ final class BarrelViewRenderer implements BlockEntityRenderer<BarrelBlockEntity,
     public void submit(BlockEntityRenderState drawn, PoseStack ps, SubmitNodeCollector buffers, CameraRenderState camera) {
         BlockPos pos = drawn.blockPos;
         ChestView view = ChestView.at(pos);
-        BlockState state = Minecraft.getInstance().level.getBlockState(pos);
+        BlockState placed = Minecraft.getInstance().level.getBlockState(pos);
         if (view == null || view.storage != ChestView.Storage.BARREL) {
-            HollowChest.Face[] whole = ChestView.justShut(pos) ? HollowChest.faces(state, new Quaternionf()) : null;
-            if (whole != null) Mc.draw(ps, buffers, RenderTypes.entityCutout(Mc.atlas(state)), (pose, vc) -> HollowChest.whole(whole, pose, vc,
-                    OverlayTexture.NO_OVERLAY, Mc.lightAt(Minecraft.getInstance().level, pos.above())));
+            HollowChest.Face[] whole = ChestView.justShut(pos) ? HollowChest.faces(placed, new Quaternionf()) : null;
+            if (whole != null) Mc.draw(ps, buffers, RenderTypes.entityCutout(Mc.atlas(placed)), (pose, vc) -> HollowChest.whole(whole, pose, vc,
+                    OverlayTexture.NO_OVERLAY, ChestView.lightAround(Minecraft.getInstance().level, pos)));
             return;
         }
+        // Opened at another side than its lid's, it has that one shut.
+        BlockState state = view.open() == placed.getValue(BarrelBlock.FACING) ? placed : placed.trySetValue(BarrelBlock.OPEN, false);
         // The hollow box is open at its top: one open at its front is that box lying on its back.
         Quaternionf turn = view.open().getRotation();
         HollowChest.Face[] faces = HollowChest.faces(state, new Quaternionf(turn).conjugate());
@@ -52,7 +54,7 @@ final class BarrelViewRenderer implements BlockEntityRenderer<BarrelBlockEntity,
             ps.pushPose();
             ps.rotateAround(turn, 0.5f, 0.5f, 0.5f);
             Mc.draw(ps, buffers, RenderTypes.entityCutout(Mc.atlas(state)), (pose, vc) -> HollowChest.render(faces, 0, 0, 0, 16, 16, 16, view.storage.walls,
-                    view.side ? view.storage.walls : view.storage.floorPx, true, pose, vc, OverlayTexture.NO_OVERLAY, view, at -> {
+                    (float) (view.floor * 16), true, pose, vc, OverlayTexture.NO_OVERLAY, view, at -> {
                         Vector3f in = turn.transform(new Vector3f(at).sub(8, 8, 8)).add(8, 8, 8);
                         return new Vec3(pos.getX() + in.x / 16, pos.getY() + in.y / 16, pos.getZ() + in.z / 16);
                     }));

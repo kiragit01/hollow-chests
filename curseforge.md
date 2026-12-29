@@ -67,6 +67,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 - Chest, trapped chest, double chest (one long box)
 - Ender chest: its floor is the starry void of the End
 - Barrel: its lid swings open on its hinge, opposite the handle; standing, it opens at the top, lying on its side, at its lid's end
+- With something on top (an experiment, can be turned off): under a chest, a slab or stairs the camera leans in at the front; a barrel in a stack opens at a side, as a cupboard
 - Shulker box (lid up): your hands lift its lid straight up and hold it there
 - **Other mods' chests and barrels** built on the vanilla ones: Quark, Lootr, More Chest Variants and the like
 - **Iron Chests**: up to 108 slots, the items smaller the more room there is; the crystal chest shows its items
@@ -90,7 +91,7 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
   own screen.
 - **Loaders:** NeoForge, Forge and Fabric (needs Fabric API); see the files for game versions.
 - **Settings** (Mods → Hollow Chests → Config on NeoForge; the file in `config/` on Forge and Fabric): physics on/off, show or hide the arm, hold the item you take as it lay or
-  straighten it, light from glowing items, the barrel's lid, key hints, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
+  straighten it, light from glowing items, the barrel's lid, looking under what is on top, key hints, item size, and separate sizes for tools, armor and blocks; keep the usual screen for chests, ender
   chests, barrels, shulker boxes or other mods' storages, or for single blocks or whole mods by name.
 
 ### About

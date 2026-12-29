@@ -4,7 +4,9 @@
 
 - The key hints are at the bottom left now, with all the keys, and only for the first 30 seconds of looking into chests: then they hide for good. Setting "Key hints" brings them back.
 - Tab goes back too: from the classic chest screen to the chest in the world, however the classic one was opened.
-- A chest under another chest, a slab or stairs opens in the world too: the hand lifts the lid, the camera leans in at the front, and the head turns a little after the mouse.
+- A chest under another chest, a slab or stairs opens in the world too: the hand lifts the lid, the camera leans in at the front, and the head turns a little after the mouse. Its floor is lower then, for more room (setting "Deeper chest under a block").
+- A barrel with its lid blocked (in a stack of barrels, or lid to a wall) opens at a side, as a cupboard. An experiment, as the chests under something: setting "Look under what is on top" turns both off.
+- The key hints have the Latin letters also while the keyboard is in another layout.
 - All keys can be changed in Controls, the search's too, and Ctrl is no longer a must: set your own key for the search or the sorting, and it works by itself. (A key you had set for the sorting is to be set once more.)
 
 ## 1.3.1
