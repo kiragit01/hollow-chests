@@ -99,11 +99,16 @@ final class Layouts {
         return now;
     }
 
-    /** What is known of a storage, for who opens it. */
-    static void tell(Saved[] saved, List<Rummage.Place> places, List<ItemStack> stacks) {
+    /**
+     * What is known of a storage that holds {@code items}, for who opens it. Not of what is no longer in its slot (or is in another shulker
+     * box like this one): that is not for them to know. The rest is not still then, something may be gone from under it.
+     */
+    static void tell(Saved[] saved, List<ItemStack> items, List<Rummage.Place> places, List<ItemStack> stacks) {
+        boolean all = true;
+        for (int i = 0; i < saved.length; i++) all &= saved[i] == null || saved[i].item == items.get(i).getItem();
         for (int i = 0; i < saved.length; i++) {
-            if (saved[i] == null) continue;
-            places.add(new Rummage.Place(i, saved[i].size, saved[i].pos, new Quaternionf(saved[i].rot), saved[i].still));
+            if (saved[i] == null || saved[i].item != items.get(i).getItem()) continue;
+            places.add(new Rummage.Place(i, saved[i].size, saved[i].pos, new Quaternionf(saved[i].rot), all && saved[i].still));
             stacks.add(new ItemStack(saved[i].item));
         }
     }

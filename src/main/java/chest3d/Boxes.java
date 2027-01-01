@@ -1,7 +1,9 @@
 package chest3d;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -60,6 +62,7 @@ final class Boxes {
             for (int i = 0; i < Math.min(items.size(), best.items.length); i++) now.items[i] = here ? best.items[i] : turned(best.items[i], best.front, front);
             if (here || !stands.test(best.dimension, best.pos)) boxes.remove(best);
         }
+        boxes.removeIf(box -> box.at(dimension, pos) && Arrays.stream(box.items).allMatch(Objects::isNull)); // asked of here before, and never laid out: one is enough
         add(now); // also one not known: what is heard of this place from now on is of this box, not of one that was there before
         return best == null ? null : now.items;
     }
@@ -148,6 +151,13 @@ final class Boxes {
         boxes.keep("w o", one, Direction.SOUTH, new Layouts.Saved[]{lies(c, 0.3, 0.3), lies(c, 0.6, 0.6)});
         must(boxes.open("w o", one, Direction.EAST, List.of(a, b), stands)[0].pos().distanceTo(turned) < 1e-9, "back where another was since, it is not known");
         must(boxes.open("w o", one.above(), Direction.SOUTH, List.of(c, c), stands)[0].pos().x == 0.3, "the other one is lost");
+        // who opens one that is half like it is not told what else is in that one; and opened over and over, it takes one place here
+        List<Rummage.Place> told = new ArrayList<>();
+        List<ItemStack> half = List.of(a, new ItemStack(net.minecraft.world.item.Items.DIRT)), none = List.of(ItemStack.EMPTY, ItemStack.EMPTY);
+        Layouts.tell(boxes.open("w o", two, Direction.SOUTH, half, stands), half, told, new ArrayList<>());
+        must(told.size() == 1 && told.get(0).slot() == 0 && !told.get(0).still(), "of a box like another is told " + told);
+        for (int i = 0; i < 3; i++) boxes.open("w o", two.below(), Direction.SOUTH, none, stands);
+        must(boxes.boxes.stream().filter(box -> box.at("w o", two.below())).count() == 1, "an empty one opened three times is kept three times");
         Boxes again = new Boxes();
         again.read(boxes.write());
         must(again.open("w o", one.below(), Direction.SOUTH, List.of(c, ItemStack.EMPTY), stands)[0].pos().x == 0.3, "read back, with an item taken out, it is not known");

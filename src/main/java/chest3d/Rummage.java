@@ -141,13 +141,14 @@ public final class Rummage {
             BlockPos[] blocks = blocks(level.getBlockState(r.pos), r.pos, slots);
             LayoutData kept = LayoutData.of(level), boxes = LayoutData.of(level.getServer().overworld());
             if (r.ask) {
+                List<ItemStack> items = menu.slots.subList(0, slots).stream().map(Slot::getItem).toList();
                 Layouts.Saved[] lay = own ? new Layouts.Saved[0] : !box ? null
-                        : boxes.layouts.boxes.open(dimension(level), r.pos, r.facing, menu.slots.subList(0, slots).stream().map(Slot::getItem).toList(), (name, pos) -> {
+                        : boxes.layouts.boxes.open(dimension(level), r.pos, r.facing, items, (name, pos) -> {
                             for (ServerLevel l : level.getServer().getAllLevels()) if (dimension(l).equals(name)) return boxAt(l, pos);
                             return false;
                         });
                 if (box) boxes.setDirty();
-                Layouts.tell(lay != null ? lay : kept.layouts.known(blocks, slots), places, stacks);
+                Layouts.tell(lay != null ? lay : kept.layouts.known(blocks, slots), items, places, stacks);
                 Wire.tell(player, new Shown(player.getId(), new Report(r.pos, r.facing, true, true, false, new BitSet(), null, places), stacks));
                 return;
             }
