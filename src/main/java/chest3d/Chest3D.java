@@ -91,6 +91,14 @@ public final class Chest3D {
         lastUsedAt = Util.getMillis();
     }
 
+    /** Whether a storage has just been used, to be opened: what is held is not used then (that is for sneaking). */
+    static boolean opens() {
+        Minecraft mc = Minecraft.getInstance();
+        return lastUsed != null && Util.getMillis() - lastUsedAt < 500 && mc.level != null && mc.player != null && Chest3DConfig.ENABLED.get()
+                && ChestView.hideable(mc.level.getBlockState(lastUsed).getBlock())
+                && !(mc.player.isSecondaryUseActive() && !(mc.player.getMainHandItem().isEmpty() && mc.player.getOffhandItem().isEmpty()));
+    }
+
     /** The screen to open in place of this one: the view in the world for a storage's, else itself. */
     @Nullable
     static Screen opening(@Nullable Screen opened) {

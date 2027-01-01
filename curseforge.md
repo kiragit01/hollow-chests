@@ -64,11 +64,11 @@ loose on its floor, lit by the world around, and your own arm reaches for them.
 
 ### Storages
 
-- Chest, trapped chest, double chest (one long box)
+- Chest, trapped chest, double chest (one long box, seen straight, slantwise or along it, as you come to it)
 - Ender chest: its floor is the starry void of the End
 - Barrel: its lid swings open on its hinge, opposite the handle; standing, it opens at the top, lying on its side, at its lid's end
 - With something on top (an experiment, can be turned off): under a chest, a slab or stairs the camera leans in at the front; a barrel in a stack opens at a side, as a cupboard
-- Shulker box (lid up): your hands lift its lid straight up and hold it there
+- Shulker box (lid up): your hands lift its lid straight up and hold it there; broken and put down elsewhere, it keeps the way you laid it out
 - **Other mods' chests and barrels** built on the vanilla ones: Quark, Lootr, More Chest Variants and the like
 - **Iron Chests**: up to 108 slots, the items smaller the more room there is; the crystal chest shows its items
   through its glass even shut

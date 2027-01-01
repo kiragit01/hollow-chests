@@ -78,10 +78,12 @@ final class Onlooker {
     @Nullable private static Vec3 toldHand;
     private static java.util.BitSet toldFilled = new java.util.BitSet();
     private static int ticks;
+    /** For the demo: as on a server without the mod. */
+    static boolean alone;
 
     /** Asks the server how the items of a chest just opened were left; false: there is nobody to ask. */
     static boolean ask(ChestView view) {
-        if (!Platform.serverHears()) return false;
+        if (alone || !Platform.serverHears()) return false;
         Platform.tellServer(new Rummage.Report(view.blocks[0], view.facing, true, true, false, new java.util.BitSet(), null, List.of()));
         return true;
     }
@@ -89,7 +91,7 @@ final class Onlooker {
     private static void tell() {
         Minecraft mc = Minecraft.getInstance();
         ChestView view = mc.screen instanceof ChestViewScreen screen ? screen.view() : null;
-        if (!Platform.serverHears()) {
+        if (alone || !Platform.serverHears()) {
             tellingOf = null;
             return;
         }

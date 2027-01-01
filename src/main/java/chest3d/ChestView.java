@@ -6,7 +6,6 @@ import com.mojang.math.Axis;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
@@ -113,15 +112,7 @@ public final class ChestView {
     @Nullable static volatile ChestView current;
 
     static {
-        // Punchy draws hands of its own, not stopped by what stops the game's. It is asked by its API (since 3.2b at the latest), here once.
-        if (Platform.isLoaded("punchy")) {
-            try {
-                Class.forName("punchy.api.PunchyApi").getMethod("hideHands", String.class, BooleanSupplier.class)
-                        .invoke(null, Rummage.MODID, (BooleanSupplier) () -> current != null);
-            } catch (ReflectiveOperationException | LinkageError e) {
-                Chest3D.LOGGER.warn("This version of Punchy cannot hide its hands at an open chest", e);
-            }
-        }
+        Punchy.ask();
     }
 
     final BlockPos[] blocks;
@@ -587,7 +578,7 @@ public final class ChestView {
     private boolean inInterior(Vec3 p, double margin) {
         for (int b = 0; b < blocks.length; b++) {
             double u = u(b, p), v = v(b, p);
-            if (u >= uMin(b) + margin && u <= uMax(b) - margin && v >= vMin + margin && v <= vMax - margin) return true;
+            if (u >= uMin(b) + (b == 0 ? margin : 0) && u <= uMax(b) - (b == blocks.length - 1 ? margin : 0) && v >= vMin + margin && v <= vMax - margin) return true; // (no wall between the two halves)
         }
         return false;
     }
@@ -670,14 +661,17 @@ public final class ChestView {
         double bottom = -1 + 2.0 * (ChestViewScreen.PANEL_SHUT + 8) / window.getGuiScaledHeight();
 
         float front = facing.toYRot();
-        float toPlayer = (float) Math.toDegrees(Math.atan2(-(eye.x - c.x), eye.z - c.z));
+        float toPlayer = (float) Math.toDegrees(Math.atan2(-(eye.x - c.x), eye.z - c.z)), aside = Mth.degreesDifference(front, toPlayer);
+        boolean two = blocks.length > 1;
+        // a double chest as it is come to: straight from its front, slantwise from a little aside of that, along it from its end
+        if (two && Math.abs(aside) < 130) toPlayer = front + Math.signum(aside) * (Math.abs(aside) < 15 ? 0 : Math.abs(aside) < 50 ? 30 : 90);
         List<Direction2> directions = new ArrayList<>();
         for (int k = 0; k < 12; k++) {
             float a = front + k * 30;
             for (float p : pitches) {
-                // square to the chest first: a diagonal look at a box reads badly
+                // square to the chest first: a diagonal look at a box reads badly (at a long one it is good)
                 directions.add(new Direction2(a, p, Math.abs(Mth.degreesDifference(a, toPlayer))
-                        + 0.5 * Math.abs(Mth.degreesDifference(a, front)) + 0.7 * Math.abs(p - pitches[0]) + (k % 3 == 0 ? 0 : 60)));
+                        + 0.5 * Math.abs(Mth.degreesDifference(a, front)) + 0.7 * Math.abs(p - pitches[0]) + (k % 3 == 0 || two && (k == 1 || k == 11) ? 0 : 60)));
             }
         }
         directions.sort(Comparator.comparingDouble(Direction2::penalty));
@@ -689,7 +683,8 @@ public final class ChestView {
                 for (double d = NEAREST; d <= FARTHEST; d += STEP) {
                     Vec3 pos = place(c, dir, d);
                     if (!fits(pos, dir.azimuth + 180, lookPitch, frame, tan, aspect, bottom) || !inSight(level, pos, targets, lids)) continue;
-                    double set = (blocks.length > 1 ? Chest3DConfig.CAMERA_DOUBLE : Chest3DConfig.CAMERA).get();
+                    double set = (two ? Chest3DConfig.CAMERA_DOUBLE : Chest3DConfig.CAMERA).get();
+                    if (two && dir.azimuth == front) set = Math.max(1, set); // straight, all of it is in the screen from as near as that
                     for (int i = 20; i > 0 && set != 1; i--) { // as far on the way there as there is room
                         double far = 1 + (set - 1) * i / 20;
                         Vec3 there = place(c, dir, d * far);
@@ -703,6 +698,7 @@ public final class ChestView {
                         break;
                     }
                     look(pos, dir.azimuth + 180, lookPitch, f);
+                    lookUnder(level, aspect, bottom);
                     return true;
                 }
             }
@@ -713,6 +709,7 @@ public final class ChestView {
                 Vec3 pos = place(c, dir, d);
                 if (!inSight(level, pos, targets, lids)) continue;
                 look(pos, dir.azimuth + 180, dir.elevation, FOVS[FOVS.length - 1]);
+                lookUnder(level, aspect, bottom);
                 return true;
             }
         }
@@ -725,6 +722,49 @@ public final class ChestView {
             floor = usual;
         }
         return leanIn(level, aspect, bottom);
+    }
+
+    /**
+     * From the place found, what stands over a part of the opening hides the chest's rim, a stair: from a little lower more of it is in
+     * sight under that, or all. Looked at from the same side as it was, from as near to that place as can be, in a view not much wider.
+     */
+    private void lookUnder(ClientLevel level, double aspect, double bottom) {
+        if (side || storage == Storage.SHULKER) return;
+        List<Vec3> edge = edge();
+        boolean hidden = false;
+        for (Vec3 p : edge) {
+            BlockHitResult hit = level.clip(Mc.sight(camPos, p));
+            hidden |= hit.getType() != HitResult.Type.MISS && hit.getBlockPos().getY() > blocks[0].getY() && shows(hit.getBlockPos().atY(blocks[0].getY()));
+        }
+        if (!hidden) return;
+        Vec3 was = camPos;
+        float usual = fovTarget;
+        double best = -0.1 * edge.stream().filter(e -> !covers(level, was, e) && fits(was, yaw, pitch, List.of(e), Math.tan(Math.toRadians(usual / 2)), aspect, bottom)).count();
+        for (int x = -7; x <= 7; x++) for (int y = -7; y <= 0; y++) for (int z = -7; z <= 7; z++) {
+            Vec3 pos = was.add(x * 0.05, y * 0.05, z * 0.05);
+            // no nearer to the open lid, at the back: the arm that holds it would be all over the screen
+            if (v(0, pos) < v(0, was) - 1e-3 || pos.distanceTo(was) - 0.1 * edge.size() >= best || !inSight(level, pos, targets, lids)) continue;
+            List<Vec3> seen = new ArrayList<>(edge);
+            seen.removeIf(e -> covers(level, pos, e));
+            for (float f = usual; f <= 90; f += 5) for (float p = 85; p >= 45; p -= 5) {
+                double tan = Math.tan(Math.toRadians(f / 2)), cost = pos.distanceTo(was) + 0.01 * (f - usual);
+                if (cost - 0.1 * seen.size() >= best || !fits(pos, yaw, p, targets, tan, aspect, bottom)) continue;
+                for (Vec3 e : seen) if (fits(pos, yaw, p, List.of(e), tan, aspect, bottom)) cost -= 0.1;
+                if (cost >= best) continue;
+                best = cost;
+                look(pos, yaw, p, f);
+                ways = new Vec3[]{Vec3.ZERO, Vec3.ZERO, Vec3.ZERO, Vec3.ZERO}; // all of the floor is in the screen
+                turns = 0;
+            }
+        }
+    }
+
+    /** Points along the edge of its opening, a little over it. */
+    List<Vec3> edge() {
+        double half = storage.half / 16.0 - 0.03;
+        List<Vec3> edge = new ArrayList<>();
+        for (BlockPos b : blocks) for (int i = 0; i < 9; i++) if (i != 4) edge.add(at(b, (i % 3 - 1) * half, (i / 3 - 1) * half, rim + 0.02));
+        return edge;
     }
 
     /** Its floor as thick as its walls, no more. */
@@ -854,11 +894,21 @@ public final class ChestView {
         return true;
     }
 
+    /** Whether a block is in between; the storage itself is none. */
+    boolean covers(ClientLevel level, Vec3 cam, Vec3 t) {
+        BlockHitResult hit = level.clip(Mc.sight(cam, t));
+        return hit.getType() != HitResult.Type.MISS && !shows(hit.getBlockPos());
+    }
+
+    /** For the demo: whether nothing is before it, seen from where the camera stands. */
+    boolean seen(Vec3 item) {
+        return sees(Minecraft.getInstance().level, camPos, item, lids);
+    }
+
     private boolean sees(ClientLevel level, Vec3 cam, Vec3 t, List<AABB> lids) {
         Vec3 in = entry(cam, t.subtract(cam).normalize());
         if (in == null || !inOpening(in, 0.005)) return false; // in through the opening, not through a wall
-        BlockHitResult hit = level.clip(Mc.sight(cam, t));
-        if (hit.getType() != HitResult.Type.MISS && !shows(hit.getBlockPos())) return false;
+        if (covers(level, cam, t)) return false;
         if (storage == Storage.BARREL && handle != null) { // its door as it stands, turned back shut: its box round it hid the hinge's corner from near by
             Vector3f a = unswung(cam, 1), b = unswung(t, 1);
             return lidBox().clip(new Vec3(a.x, a.y, a.z), new Vec3(b.x, b.y, b.z)).isEmpty();
@@ -1039,6 +1089,7 @@ public final class ChestView {
             }
             return new Target(Kind.BODY, slot, b.pos);
         }
+        if (holdsLid()) return boxTarget(o, d);
         Vec3 r = entry(o, d);
         if (r != null && inOpening(r, 0)) {
             AABB in = interior();
@@ -1054,6 +1105,57 @@ public final class ChestView {
         }
         for (AABB lid : lids) if (lid.clip(o, o.add(d.scale(4))).isPresent()) return new Target(Kind.CHEST, -1, null);
         return new Target(Kind.WORLD, -1, null);
+    }
+
+    /**
+     * What the mouse points at of a shulker box, by its parts as they are drawn: its walls are low, with a tooth on each, and the
+     * lid hangs over it. Its inside (also seen through a tooth, or out over a low wall) and a wall's top: the floor by that. Its
+     * outside, and between it and the lid: the rim there, where nothing is put down and nothing is thrown out.
+     */
+    private Target boxTarget(Vec3 o, Vec3 d) {
+        BlockPos p = blocks[0];
+        AABB in = interior();
+        Vec3 far = o.add(d.scale(8)), enters = in.clip(o, far).orElse(null), lid = nearest(o, far, lidParts()), wall = nearest(o, far, boxWalls());
+        Vec3 first = enters != null ? enters : wall;
+        if (lid != null && (first == null || o.distanceToSqr(lid) < o.distanceToSqr(first))) return new Target(Kind.CHEST, -1, null);
+        // where the ray leaves the inside: on the floor, at a wall
+        Vec3 f = enters != null ? in.clip(far, o).orElse(enters) : wall;
+        if (enters == null && (wall == null || Math.abs(wall.y - p.getY() - 4 / 16.0) > 1e-4 && Math.abs(wall.y - p.getY() - rim) > 1e-4)) { // no wall's top
+            f = wall != null ? wall : new AABB(at(p, -0.5, -0.5, rim), at(p, 0.5, 0.5, (4 + ShulkerViewRenderer.LIFT) / 16.0)).clip(far, o).orElse(null);
+            return f == null ? new Target(Kind.WORLD, -1, null) : new Target(Kind.CHEST, -1, new Vec3(Mth.clamp(f.x, in.minX, in.maxX), in.maxY, Mth.clamp(f.z, in.minZ, in.maxZ)));
+        }
+        f = new Vec3(Mth.clamp(f.x, in.minX + Pile.RADIUS, in.maxX - Pile.RADIUS), in.minY, Mth.clamp(f.z, in.minZ + Pile.RADIUS, in.maxZ - Pile.RADIUS));
+        return new Target(Kind.FLOOR, pile.nearestEmpty(this, f), f);
+    }
+
+    /** A shulker box's walls, a pixel thick: each four pixels high, its middle half four more (HollowChest#teeth). */
+    private List<AABB> boxWalls() {
+        List<AABB> walls = new ArrayList<>();
+        for (int k = 0; k < 8; k++) { // the back and the front, the left and the right; the wall, and its tooth
+            double out = k % 2 == 0 ? -0.5 : 0.5, in = out * 7 / 8, along = k < 4 ? 0.5 : 0.25, y = k < 4 ? 0 : 0.25;
+            walls.add(k % 4 < 2 ? new AABB(at(blocks[0], -along, out, y), at(blocks[0], along, in, y + 0.25)) : new AABB(at(blocks[0], out, -along, y), at(blocks[0], in, along, y + 0.25)));
+        }
+        return walls;
+    }
+
+    /** Its lid as it is held up over it, all open: a pixel less where the teeth go (HollowChest#notches). */
+    private List<AABB> lidParts() {
+        BlockPos p = blocks[0];
+        double y = (4 + ShulkerViewRenderer.LIFT) / 16.0;
+        List<AABB> parts = new ArrayList<>(List.of(new AABB(at(p, -0.5, -0.5, y + 0.25), at(p, 0.5, 0.5, y + 0.75)), new AABB(at(p, -7 / 16.0, -7 / 16.0, y), at(p, 7 / 16.0, 7 / 16.0, y + 0.25))));
+        for (int k = 0; k < 4; k++) parts.add(new AABB(at(p, k % 2 - 0.5, k / 2 - 0.5, y), at(p, (k % 2 - 0.5) / 2, (k / 2 - 0.5) / 2, y + 0.25)));
+        return parts;
+    }
+
+    /** Where the way from one point to the other first meets one of these boxes; null: none. */
+    @Nullable
+    private static Vec3 nearest(Vec3 from, Vec3 to, List<AABB> boxes) {
+        Vec3 best = null;
+        for (AABB box : boxes) {
+            Vec3 met = box.clip(from, to).orElse(null);
+            if (met != null && (best == null || from.distanceToSqr(met) < from.distanceToSqr(best))) best = met;
+        }
+        return best;
     }
 
     /** GUI position of a world point: the mouse ray turned around. For the demo. */
@@ -1086,11 +1188,36 @@ public final class ChestView {
      */
     void expectDrop(int slot, @Nullable Vec3 at) {
         if (at == null && pile.held != null && !pile.parked) pile.expect(slot, pile.held);
-        else if (at != null) pile.expect(slot, at, pile.held != null ? pile.held.yaw() : yaw + 180);
+        else if (at != null) pile.expect(slot, at, dealtYaw());
+    }
+
+    /** Where one of the carried items dealt out at this point comes to lie: between the walls, turned as it is held. */
+    Vec3 dealt(Vec3 p) {
+        AABB in = interior();
+        double[] w = dealtSize(), a = {Math.abs(w[2]), Math.abs(w[3])};
+        double x = w[0] * a[0] + w[1] * a[1], z = w[0] * a[1] + w[1] * a[0];
+        return new Vec3(between(p.x, in.minX + x, in.maxX - x), p.y, between(p.z, in.minZ + z, in.maxZ - z));
+    }
+
+    /** Whether two of them dealt out at these places lie side by side, and not in each other. */
+    boolean apart(Vec3 one, Vec3 other) {
+        double[] w = dealtSize();
+        double x = other.x - one.x, z = other.z - one.z;
+        return Math.abs(x * w[2] - z * w[3]) > 2 * w[0] + 0.002 || Math.abs(x * w[3] + z * w[2]) > 2 * w[1] + 0.002;
+    }
+
+    /** Half the sides of one of them lying flat, and the cosine and the sine of its turn. */
+    private double[] dealtSize() {
+        double turn = Math.toRadians(dealtYaw());
+        return new double[]{pile.held != null ? pile.held.hx() : carriedLook.hx(), pile.held != null ? pile.held.hz() : carriedLook.hz(), Math.cos(turn), Math.sin(turn)};
+    }
+
+    private float dealtYaw() {
+        return pile.held != null ? pile.held.yaw() : yaw + 180;
     }
 
     /** {@code v} between the two; their middle, when there is no room between them. */
-    private static double between(double v, double low, double high) {
+    static double between(double v, double low, double high) {
         return low > high ? (low + high) / 2 : Mth.clamp(v, low, high);
     }
 
@@ -1131,13 +1258,15 @@ public final class ChestView {
             // back along the ray until it is 0.12 off the face: under the cursor still, and not in the block
             t = o.distanceTo(hit.getLocation()) - 0.12 / Math.max(0.2, Math.abs(d.x * n.getStepX() + d.y * n.getStepY() + d.z * n.getStepZ()));
         }
-        for (AABB lid : lids) { // the open lid is no block shape
+        // A shulker box's lid, held up over it: the item over the box at the rim, where the ray would come to it through the lid; up
+        // at the lid it would seem to lie on it.
+        if (holdsLid() && nearest(o, o.add(d.scale(Math.max(0.3, t))), lidParts()) != null) {
+            Vec3 there = level != null ? level : o.add(d.scale(1000));
+            return at(blocks[0], Mth.clamp(u(0, there), -0.3, 0.3), Mth.clamp(v(0, there), -0.3, 0.3), rim + 0.1);
+        }
+        for (AABB lid : holdsLid() ? List.<AABB>of() : lids) { // the open lid is no block shape
             var met = lid.clip(o, o.add(d.scale(Math.max(0.3, t))));
-            if (met.isEmpty()) continue;
-            // A shulker box's, held up over it: the item under where it is pointed at, over the box, at the rim; up at the
-            // lid it would seem to lie on it.
-            if (holdsLid()) return at(blocks[0], Mth.clamp(u(0, met.get()), -0.3, 0.3), Mth.clamp(v(0, met.get()), -0.3, 0.3), rim + 0.1);
-            t = o.distanceTo(met.get()) - 0.3;
+            if (met.isPresent()) t = o.distanceTo(met.get()) - 0.3;
         }
         return o.add(d.scale(Math.max(0.3, t)));
     }
@@ -1226,7 +1355,7 @@ public final class ChestView {
                 case BODY -> new Vec3(target.point().x, over.top() + 0.07 + under, target.point().z);
                 case ONTO -> target.point().add(0, 0.07 + under, 0);
                 case FLOOR -> target.point().add(0, physics ? Math.max(0.045, under + 0.006) : 0.12, 0);
-                default -> target.point() != null ? target.point().add(0, 0.1, 0) : outside(cam, ray);
+                default -> target.point() != null ? target.point().add(0, Math.max(0.1, under + 0.02), 0) : outside(cam, ray);
             };
             if (physics && inChest) carriedTarget = carriedTarget.add(0, carriedRaise, 0);
             // No higher than a heap can be: what lies on the carried item is under the mouse too, and would be gone over for ever.
@@ -1260,7 +1389,7 @@ public final class ChestView {
         // the right hand: the carried item at its fingertips; beside what is pointed at, not over it; else holding on to
         // the rim, near and right (before the lower right corner of a box open at its front)
         Vec3 held = carriedTarget != null && carriedPos != null ? carriedPos : carriedTarget != null ? carriedTarget
-                : target.kind() == Kind.BODY || target.kind() == Kind.FLOOR ? target.point() : null;
+                : target.kind() == Kind.BODY || target.kind() == Kind.FLOOR || holdsLid() ? target.point() : null; // (off a shulker box alone it goes to the lid, over there)
         Vec3 away = new Vec3(up.x, 0, up.z).normalize();
         double ez = Math.abs(away.x) * in.getXsize() / 2 + Math.abs(away.z) * in.getZsize() / 2;
         Vec3 handTarget;

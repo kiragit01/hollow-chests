@@ -295,6 +295,21 @@ final class Rigid {
         if (bodies.remove(b)) wakeAll();
     }
 
+    /** One of the loose bodies that this one is in, where it is; null: it has its room. */
+    @Nullable
+    Body in(Body a) {
+        int before = count;
+        from = to = 0;
+        for (Body b : bodies) {
+            if (b == a || b == a.ignore || b.fixed || b.ghost || a.pos.distanceSquared(b.pos) > (a.radius + b.radius) * (a.radius + b.radius)) continue;
+            for (Box p : a.boxes) for (Box q : b.boxes) boxes(a, p, b, q, 0);
+            boolean met = count > before;
+            count = before; // no contact of a step's
+            if (met) return b;
+        }
+        return null;
+    }
+
     void wakeAll() {
         for (Body b : bodies) b.wake();
     }

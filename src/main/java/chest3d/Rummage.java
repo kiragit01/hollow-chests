@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
@@ -15,10 +16,16 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.PlayerEnderChestContainer;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -129,9 +136,18 @@ public final class Rummage {
             // an ender chest's insides are its owner's alone: the others see the hand and what it holds, not even which slots are taken
             boolean own = menu.getSlot(0).container instanceof PlayerEnderChestContainer;
             int slots = own ? 0 : Math.min(MOST, menu.slots.size() - 36);
-            LayoutData kept = LayoutData.of(player.serverLevel());
+            ServerLevel level = player.serverLevel();
+            boolean box = boxAt(level, r.pos);
+            BlockPos[] blocks = blocks(level.getBlockState(r.pos), r.pos, slots);
+            LayoutData kept = LayoutData.of(level), boxes = LayoutData.of(level.getServer().overworld());
             if (r.ask) {
-                if (!own) kept.layouts.tell(r.pos, places, stacks);
+                Layouts.Saved[] lay = own ? new Layouts.Saved[0] : !box ? null
+                        : boxes.layouts.boxes.open(dimension(level), r.pos, r.facing, menu.slots.subList(0, slots).stream().map(Slot::getItem).toList(), (name, pos) -> {
+                            for (ServerLevel l : level.getServer().getAllLevels()) if (dimension(l).equals(name)) return boxAt(l, pos);
+                            return false;
+                        });
+                if (box) boxes.setDirty();
+                Layouts.tell(lay != null ? lay : kept.layouts.known(blocks, slots), places, stacks);
                 Wire.tell(player, new Shown(player.getId(), new Report(r.pos, r.facing, true, true, false, new BitSet(), null, places), stacks));
                 return;
             }
@@ -143,8 +159,9 @@ public final class Rummage {
                 stacks.add(Stacks.outside(p.slot < 0 ? menu.getCarried() : menu.getSlot(p.slot).getItem()));
             }
             if (!own && r.laid) {
-                kept.layouts.keep(r.pos, slots, filled, places, stacks);
-                kept.setDirty();
+                if (box) boxes.layouts.boxes.keep(dimension(level), r.pos, r.facing, Layouts.heard(boxes.layouts.boxes.at(dimension(level), r.pos), slots, filled, places, stacks));
+                else kept.layouts.keep(blocks, Layouts.heard(kept.layouts.known(blocks, slots), slots, filled, places, stacks));
+                (box ? boxes : kept).setDirty();
             }
             if (player.isInvisible()) return;
         }
@@ -155,6 +172,21 @@ public final class Rummage {
                 Wire.tell(other, shown);
             }
         }
+    }
+
+    /** The blocks of the storage whose first one this is, as {@link ChestView}'s: the other half of a double chest too. */
+    private static BlockPos[] blocks(BlockState state, BlockPos pos, int slots) {
+        return slots != 54 || !state.hasProperty(ChestBlock.TYPE) || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE ? new BlockPos[]{pos}
+                : new BlockPos[]{pos, pos.relative(ChestBlock.getConnectedDirection(state))};
+    }
+
+    /** Whether a shulker box is known to stand there: not where the level is not loaded. */
+    static boolean boxAt(Level level, BlockPos pos) {
+        return level.isLoaded(pos) && level.getBlockState(pos).getBlock() instanceof ShulkerBoxBlock;
+    }
+
+    static String dimension(Level level) {
+        return level.dimension().location().toString();
     }
 
     /** Whether the menu is of the storage block at {@code pos}, and not of something else shown as a chest (another's inventory, a server's own menu). */

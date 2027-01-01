@@ -8,6 +8,13 @@
 - A barrel with its lid blocked (in a stack of barrels, or lid to a wall) opens at a side, as a cupboard. An experiment, as the chests under something: setting "Look under what is on top" turns both off.
 - Setting "Camera distance": the camera nearer to an open chest, or farther. Near, it moves a little after the mouse, for the chest's edges. A double chest has its own, and is seen from nearer now (0.7; 1 is as it was).
 - Setting "Deeper chests everywhere": the lower floor for every chest and barrel, not only under a block. Off by default.
+- A double chest is seen straight when you come to it from its front, slantwise from a little to the side, along it from its end.
+- Under a corner of stairs the camera is a little lower: their edge hid a part of the chest.
+- A shulker box keeps the way you laid it out when you break it and put it down elsewhere. It went by the place before.
+- Fixed: a shulker box's walls: pointed at, the item was not put down or went through them, and the hand jumped to the lid. Now the item lies down by that wall.
+- Fixed: with half of a double chest broken, what had lain over there hung beyond the wall of the other half. It comes back inside. Each half keeps its own layout, also when it gets another half.
+- Fixed: items dealt out by dragging (with the middle button in creative mode too) came to lie in each other. Now they lie side by side.
+- Fixed: with Punchy! the click that opens a chest played the use of what is in the hand (flint and steel, a bucket), and went on with it once the chest was shut.
 - Somebody puts a block on the chest you have open: the camera goes in under it, to a barrel's side, or the classic screen comes, where there is no way to look in. It was left staring at the block.
 - The key hints have the Latin letters also while the keyboard is in another layout.
 - The keys' names in Controls are short now: they ran under the buttons.

@@ -920,7 +920,7 @@ final class Demo {
         finish();
     }
 
-    private static void open(String tp, BlockPos chest) {
+    static void open(String tp, BlockPos chest) {
         cmd("tp @p " + tp);
         wait(10);
         plan.add(() -> {
@@ -930,7 +930,7 @@ final class Demo {
         wait(10);
     }
 
-    private static void closeChest() {
+    static void closeChest() {
         plan.add(() -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer(); // another mod's chest may have come up in a plain screen
@@ -970,13 +970,22 @@ final class Demo {
     }
 
     /** Waits for the open chest's items to come to rest, three seconds more at most. */
-    private static void rest() {
+    static void rest() {
+        rest(0.04, 12);
+    }
+
+    /** Until all of them sleep: what is still falling over when a storage is shut goes on with it when it is opened. */
+    static void sleep() {
+        rest(-1, 80);
+    }
+
+    private static void rest(double slow, int most) {
         int[] tries = {0};
         plan.add(() -> {
             ChestView view = ChestView.current;
-            if (view == null || tries[0]++ >= 12) return;
+            if (view == null || tries[0]++ >= most) return;
             for (Pile.Body b : view.pile.bodies) {
-                if (b != null && !b.rigid.asleep && b.rigid.vel.lengthSquared() > 0.04) {
+                if (b != null && !b.rigid.asleep && b.rigid.vel.lengthSquared() > slow) {
                     wait = 5;
                     next--; // this step again
                     return;
@@ -986,7 +995,7 @@ final class Demo {
     }
 
     /** How far two of the bodies are into each other at most, in blocks. Wakes them all: sleeping ones are not looked at. */
-    private static double deepest(Pile pile) {
+    static double deepest(Pile pile) {
         pile.world.wakeAll();
         pile.world.step(1 / 240.0);
         return pile.world.deepest;
@@ -1390,6 +1399,11 @@ final class Demo {
     /** "true": all of {@link #leans}; else those whose names match it. */
     private static final String LEAN = System.getProperty("chest3d.demo.lean", "false");
 
+    /** Whether the test of this name is to be run. */
+    static boolean wanted(String name) {
+        return LEAN.equals("true") || name.matches(LEAN);
+    }
+
     /** Chests with something on them: gradlew runDemo -Pchest3d_lean=true (or a part of them: -Pchest3d_lean=lean_single|floor), shot at every other tick as they open and shut. */
     private static void leans() {
         Object[] some = {Items.DIAMOND, 12, Items.IRON_SWORD, 1, Items.OAK_LOG, 64, Items.APPLE, 5, Items.TORCH, 33, Items.REDSTONE, 20, Items.BOW, 1,
@@ -1438,6 +1452,9 @@ final class Demo {
             at += 5;
         }
         camera("camera_end", at, "chest[facing=south,type=right]", some);
+        doubleFrom("double_from", at, some);
+        plan.add(Boxes::selfCheck); // (Minecraft 26 has no stacks before a world is there)
+        DemoPlaces.all();
         plan.add(() -> check(Pile.grown(1, 1) == 1 && Pile.grown(0.5f, 0.5f * ChestView.NEARER) > 0 && Pile.grown(0.5f * ChestView.NEARER, 0.5f) > 1 && Pile.grown(1, 0.9f) == 0,
                 "cover: only a size that something on the chest makes keeps the places, not one of the settings'"));
     }
@@ -1509,7 +1526,7 @@ final class Demo {
      * lay, on the floor of the moment, though larger and smaller. {@code setting}: it gets the lower floor by the setting instead.
      */
     private static void cover(String name, int x, String blocks, Object[] items, boolean sorted, boolean coveredFirst, boolean setting) {
-        if (!LEAN.equals("true") && !name.matches(LEAN)) return;
+        if (!wanted(name)) return;
         BlockPos chest = storage(x, blocks, items);
         Vec3[][] lay = {null};
         for (int n = 0; n < 3; n++) {
@@ -1544,7 +1561,7 @@ final class Demo {
     }
 
     /** A chest or barrel (two chests) with these items in each, nothing around it. */
-    private static BlockPos storage(int x, String blocks, Object[] items) {
+    static BlockPos storage(int x, String blocks, Object[] items) {
         cmd("fill " + (x - 1) + " -60 -10 " + (x + 2) + " -57 -5 air");
         wait(5);
         cmd("setblock " + x + " -60 -8 " + blocks + items(0, 1, items));
@@ -1586,7 +1603,7 @@ final class Demo {
 
     /** Another player puts something on a storage while it is open, an item in the hand: the camera goes in under it, or to a barrel's side; with walls around, the plain screen comes. */
     private static void coverOpen(String name, int x, String blocks, Object[] items, boolean deep, String block, String then) {
-        if (!LEAN.equals("true") && !name.matches(LEAN)) return;
+        if (!wanted(name)) return;
         BlockPos chest = storage(x, blocks, items);
         plan.add(() -> Chest3DConfig.DEEP_EVERYWHERE.set(deep));
         open((x + 0.5) + " -60 -5.5 180 40", chest);
@@ -1643,12 +1660,35 @@ final class Demo {
     }
 
     /** The camera's distance as set, on the usual floor and the lower one: the mouse gets to the floor's corners from anywhere. */
+    /** A double chest come to from its front, from a little to the side, from its end: seen straight, slantwise, along it. All of its floor within the mouse's reach. */
+    private static void doubleFrom(String name, int x, Object[] items) {
+        if (!wanted(name)) return;
+        BlockPos chest = storage(x, "chest[facing=south,type=right]", items);
+        for (int[] from : new int[][]{{-80, -90}, {-35, -30}, {-10, 0}, {0, 0}, {10, 0}, {20, 30}, {45, 30}, {60, 90}}) { // the player's angle from its front (to the west), and the camera's
+            double angle = Math.toRadians(from[0]), far = 2.3;
+            open((x + 1 - Math.sin(angle) * far) + " -60 " + (-7.5 + Math.cos(angle) * far) + " " + (180 + from[0]) + " 40", chest);
+            plan.add(() -> pointAt(-1));
+            wait(30);
+            shot(name + "_" + from[0]);
+            plan.add(() -> {
+                if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                    fail(name + " " + from[0] + ": no 3D view");
+                    return;
+                }
+                float yaw = net.minecraft.util.Mth.wrapDegrees(screen.view().yaw - 180);
+                double[] a = screen.view().toGui(screen.view().cellCenter(0), screen.width, screen.height), b = screen.view().toGui(screen.view().cellCenter(5), screen.width, screen.height);
+                check(Math.abs(yaw - from[1]) < 0.01, name + ": come to from " + from[0] + " degrees off its front, seen from " + yaw + "; a row of six cells " + Math.round(Math.hypot(a[0] - b[0], a[1] - b[1])) + " wide");
+            });
+            closeChest();
+        }
+    }
+
     private static void camera(String name, int x, String blocks, Object[] items) {
-        if (!LEAN.equals("true") && !name.matches(LEAN)) return;
+        if (!wanted(name)) return;
         BlockPos chest = storage(x, blocks, items);
         double[] usual = {0};
         boolean end = name.endsWith("_end"), square = !blocks.contains("type=right"); // a double chest may be seen from a corner
-        String from = end ? (x + 3.8) + " -60 -7.5 90 40" : (x + (blocks.contains("type=right") ? 1 : 0.5)) + " -60 -5.5 180 40";
+        String from = end ? (x + 3.8) + " -60 -7.5 90 40" : (x + (blocks.contains("type=right") ? 2.2 : 0.5)) + " -60 -5.5 180 40";
         for (double set : new double[]{1, 0.7, 0.85, 1.5}) {
             for (boolean deep : set == 0.85 ? new boolean[]{true} : set > 1 ? new boolean[]{false} : new boolean[]{false, true}) {
                 String at = name + "_" + Math.round(set * 100) + (deep ? "_deep" : "");
@@ -1740,7 +1780,7 @@ final class Demo {
     }
 
     private static void lean(String name, String tp, BlockPos chest) {
-        if (!LEAN.equals("true") && !name.matches(LEAN)) return;
+        if (!wanted(name)) return;
         cmd("tp @p " + tp);
         wait(10);
         plan.add(() -> {

@@ -370,8 +370,20 @@ final class Pile {
 
         /** How far from its position it reaches along a direction, when it is turned as the hand wants it. */
         double reach(double nx, double ny, double nz) {
-            Vector3d c = rigid.goalRot.transform(new Vector3d(rigid.com));
-            return rigid.extent(rigid.goalRot, nx, ny, nz) + c.x * nx + c.y * ny + c.z * nz;
+            return reach(rigid.goalRot, nx, ny, nz);
+        }
+
+        /** The same, when it is turned as {@code q}. */
+        private double reach(Quaterniond q, double nx, double ny, double nz) {
+            Vector3d c = q.transform(new Vector3d(rigid.com));
+            return rigid.extent(q, nx, ny, nz) + c.x * nx + c.y * ny + c.z * nz;
+        }
+
+        /** Where it is to be for it to lie between the walls as it is turned, and not under the floor: in the middle, where there is no room for it. */
+        private Vec3 within(AABB in) {
+            Quaterniond q = rigid.rot;
+            return new Vec3(ChestView.between(pos.x, in.minX + reach(q, -1, 0, 0), in.maxX - reach(q, 1, 0, 0)), Math.max(pos.y, in.minY + reach(q, 0, -1, 0)),
+                    ChestView.between(pos.z, in.minZ + reach(q, 0, 0, -1), in.maxZ - reach(q, 0, 0, 1)));
         }
 
         /** Its lowest and its highest point, as it lies. */
@@ -404,10 +416,12 @@ final class Pile {
     private record Spot(Vec3 at, float yaw, @Nullable Body from, long when) {}
 
     /**
-     * Where the items of chests lay when they were closed, by world, dimension and the chest's first block; the last
+     * Where the items of chests lay when they were closed, by world, dimension and block (see {@link Layouts#join}); the last
      * closed last. Kept in a file in the game's folder: read at the first chest opened, written at every one closed.
      */
     private static final Map<String, Layouts.Saved[]> REMEMBERED = new LinkedHashMap<>();
+    /** The same of shulker boxes: they are taken elsewhere. */
+    private static Boxes boxes = new Boxes();
     private static final int REMEMBERED_MOST = 2000;
     private static boolean loaded;
 
@@ -433,6 +447,8 @@ final class Pile {
     boolean asked, answered;
     /** As the one who last had the chest open left it, by the server; null: it knows nothing. */
     private Layouts.Saved[] shared;
+    /** As it is remembered here ({@link #left}); null: not looked up yet. */
+    private Layouts.Saved[] left;
     /** The chest holds just what it held when it was closed (null: not looked at yet). */
     @Nullable private Boolean asLeft;
     /** By the chest's place: opened afresh, a chest's items fall in the same way every time. */
@@ -457,21 +473,48 @@ final class Pile {
         expected[slot] = new Spot(from.pos, from.yaw(), from, Util.getMillis());
     }
 
-    /** What one last left in the chest whose first block is {@code first}, as remembered here; null: nothing. */
+    /** What one last left in the single chest at {@code first}, as remembered here; null: nothing. */
     static Layouts.Saved[] remembered(BlockPos first) {
         return REMEMBERED.get(key(first));
     }
 
-    private static String key(ChestView view) {
-        return key(view.blocks[0]);
-    }
-
-    private static String key(BlockPos first) {
+    /** The world and the dimension the player is in. */
+    private static String here() {
         Minecraft mc = Minecraft.getInstance();
         // a world of one's own by its folder, a server by its address
         String world = mc.getSingleplayerServer() != null ? mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString()
                 : mc.getCurrentServer() != null ? mc.getCurrentServer().ip : "";
-        return world + " " + mc.level.dimension().location() + " " + first.toShortString();
+        return world + " " + Rummage.dimension(mc.level);
+    }
+
+    private static String key(BlockPos block) {
+        return here() + " " + block.toShortString();
+    }
+
+    /** How the items lay when this storage was last shut, by slot; null: a shulker box whose items the server has not told of yet, that is known by them. */
+    private Layouts.Saved[] left(ChestView view) {
+        if (left != null) return left;
+        if (view.storage == ChestView.Storage.SHULKER) {
+            List<ItemStack> items = new ArrayList<>();
+            for (int i = 0; i < bodies.length; i++) items.add(view.menu.getSlot(i).getItem());
+            if (items.stream().allMatch(ItemStack::isEmpty)) return null;
+            left = open(view, items);
+        }
+        return left != null ? left : (left = Layouts.join(view.blocks, view.perBlock, block -> REMEMBERED.get(key(block))));
+    }
+
+    /** As {@link Boxes#open}, in the world's coordinates. */
+    private static Layouts.Saved[] open(ChestView view, List<ItemStack> items) {
+        String here = here();
+        return moved(boxes.open(here, view.blocks[0], view.facing, items, (dimension, pos) -> dimension.equals(here) && Rummage.boxAt(Minecraft.getInstance().level, pos)),
+                Vec3.atLowerCornerOf(view.blocks[0]));
+    }
+
+    private static Layouts.Saved[] moved(Layouts.Saved[] saved, Vec3 by) {
+        if (saved == null) return null;
+        Layouts.Saved[] there = new Layouts.Saved[saved.length];
+        for (int i = 0; i < saved.length; i++) if (saved[i] != null) there[i] = new Layouts.Saved(saved[i].item(), saved[i].size(), saved[i].pos().add(by), saved[i].rot(), saved[i].still());
+        return there;
     }
 
     static Path file() {
@@ -481,6 +524,7 @@ final class Pile {
     /** For the demo: as after the game's restart, what is remembered is what the file has. */
     static void forget() {
         REMEMBERED.clear();
+        boxes = new Boxes();
         loaded = false;
     }
 
@@ -489,8 +533,9 @@ final class Pile {
         try {
             CompoundTag root = Mc.read(file());
             for (String key : Stacks.keys(root)) {
-                REMEMBERED.put(key, Layouts.readChest(root.getCompound(key)));
+                if (!key.equals(Layouts.BOXES)) REMEMBERED.put(key, Layouts.readChest(root.getCompound(key)));
             }
+            boxes.read(root.getList("boxes", Tag.TAG_COMPOUND));
         } catch (IOException | RuntimeException e) {
             // no file yet, or not one of ours: chests start afresh
         }
@@ -500,6 +545,7 @@ final class Pile {
     private static void save() {
         CompoundTag root = new CompoundTag();
         REMEMBERED.forEach((key, saved) -> root.put(key, Layouts.write(saved)));
+        root.put(Layouts.BOXES, boxes.write());
         Path file = file();
         Util.ioPool().execute(() -> {
             synchronized (REMEMBERED) { // one write at a time
@@ -570,7 +616,7 @@ final class Pile {
         boolean physics = Chest3DConfig.PHYSICS.get();
         flights.removeIf(f -> now >= f.start + FLIGHT_MS);
         if (!loaded) load();
-        Layouts.Saved[] saved = now - createdAt < REMEMBER_MS ? shared != null ? shared : REMEMBERED.get(key(view)) : null;
+        Layouts.Saved[] known = now - createdAt < REMEMBER_MS ? left(view) : null, saved = known != null && shared != null ? shared : known;
         if (asLeft == null) {
             // Everything as it was left: what lay at rest sleeps on. Else something may be gone from under it.
             asLeft = saved != null && saved.length == bodies.length;
@@ -581,7 +627,8 @@ final class Pile {
         }
         ItemStack carried = screen.shownCarried();
         Body gone = null;
-        List<Body> dropped = new ArrayList<>();
+        Map<Integer, Body> fresh = new LinkedHashMap<>(); // those that come in now, not where one lay or is held
+        AABB in = view.interior();
         for (int i = 0; i < bodies.length; i++) {
             ItemStack s = screen.shown(view.menu.getSlot(i));
             Body b = bodies[i];
@@ -605,7 +652,12 @@ final class Pile {
             float grown = spot == null && saved != null && i < saved.length && saved[i] != null && saved[i].item() == s.getItem() ? grown(saved[i].size(), Look.of(s).size()) : 0;
             if (grown > 0) {
                 Vec3 at = saved == shared ? saved[i].pos() : saved[i].pos().add(0, -view.sunk, 0);
-                b = new Body(s, at.add(0, (at.y - view.interior().minY) * (grown - 1), 0), saved[i].rot()); // (a heap is as much lower as its items are smaller)
+                b = new Body(s, at.add(0, (at.y - in.minY) * (grown - 1), 0), saved[i].rot()); // (a heap is as much lower as its items are smaller)
+                if (b.within(in).distanceTo(b.pos) > 0.03) { // past a wall: it lay over in the half of a double chest that is gone
+                    if (b.pos.x < in.minX || b.pos.x > in.maxX || b.pos.z < in.minZ || b.pos.z > in.maxZ) b.moveTo(view.cellCenter(i).add(0, 0.15, 0));
+                    fresh.put(i, b);
+                    continue;
+                }
                 b.rigid.asleep = physics && asLeft && grown == 1 && saved[i].still(); // as it lay: nothing moves until something comes to it
             } else if (spot != null && spot.from != null && physics && !java.util.Arrays.asList(bodies).contains(spot.from)) { // not one that lies in a slot by now
                 if (spot.from == held && !carried.isEmpty()) {
@@ -623,27 +675,29 @@ final class Pile {
                     b.rigid.wake();
                 }
             } else {
-                // Dropped in over its cell, into the lowest room there that nothing dropped in before it is in: nothing is
-                // born in another, and what finds no room on the floor comes down on what lies there. Without physics
-                // square to the chest, also when put down.
+                // Dropped in over its cell. Without physics square to the chest, also when put down.
                 Vec3 at = spot != null ? spot.at : view.cellCenter(i).add(0, 0.15, 0);
                 float yaw = spot != null && physics ? spot.yaw : physics ? random.nextFloat() * 360 : 180 - view.facing.toYRot() + (random.nextFloat() - 0.5f) * 20;
                 b = new Body(s, at, new Quaterniond().rotationY(Math.toRadians(yaw)));
-                if (spot == null && physics) {
-                    double bottom = b.bottom(), tall = b.top() - bottom + 0.01, reach = Math.hypot(b.hx(), b.hz());
-                    for (Body o : dropped) { // from the lowest up
-                        boolean over = o.pos.subtract(at).horizontalDistance() < reach + Math.hypot(o.hx(), o.hz());
-                        if (over && o.bottom() < bottom + tall && o.top() + 0.01 > bottom) bottom = o.top() + 0.01;
-                    }
-                    b.moveTo(at.add(0, bottom - b.bottom(), 0));
-                    int k = dropped.size();
-                    while (k > 0 && dropped.get(k - 1).bottom() > b.bottom()) k--;
-                    dropped.add(k, b);
-                }
+                if (spot != null && held != null) b.rigid.ignore = held.rigid; // dealt out from under the hand
+                fresh.put(i, b);
+                continue;
             }
             bodies[i] = b;
             world.add(b.rigid);
         }
+        // Once all the others are there: between the walls, into the lowest room there that nothing is in. So nothing is born in
+        // a wall or in another, and what finds no room on the floor comes down on what lies there.
+        fresh.forEach((i, b) -> {
+            if (physics) {
+                b.moveTo(b.within(in));
+                for (Rigid.Body o = world.in(b.rigid); o != null; o = world.in(b.rigid)) b.moveTo(b.pos.add(0, o.high() + 0.005 - b.bottom(), 0));
+                // (a barrel's upper wall, over one open at a side: under it, the two are pushed apart)
+                if (view.side && b.top() > in.maxY) b.moveTo(b.pos.add(0, in.maxY - b.top(), 0));
+            }
+            bodies[i] = b;
+            world.add(b.rigid);
+        });
         if (carried.isEmpty() || flying != null) {
             if (held != null) world.remove(held.rigid);
             if (gone != null) world.remove(gone.rigid);
@@ -762,10 +816,15 @@ final class Pile {
         for (int i = 0; i < bodies.length; i++) {
             if (bodies[i] != null) saved[i] = new Layouts.Saved(bodies[i].item, bodies[i].look.size(), bodies[i].pos.add(0, view.sunk, 0), new Quaterniond(bodies[i].rigid.rot), bodies[i].rigid.asleep);
         }
-        String key = key(view);
-        REMEMBERED.remove(key);
-        REMEMBERED.put(key, saved);
-        if (REMEMBERED.size() > REMEMBERED_MOST) REMEMBERED.remove(REMEMBERED.keySet().iterator().next());
+        if (view.storage == ChestView.Storage.SHULKER) {
+            if (left == null) open(view, List.of()); // it was empty: not one of those that were there before
+            boxes.keep(here(), view.blocks[0], view.facing, moved(saved, Vec3.atLowerCornerOf(view.blocks[0]).scale(-1)));
+        } else for (int b = 0; b < view.blocks.length; b++) {
+            String key = key(view.blocks[b]);
+            REMEMBERED.remove(key);
+            REMEMBERED.put(key, Layouts.part(saved, b, view.perBlock));
+            if (REMEMBERED.size() > REMEMBERED_MOST) REMEMBERED.remove(REMEMBERED.keySet().iterator().next());
+        }
         save();
     }
 

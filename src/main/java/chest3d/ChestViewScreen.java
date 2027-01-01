@@ -30,8 +30,6 @@ final class ChestViewScreen extends VanillaScreen {
     private static final int SLOT = 18, PAD = 5, GAP = 4, MARGIN = 4;
     static final int PANEL_W = 9 * SLOT + 2 * PAD, PANEL_SHUT = SLOT + 2 * PAD;
     private static final int PANEL_OPEN = 4 * SLOT + GAP + 2 * PAD;
-    /** Dragging a stack over the floor deals it out to one more slot every so far (blocks). */
-    private static final double SPREAD_STEP = 0.08;
 
     private final ChestView view;
     /** The game's own screen of the menu, which this one came up in place of: {@link Chest3D#PLAIN}. */
@@ -41,7 +39,7 @@ final class ChestViewScreen extends VanillaScreen {
     private float drawer;
     private long lastFrame = Util.getMillis();
     private boolean pickedThisPress;
-    /** Where on the floor the drag in progress last took a slot in. */
+    /** Where the last item lies that the drag in progress has dealt out. */
     private Vec3 lastSpread;
     /** The last click that took an item out of the chest: its slot, when, where on the screen. For the double click. */
     private int pickedSlot;
@@ -364,15 +362,16 @@ final class ChestViewScreen extends VanillaScreen {
         ChestView.Target t = overPanel(mouseX, mouseY) || menu.getCarried().isEmpty() ? ChestView.Target.NONE
                 : view.target(mouseX, mouseY, width, height, true);
         boolean floor = takes(t);
-        // The floor gives the nearest empty slot, and the item put down may be pushed from under the mouse at once:
-        // without a step every mouse event would take one more slot in.
-        if (floor && lastSpread != null && t.point().distanceTo(lastSpread) < SPREAD_STEP) p = new double[]{leftPos + 1, topPos + 1};
         // The first slot of a drag takes the item as it is held, where it is held: a click with a shake of the mouse is a
         // drag over one slot, and the item put down so lay flat under the mouse all at once.
-        else if (floor) view.expectDrop(t.slot(), taken() == 0 && view.pile.held != null && !view.pile.parked ? null : t.point().add(0, 0.06, 0));
+        boolean asHeld = taken() == 0 && view.pile.held != null && !view.pile.parked;
+        Vec3 at = !floor ? null : asHeld ? view.pile.held.pos : view.dealt(t.point());
+        // The mouse gives a place every few pixels, each with a slot free: the next is dealt out where it has room beside the last.
+        if (floor && lastSpread != null && !view.apart(lastSpread, at)) p = new double[]{leftPos + 1, topPos + 1};
+        else if (floor) view.expectDrop(t.slot(), asHeld ? null : at.add(0, 0.06, 0));
         int before = taken();
         boolean handled = super.mouseDragged(p[0], p[1], button, dragX, dragY);
-        if (floor && taken() > before) lastSpread = t.point();
+        if (floor && taken() > before) lastSpread = at;
         return handled;
     }
 
