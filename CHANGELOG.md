@@ -22,6 +22,7 @@
 - The key hints have the Latin letters also while the keyboard is in another layout.
 - The keys' names in Controls are short now: they ran under the buttons.
 - All keys can be changed in Controls, the search's too, and Ctrl is no longer a must: set your own key for the search or the sorting, and it works by itself. (A key you had set for the sorting is to be set once more.)
+- Fixed: with yyz's backpack installed every chest, barrel and shulker box opened in the plain screen only. So with any mod that puts slots of its own into a chest's menu.
 
 ## 1.3.1
 

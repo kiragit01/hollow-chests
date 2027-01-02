@@ -281,7 +281,7 @@ public final class ChestView {
     static ChestView create(ClientLevel level, BlockPos pos, AbstractContainerMenu menu, Vec3 eye) {
         ChestView view = of(level, pos, Direction.fromYRot(Math.toDegrees(Math.atan2(pos.getX() + 0.5 - eye.x, eye.z - pos.getZ() - 0.5))), menu, null);
         // shortcut: only vanilla sizes, a modded size gets the plain GUI; lay out other grids when such chests matter.
-        if (view == null || menu.slots.size() - 36 != view.slots) return null;
+        if (view == null || Rummage.slots(menu) != view.slots) return null;
         if (view.findViewpoint(level, eye)) return view;
         if (view.storage != Storage.BARREL || !Chest3DConfig.LOOK_IN.get()) return null;
         // a barrel not to be looked into there: at another side the player is on, the one most faced first, the top last

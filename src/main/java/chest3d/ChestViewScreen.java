@@ -66,10 +66,10 @@ final class ChestViewScreen extends VanillaScreen {
 
     /** {@code menu}: the storage's slots first, then the player's 27 and the hotbar's 9, as the vanilla chest and shulker box menus are. */
     ChestViewScreen(AbstractContainerMenu menu, Inventory inventory, Component title, ChestView view, Screen plain) {
-        super(menu, inventory, title, 114 + (menu.slots.size() - 36) / 9 * 18); // the vanilla box, for its "clicked outside" test
+        super(menu, inventory, title, 114 + Rummage.slots(menu) / 9 * 18); // the vanilla box, for its "clicked outside" test
         this.view = view;
         this.plain = plain;
-        this.chestSlots = menu.slots.size() - 36;
+        this.chestSlots = Rummage.slots(menu);
     }
 
     @Override
@@ -111,7 +111,7 @@ final class ChestViewScreen extends VanillaScreen {
     }
 
     private double[] remap(double mouseX, double mouseY) {
-        for (int i = chestSlots; i < menu.slots.size(); i++) {
+        for (int i = chestSlots; i < chestSlots + 36; i++) {
             int[] b = slotBox(i);
             if (b[1] >= panelTop() && mouseX >= b[0] && mouseX < b[0] + SLOT && mouseY >= b[1] && mouseY < b[1] + SLOT) return hidden(i);
         }
@@ -495,7 +495,7 @@ final class ChestViewScreen extends VanillaScreen {
         graphics.renderOutline(x, top, PANEL_W, bottom - top, 0x30FFFFFF);
         graphics.enableScissor(x, top + 1, x + PANEL_W, bottom);
         previewed = 0;
-        for (int i = chestSlots; i < menu.slots.size(); i++) {
+        for (int i = chestSlots; i < chestSlots + 36; i++) {
             int[] b = slotBox(i);
             graphics.fill(b[0] + 1, b[1] + 1, b[0] + SLOT - 1, b[1] + SLOT - 1, 0x22FFFFFF);
             ItemStack s = shown(menu.getSlot(i));
