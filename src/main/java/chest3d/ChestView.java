@@ -265,7 +265,7 @@ public final class ChestView {
     static ChestView create(ClientLevel level, BlockPos pos, AbstractContainerMenu menu, Vec3 eye) {
         ChestView view = of(level, pos, Direction.fromYRot(Math.toDegrees(Math.atan2(pos.getX() + 0.5 - eye.x, eye.z - pos.getZ() - 0.5))), menu);
         // shortcut: only vanilla sizes, a modded size gets the plain GUI; lay out other grids when such chests matter.
-        return view != null && menu.slots.size() - 36 == view.slots && view.findViewpoint(level, eye) ? view : null;
+        return view != null && Rummage.slots(menu) == view.slots && view.findViewpoint(level, eye) ? view : null;
     }
 
     /** The storage block at {@code pos} as a view with no viewpoint yet, or null: not one shown this way. {@code toPlayer}: the side it is used from. */

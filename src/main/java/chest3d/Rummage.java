@@ -11,6 +11,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.PlayerEnderChestContainer;
@@ -128,7 +129,7 @@ public final class Rummage {
             if (!of) return;
             // an ender chest's insides are its owner's alone: the others see the hand and what it holds, not even which slots are taken
             boolean own = menu.getSlot(0).container instanceof PlayerEnderChestContainer;
-            int slots = own ? 0 : Math.min(MOST, menu.slots.size() - 36);
+            int slots = own ? 0 : Math.min(MOST, slots(menu));
             LayoutData kept = LayoutData.of(player.serverLevel());
             if (r.ask) {
                 if (!own) kept.layouts.tell(r.pos, places, stacks);
@@ -157,13 +158,20 @@ public final class Rummage {
         }
     }
 
+    /** How many slots of {@code menu} are its storage's: the first ones, before the player's own 36. Another mod may have put more after those (yyz's backpack: 256). */
+    static int slots(AbstractContainerMenu menu) {
+        int first = 0;
+        while (first < menu.slots.size() && !(menu.getSlot(first).container instanceof Inventory)) first++;
+        return Math.min(first, menu.slots.size() - 36);
+    }
+
     /** Whether the menu is of the storage block at {@code pos}, and not of something else shown as a chest (another's inventory, a server's own menu). */
     private static boolean isOf(AbstractContainerMenu menu, ServerPlayer player, BlockPos pos) {
         if (menu.slots.isEmpty() || !menu.stillValid(player)) return false;
         BlockEntity block = player.level().getBlockEntity(pos);
         Container container = menu.getSlot(0).container;
         // another mod's menu (Iron Chests') only of its block's own container, its slots first
-        if (!(menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu)) return block instanceof Container own && container == own && menu.slots.size() - 36 == own.getContainerSize();
+        if (!(menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu)) return block instanceof Container own && container == own && slots(menu) == own.getContainerSize();
         return block != null && (container == block || container instanceof CompoundContainer both && block instanceof Container half && both.contains(half)
                 || container instanceof PlayerEnderChestContainer ender && block instanceof EnderChestBlockEntity chest && ender.isActiveChest(chest));
     }

@@ -249,6 +249,7 @@ final class Demo {
         stackTest();
         drawerTest();
         turnTest();
+        if (Platform.isLoaded("yyzsbackpack")) yyzTest();
         plainKeysTest();
         hintsTest();
         ownKeyTest();
@@ -1396,6 +1397,39 @@ final class Demo {
         closeChest();
     }
 
+    /** With yyz's backpack there (its jar put into run-demo/mods by hand) and a pack on the player: in the world, to the chest's own screen with the pack beside it, and back; an item out at a click. */
+    private static void yyzTest() {
+        cmd("item replace entity @p inventory.0 with yyzsbackpack:netherite_backpack");
+        open("0.5 -60 2.5 180 40", SINGLE);
+        wait(25);
+        plan.add(() -> check(Minecraft.getInstance().screen instanceof ChestViewScreen, "yyz's backpack: the chest opens in the world"));
+        shot("1_yyz");
+        plan.add(() -> McDemo.press(Platform.keyOf(Chest3D.PLAIN).getValue()));
+        wait(25);
+        plan.add(() -> check(Minecraft.getInstance().screen instanceof ContainerScreen, "yyz's backpack: the key goes on to the chest's own screen"));
+        shot("1_yyz_plain");
+        plan.add(() -> McDemo.press(Platform.keyOf(Chest3D.PLAIN).getValue()));
+        wait(25);
+        int[] from = {-1, 0};
+        plan.add(() -> {
+            if (!(Minecraft.getInstance().screen instanceof ChestViewScreen screen)) {
+                fail("yyz's backpack: back in the world");
+                return;
+            }
+            for (int i = 26; i >= 0; i--) if (!screen.getMenu().getSlot(i).getItem().isEmpty()) from[0] = i;
+            ItemStack taken = screen.getMenu().getSlot(from[0]).getItem().copy();
+            java.util.function.IntSupplier owned = () -> screen.getMenu().slots.subList(27, screen.getMenu().slots.size()).stream().map(net.minecraft.world.inventory.Slot::getItem)
+                    .filter(s -> Stacks.same(s, taken)).mapToInt(ItemStack::getCount).sum();
+            from[1] = owned.getAsInt();
+            screen.clicked(screen.getMenu().getSlot(from[0]), from[0], 0, net.minecraft.world.inventory.ClickType.QUICK_MOVE);
+            check(screen.getMenu().getSlot(from[0]).getItem().isEmpty() && owned.getAsInt() == from[1] + taken.getCount(), "yyz's backpack: a stack sent off is the player's (" + taken + ")");
+        });
+        wait(10);
+        shot("1_yyz_back");
+        closeChest();
+        cmd("clear @p yyzsbackpack:netherite_backpack");
+    }
+
     /** The keys for the plain GUI: one in the open chest, one held while it is opened, in place of sneaking then. */
     private static void plainKeysTest() {
         String at = "0.5 -60 2.5 180 40";
@@ -1411,6 +1445,10 @@ final class Demo {
             for (int i = 26; i >= 0; i--) if (!screen.getMenu().getSlot(i).getItem().isEmpty()) from[0] = i;
             screen.clicked(screen.getMenu().getSlot(from[0]), from[0], 0, net.minecraft.world.inventory.ClickType.PICKUP);
             taken[0] = screen.getMenu().getCarried().copy();
+            net.minecraft.world.entity.player.Inventory inventory = Minecraft.getInstance().player.getInventory();
+            check(Rummage.slots(new net.minecraft.world.inventory.ChestMenu(net.minecraft.world.inventory.MenuType.GENERIC_9x6, 0, inventory, new net.minecraft.world.SimpleContainer(54), 6) {{
+                addSlot(new net.minecraft.world.inventory.Slot(inventory, 0, -1000, -1000));
+            }}) == 54, "slots: what another mod puts after the player's own is not the chest's");
             screen.keyPressed(Platform.keyOf(Chest3D.PLAIN).getValue(), 0, 0);
         });
         wait(5);
