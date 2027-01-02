@@ -888,8 +888,10 @@ public final class ChestView {
     }
 
     private boolean inSight(ClientLevel level, Vec3 cam, List<Vec3> targets, List<AABB> lids) {
-        // out before the opening: over the rim, or in front of a box open there
-        if ((side ? v(0, cam) <= 0.55 : cam.y <= blocks[0].getY() + rim + 0.05) || !level.noCollision(new AABB(cam, cam).inflate(0.15))) return false;
+        AABB room = new AABB(cam, cam).inflate(0.15);
+        // out before the opening: over the rim, or in front of a box open there; and clear of a shulker box as it will be, half as high again once it is open
+        if ((side ? v(0, cam) <= 0.55 : cam.y <= blocks[0].getY() + rim + 0.05) || !level.noCollision(room)
+                || storage == Storage.SHULKER && new AABB(blocks[0]).expandTowards(0, 0.5, 0).intersects(room)) return false;
         for (Vec3 t : targets) if (!sees(level, cam, t, lids)) return false;
         return true;
     }

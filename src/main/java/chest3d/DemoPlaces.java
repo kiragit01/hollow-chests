@@ -37,7 +37,18 @@ final class DemoPlaces {
         deal("deal_ones", 215, "chest[facing=south]", Items.OAK_LOG, 1);
         boxMoved("box_moved", 225);
         boxMouse(230);
+        late("late_chest", 340, "chest[facing=south]");
+        late("late_box", 345, "pink_shulker_box[facing=up]");
+        heaps("heaps", 350, "chest[facing=south]");
+        heaps("heaps_barrel", 360, "barrel[facing=south]");
+        alone(true);
+        heaps("heaps_alone", 355, "pink_shulker_box[facing=up]");
+        alone(false);
+        rim("rim_chest", 365, "chest[facing=south]");
+        rim("rim_box", 370, "pink_shulker_box[facing=up]");
+        swords("swords", 375);
         corners(235);
+        rows(275);
         punchy(270);
     }
 
@@ -58,15 +69,17 @@ final class DemoPlaces {
         return Math.max(Math.max(Math.max(x0, x1), Math.max(z0, z1)), in.minY - b.bottom());
     }
 
+    private static double past(ChestView view) {
+        double out = 0;
+        for (Pile.Body b : view.pile.bodies) if (b != null) out = Math.max(out, past(view, b));
+        return out;
+    }
+
     /** All there, between the walls and not in each other. */
     private static void inside(ChestView view, int count, String what) {
         int lie = 0;
-        double out = 0, into = Demo.deepest(view.pile);
-        for (Pile.Body b : view.pile.bodies) {
-            if (b == null) continue;
-            lie++;
-            out = Math.max(out, past(view, b));
-        }
+        double into = Demo.deepest(view.pile), out = past(view);
+        for (Pile.Body b : view.pile.bodies) if (b != null) lie++;
         Demo.check(lie == count && out < 0.03 && into < 0.01, what + ": " + lie + " items (of " + count + "), " + Math.round(out * 1000) + " mm past a wall at most, "
                 + Math.round(into * 1000) + " mm into each other");
     }
@@ -125,6 +138,61 @@ final class DemoPlaces {
                 Chest3D.LOGGER.info("[demo] {}: the camera {}, {} down, {} wide", kind[0], off(view, view.camPos), view.pitchNow(), view.fovNow());
                 Demo.check(slots >= view.slots - 2 && (edge >= all - 1 || view.slots > 27), kind[0] + ": " + slots + " of " + view.slots + " slots seen, " + edge + " of " + all + " points of its edge");
             });
+            Demo.closeChest();
+        }
+    }
+
+    // ---- one of many that stand side by side
+
+    /** One of a row, come to from the row's end or its side: the camera finds its place at once, and does not go to another once the storage is open. */
+    private static void rows(int x) {
+        String box = "pink_shulker_box[facing=up]", chest = "chest[facing=south]", east = "chest[facing=east]", barrel = "barrel[facing=up]";
+        String along = "0,1 0,-1 0,-2", all = "0,1 0,-1 1,0 -1,0 1,1 1,-1 -1,1 -1,-1";
+        String[][] kinds = { // the storage, where the player stands from its middle on, and where he looks, the others like it beside it
+                {"row_boxes_end", box, "-0.1 1 2.1 180 37", along},
+                {"row_boxes_end_low", box, "-0.1 0 2.3 180 20", along},
+                {"row_boxes_on", box, "0.1 1 1 180 60", along},
+                {"row_boxes_aside", box, "1.1 0 2.1 155 25", along},
+                {"row_boxes_side", box, "2 0 0.1 90 30", along},
+                {"row_boxes_all", box, "-0.1 1 2.1 180 37", all},
+                {"row_boxes_pair", box, "-0.1 0 1.9 180 30", "1,0"},
+                {"row_chests_end", chest, "-0.1 1 2.1 180 37", along},
+                {"row_chests_east", east, "-0.1 1 2.1 180 37", along},
+                {"row_chests_all", chest, "-0.1 1 2.1 180 37", all},
+                {"row_barrels_end", barrel, "-0.1 1 2.1 180 37", along},
+                {"row_barrels_all", barrel, "-0.1 1 2.1 180 37", all}};
+        for (String[] kind : kinds) {
+            int at = x;
+            x += 5;
+            if (!Demo.wanted(kind[0])) continue;
+            BlockPos block = Demo.storage(at, kind[1], SOME);
+            for (String other : kind[3].split(" ")) Demo.cmd("setblock " + (at + Integer.parseInt(other.split(",")[0])) + " -60 " + (-8 + Integer.parseInt(other.split(",")[1])) + " " + kind[1]);
+            String[] to = kind[2].split(" ");
+            String tp = (at + 0.5 + Double.parseDouble(to[0])) + " " + (-60 + Integer.parseInt(to[1])) + " " + (-7.5 + Double.parseDouble(to[2])) + " " + to[3] + " " + to[4];
+            if (to[1].equals("1") && Double.parseDouble(to[2]) > 1.5) Demo.cmd("setblock " + at + " -60 -6 grass_block");
+            Demo.cmd("tp @p " + tp);
+            Demo.wait(20);
+            Demo.shot(kind[0] + "_outside");
+            int[] anew = {0};
+            Vec3[] first = {null};
+            plan(() -> anew[0] = Chest3D.anew);
+            plan(() -> Minecraft.getInstance().gameMode.useItemOn(Minecraft.getInstance().player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(block), Direction.UP, block, false)));
+            for (int k = 0; k < 30; k++) plan(() -> {
+                if (screen() == null) return;
+                ChestView view = screen().view();
+                net.minecraft.client.multiplayer.ClientLevel level = Minecraft.getInstance().level;
+                if (first[0] == null) first[0] = view.camPos;
+                AABB cam = new AABB(view.camPos, view.camPos).inflate(0.15);
+                Chest3D.LOGGER.info("[demo] {}: the camera {}, {} about, {} down; anew {}, in its way {}, in a block {}, the block {} high", kind[0], off(view, view.camPos), Math.round(view.yaw), Math.round(view.pitch),
+                        Chest3D.anew - anew[0], view.blocked(level), !level.noCollision(cam), level.getBlockState(block).getCollisionShape(level, block).max(Direction.Axis.Y));
+            });
+            Demo.wait(30);
+            Demo.plan.add(() -> Demo.pointAtGui(4, 4));
+            Demo.wait(20);
+            Demo.shot(kind[0]);
+            plan(() -> Demo.check(screen() != null && Chest3D.anew == anew[0] && screen().view().camPos.equals(first[0]), kind[0] + ": "
+                    + (screen() == null ? "shown in " + Minecraft.getInstance().screen : "the camera at its place from the first, gone to another " + (Chest3D.anew - anew[0]) + " times: first " + off(screen().view(), first[0])
+                    + ", now " + off(screen().view(), screen().view().camPos))));
             Demo.closeChest();
         }
     }
@@ -356,12 +424,19 @@ final class DemoPlaces {
         boxOpened(name + "_back", a, lay, lay, false);
         // opened from the east, where it has come to: as it was seen from the south
         boxTaken(a, b);
-        plan0(() -> lay[0] = java.util.Arrays.stream(lay[0]).map(p -> p == null ? null : new Vec3(p.z, p.y, 1 - p.x)).toArray(Vec3[]::new));
+        turned(lay, true);
         east = true;
         boxOpened(name + "_turned", b, lay, lay, false);
         east = false;
+        // put down at the very place it was broken at: as it was seen last there too; and then it stands, and its items lie as they lie, from whichever side it is opened
+        boxTaken(b, b);
+        turned(lay, false);
+        boxOpened(name + "_same_place", b, lay, lay, false);
+        east = true;
+        boxOpened(name + "_stands", b, lay, lay, false);
+        east = false;
         boxTaken(b, a);
-        plan0(() -> lay[0] = java.util.Arrays.stream(lay[0]).map(p -> p == null ? null : new Vec3(1 - p.z, p.y, p.x)).toArray(Vec3[]::new));
+        turned(lay, false);
         boxOpened(name + "_turned_back", a, lay, lay, false);
         // another with the same in it, beside it: it is not this one's way it goes by, nor this one by the other's
         String same = "setblock " + b.getX() + " -60 -8 pink_shulker_box[facing=up]" + Demo.items(0, 1, SOME);
@@ -370,6 +445,15 @@ final class DemoPlaces {
         boxOpened(name + "_twin", b, null, twin, true);
         boxOpened(name + "_still", a, lay, lay, false);
         boxOpened(name + "_twin_still", b, twin, twin, false);
+        // this one gone for good, the other put down in its place: that goes by its own way
+        Demo.cmd("setblock " + a.getX() + " -60 -8 air");
+        boxTaken(b, a);
+        boxOpened(name + "_twin_in_its_place", a, twin, twin, false);
+    }
+
+    /** What lay so seen from the south, lying so seen from the east ({@code east}), or the other way about. */
+    private static void turned(Vec3[][] lay, boolean east) {
+        Demo.plan.add(() -> lay[0] = java.util.Arrays.stream(lay[0]).map(p -> p == null ? null : east ? new Vec3(p.z, p.y, 1 - p.x) : new Vec3(1 - p.z, p.y, p.x)).toArray(Vec3[]::new));
     }
 
     /** Opens the box: its items as they lay from its block's corner ({@code was}; null: not known); {@code anew}: then laid out otherwise. What they lie like goes to {@code now}. */
@@ -387,14 +471,7 @@ final class DemoPlaces {
             for (int i = 0; i < there.length; i++) if (was[0][i] != null) there[i] = was[0][i].add(corner);
             asTheyLay(view, there, name, 0);
         });
-        if (anew) plan(() -> {
-            Pile pile = screen().view().pile;
-            List<Vec3> places = new ArrayList<>();
-            for (Pile.Body b : pile.bodies) if (b != null) places.add(b.pos);
-            java.util.Collections.rotate(places, 5);
-            for (Pile.Body b : pile.bodies) if (b != null) b.moveTo(places.remove(0).add(0, 0.25, 0));
-            pile.world.wakeAll();
-        });
+        if (anew) plan(() -> tossed(5));
         Demo.wait(30);
         Demo.sleep();
         plan(() -> {
@@ -404,12 +481,139 @@ final class DemoPlaces {
         Demo.closeChest();
     }
 
+    /** The items come down in a heap, each where the one {@code by} places on lay. */
+    private static void tossed(int by) {
+        Pile pile = screen().view().pile;
+        List<Vec3> places = new ArrayList<>();
+        for (Pile.Body b : pile.bodies) if (b != null) places.add(b.pos);
+        java.util.Collections.rotate(places, by);
+        for (Pile.Body b : pile.bodies) if (b != null) b.moveTo(places.remove(0).add(0, 0.25, 0));
+        pile.world.wakeAll();
+    }
+
+    /** A heap shut in and opened again, and that ten times with a heap of its own: nothing in it has moved. */
+    private static void heaps(String name, int x, String block) {
+        if (!Demo.wanted(name)) return;
+        BlockPos at = Demo.storage(x, block, SOME);
+        Vec3[][] lay = {null};
+        for (int k = 0; k <= 10; k++) {
+            int n = k;
+            Demo.open((x + 0.5) + " -60 -5.5 180 40", at);
+            Demo.wait(8);
+            plan(() -> awake(name + "_" + n + " opened"));
+            Demo.wait(4);
+            Demo.sleep();
+            plan(() -> {
+                if (lay[0] != null) asTheyLay(screen().view(), lay[0], name + "_" + n, 0);
+                tossed(1 + n % 6);
+            });
+            Demo.wait(10);
+            Demo.sleep();
+            plan(() -> {
+                lay[0] = Demo.places(screen().view());
+                Demo.check(past(screen().view()) < 0.03, name + "_" + n + ": tossed, " + Math.round(past(screen().view()) * 1000) + " mm past a wall at most");
+                awake(name + "_" + n + " before it is shut");
+            });
+            Demo.closeChest();
+        }
+    }
+
+    /** Put down on a heap as high as the walls, beside one of them: it comes to lie in the chest, not half over the wall. */
+    private static void rim(String name, int x, String block) {
+        if (!Demo.wanted(name)) return;
+        Object[] heap = new Object[54];
+        for (int i = 0; i < 54; i += 2) {
+            heap[i] = i < 52 ? Items.COBBLESTONE : Items.IRON_SWORD;
+            heap[i + 1] = i < 52 ? 64 : 1;
+        }
+        BlockPos at = Demo.storage(x, block, heap);
+        Demo.open((x + 0.5) + " -60 -5.5 180 40", at);
+        Demo.wait(40);
+        Demo.sleep();
+        Demo.shot(name);
+        double wall = 0.5 - 1 / 16.0 - 0.02;
+        double[][] points = {{0, -wall}, {wall, 0}, {-wall, 0.1}, {0.1, wall}, {0.25, -wall}, {-wall, -0.25}, {wall, 0.25}, {-0.3, wall}};
+        for (int k = 0; k < points.length; k++) {
+            double[] p = points[k];
+            int n = k;
+            double[] gui = new double[2];
+            Runnable aim = () -> {
+                ChestView view = screen().view();
+                for (double in = 1; in > 0; in -= 0.05) { // as near the wall as the mouse is in the chest yet
+                    double[] g = view.toGui(view.at(at, p[0] * in, p[1] * in, view.interior().maxY - at.getY() + 0.03), screen().width, screen().height);
+                    gui[0] = g[0];
+                    gui[1] = g[1];
+                    ChestView.Kind kind = view.target(g[0], g[1], screen().width, screen().height, true).kind();
+                    if (kind == ChestView.Kind.ONTO || kind == ChestView.Kind.FLOOR) break;
+                }
+                Demo.pointAtGui(gui[0], gui[1]);
+            };
+            plan(() -> Demo.take(screen(), Items.IRON_SWORD));
+            Demo.wait(10);
+            plan(aim);
+            Demo.wait(15);
+            Demo.shot(name + "_" + n + "_held");
+            plan(() -> {
+                aim.run(); // the heap gives way under the hand
+                Chest3D.LOGGER.info("[demo] {}_{}: a click on {}, {} mm past a wall", name, n, screen().view().target(gui[0], gui[1], screen().width, screen().height, true).kind(),
+                        Math.round(past(screen().view(), screen().view().pile.held) * 1000));
+                screen().mouseClicked(gui[0], gui[1], 0);
+                screen().mouseReleased(gui[0], gui[1], 0);
+            });
+            Demo.wait(20);
+            Demo.sleep();
+            Demo.shot(name + "_" + n);
+            plan(() -> {
+                Demo.check(screen().getMenu().getCarried().isEmpty(), name + "_" + n + ": put down");
+                inside(screen().view(), 27, name + "_" + n);
+            });
+        }
+        Demo.closeChest();
+    }
+
+    /** Swords stood against the walls, as a player had left them: opened again and again they stay as they are. */
+    private static void swords(String name, int x) {
+        if (!Demo.wanted(name)) return;
+        double[][] poses = {{0.8671, 0.2839, 0.2418, 0.4815, -0.4423, 0.3088, 0.6907}, {0.8494, 0.2755, 0.3587, 0.3261, -0.5912, 0.3873, 0.6278},
+                {0.4709, 0.2721, 0.1516, 0.4856, -0.2228, 0.0561, 0.8435}, {0.4664, 0.2720, 0.1693, 0.4624, -0.0420, 0.1534, 0.8723}};
+        BlockPos box = Demo.storage(x, "pink_shulker_box[facing=up]", new Object[]{Items.DIAMOND_SWORD, 1, Items.DIAMOND_SWORD, 1, Items.DIAMOND_SWORD, 1, Items.DIAMOND_SWORD, 1});
+        Vec3[][] lay = {null};
+        for (int k = 0; k < 4; k++) {
+            int n = k;
+            Demo.open((x + 0.5) + " -60 -5.5 180 40", box);
+            Demo.wait(12);
+            Demo.sleep();
+            plan(() -> {
+                Pile pile = screen().view().pile;
+                if (lay[0] != null) asTheyLay(screen().view(), lay[0], name + "_" + n, 0);
+                else for (int i = 0; i < poses.length; i++) {
+                    double[] p = poses[i];
+                    pile.bodies[i].rigid.rot.set(p[3], p[4], p[5], p[6]).normalize();
+                    pile.bodies[i].moveTo(Vec3.atLowerCornerOf(box).add(p[0], p[1], p[2]));
+                    pile.world.wakeAll();
+                }
+            });
+            Demo.wait(10);
+            Demo.sleep();
+            Demo.shot(name + "_" + n);
+            plan(() -> {
+                lay[0] = Demo.places(screen().view());
+                Demo.check(past(screen().view()) < 0.03, name + "_" + n + ": " + Math.round(past(screen().view()) * 1000) + " mm past a wall at most");
+            });
+            Demo.closeChest();
+        }
+    }
+
+    /** Into the log: what of it is not at rest. */
+    private static void awake(String when) {
+        ChestView view = screen() == null ? null : screen().view();
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; view != null && i < view.slots; i++) if (view.pile.bodies[i] != null && !view.pile.bodies[i].rigid.asleep) s.append(' ').append(i).append(':').append(view.pile.bodies[i].item);
+        Chest3D.LOGGER.info("[demo] {}: as it was left {}, awake{}", when, view == null ? "-" : view.pile.asLeft, s);
+    }
+
     /** The boxes are opened from the east, not from the south. */
     private static boolean east;
-
-    private static void plan0(Runnable r) {
-        Demo.plan.add(r);
-    }
 
     /** As a player does it: broken, picked up, put down. */
     private static void boxTaken(BlockPos from, BlockPos to) {
@@ -431,6 +635,39 @@ final class DemoPlaces {
         });
         Demo.wait(10);
         Demo.cmd("clear @p");
+    }
+
+    // ---- what is in it heard of late
+
+    /** The screen opens, and the server's word of what is in the storage comes a frame after it: the items lie still there, as they were left, and none falls over. */
+    private static void late(String name, int x, String block) {
+        if (!Demo.wanted(name)) return;
+        BlockPos at = Demo.storage(x, block, SOME);
+        for (int k = 0; k < 2; k++) {
+            Demo.open((x + 0.5) + " -60 -5.5 180 40", at);
+            Demo.wait(30);
+            Demo.sleep();
+            if (k == 0) Demo.closeChest();
+        }
+        plan(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            ChestViewScreen open = screen();
+            List<ItemStack> items = new ArrayList<>();
+            open.getMenu().slots.forEach(s -> items.add(s.getItem().copy()));
+            Vec3[] was = Demo.places(open.view());
+            open.getMenu().initializeContents(0, java.util.Collections.nCopies(items.size(), ItemStack.EMPTY), ItemStack.EMPTY); // as it is before that word
+            ChestView view = ChestView.create(mc.level, at, open.getMenu(), mc.player.getEyePosition());
+            ChestViewScreen screen = new ChestViewScreen(open.getMenu(), mc.player.getInventory(), open.getTitle(), view, null);
+            view.pile.asked = view.pile.answered = true;
+            view.pile.sync(view, screen);
+            open.getMenu().initializeContents(1, items, ItemStack.EMPTY);
+            view.pile.sync(view, screen);
+            int still = 0;
+            for (Pile.Body b : view.pile.bodies) if (b != null && b.rigid.asleep) still++;
+            Demo.check(still == 13, name + ": " + still + " of 13 items lie still");
+            asTheyLay(view, was, name, 0);
+        });
+        Demo.closeChest();
     }
 
     // ---- the mouse over a shulker box

@@ -137,6 +137,7 @@ final class Demo {
 
     private static void build() {
         plan.add(Demo::defaultSizes); // not what an earlier run left in the config file
+        near(0);
         wait(60); // chunks and lighting
         for (String rule : McDemo.CALM) cmd(rule);
         cmd("time set noon");
@@ -1562,6 +1563,7 @@ final class Demo {
 
     /** A chest or barrel (two chests) with these items in each, nothing around it. */
     static BlockPos storage(int x, String blocks, Object[] items) {
+        near(x);
         cmd("fill " + (x - 1) + " -60 -10 " + (x + 2) + " -57 -5 air");
         wait(5);
         cmd("setblock " + x + " -60 -8 " + blocks + items(0, 1, items));
@@ -2598,15 +2600,26 @@ final class Demo {
     }
 
     static void cmd(String command) {
-        plan.add(() -> {
-            MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
-            if (server == null) { // on a server, as its operator
-                Minecraft.getInstance().player.connection.sendCommand(command);
-                return;
-            }
-            server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
-        });
+        plan.add(() -> send(command));
         wait(2);
+    }
+
+    private static void send(String command) {
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (server == null) { // on a server, as its operator
+            Minecraft.getInstance().player.connection.sendCommand(command);
+            return;
+        }
+        server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
+    }
+
+    /** The player goes there, if an earlier run has left them far away: nothing can be built where the level is not loaded. */
+    private static void near(int x) {
+        plan.add(() -> {
+            if (Math.abs(Minecraft.getInstance().player.getX() - x) < 64) return;
+            send("tp @p " + (x + 0.5) + " -60 2.5 180 40");
+            wait = 40;
+        });
     }
 
     /** A screenshot; "s_" before the name under a shader mod, so that a run with shaders keeps the plain run's shots. */

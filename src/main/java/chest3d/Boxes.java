@@ -1,10 +1,11 @@
 package chest3d;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.BiPredicate;
+import java.util.function.BiFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.ListTag;
@@ -19,21 +20,42 @@ import org.joml.Vector3d;
 /**
  * Both sides: how the items of shulker boxes lie. A box is broken and put down elsewhere with what is in it, and nothing else
  * of it comes along (the game's loot tables): there it is known again by its items.
- * shortcut: of two boxes with the same items in the same slots, both carried about, one may get the other's layout; mark the
- * boxes themselves if that is ever seen.
+ * shortcut: of two boxes with the same items in the same slots, both carried about, the first one put down gets the layout of the
+ * one laid out last; mark the boxes themselves if that is ever seen.
  */
 final class Boxes {
     /**
      * A box where it stands, or stood last. {@code dimension}: its name, on a client after its world's and a space. The items
-     * from its block's corner; {@code front}: the side it was last looked into from.
+     * from its block's corner; {@code front}: the side it was last looked into from; {@code as}: what it was there then, null: not known
+     * (before the game's start).
      */
-    private record Box(String dimension, BlockPos pos, Direction front, Layouts.Saved[] items) {
+    private record Box(String dimension, BlockPos pos, Direction front, Layouts.Saved[] items, Standing as) {
         private boolean at(String dimension, BlockPos pos) {
             return this.dimension.equals(dimension) && this.pos.equals(pos);
         }
 
         private String world() {
             return dimension.substring(0, dimension.lastIndexOf(' ') + 1);
+        }
+
+        /** Whether it may stand there still; {@code now}: what box does, null: none is known to. */
+        private boolean stands(Standing now) {
+            return now != null && (as == null || as.chunk.get() != now.chunk.get() || stood(now));
+        }
+
+        /** Whether it is known to have stood there all the time. */
+        private boolean stood(Standing now) {
+            return as != null && now != null && as.block.get() == now.block.get();
+        }
+    }
+
+    /**
+     * A box that stands somewhere: its block entity, and the chunk that is in. Another block entity in the same chunk: another box, or the same
+     * one broken and put down there again. Another chunk: it was unloaded meanwhile, and all in it is made anew; it may well be the same box.
+     */
+    record Standing(WeakReference<Object> chunk, WeakReference<Object> block) {
+        Standing(Object chunk, Object block) {
+            this(new WeakReference<>(chunk), new WeakReference<>(block));
         }
     }
 
@@ -43,24 +65,28 @@ final class Boxes {
 
     /**
      * How the {@code items} in the box opened there are to lie, as they were left; null: not known. The box is the one last left
-     * with the same in it, there or elsewhere, or with the most of it (a hopper may have been at it). From elsewhere it has come
-     * as it was seen there: turned to the side it is opened from now. {@code stands}: whether a box is known to be at a place now.
+     * with the same in it, there or elsewhere, or with the most of it (a hopper may have been at it). If it has stood there since, they
+     * lie as they lay, whichever side it is opened from. Put down anew, there or elsewhere, it is as it was seen last: turned to the side
+     * it is opened from now. {@code standing}: the box known to be at a place now, or null.
      */
-    Layouts.Saved[] open(String dimension, BlockPos pos, Direction front, List<ItemStack> items, BiPredicate<String, BlockPos> stands) {
-        Box now = new Box(dimension, pos, front, new Layouts.Saved[items.size()]), best = null;
+    Layouts.Saved[] open(String dimension, BlockPos pos, Direction front, List<ItemStack> items, BiFunction<String, BlockPos, Standing> standing) {
+        Box now = new Box(dimension, pos, front, new Layouts.Saved[items.size()], standing.apply(dimension, pos)), best = null;
         double most = 0;
+        boolean stands = false;
         for (Box box : boxes) {
             double like = like(box.items, items);
             if (like < 0.5 || !box.world().equals(now.world())) continue;
-            like += box.at(dimension, pos) ? 0.2 : stands.test(box.dimension, box.pos) ? -0.2 : 0; // one that stands elsewhere is another, with the same in it
+            boolean still = box.stands(standing.apply(box.dimension, box.pos));
+            like += !still ? 0 : box.at(dimension, pos) ? 0.2 : -0.2; // one that stands elsewhere is another, with the same in it
             if (like < most) continue;
             most = like;
             best = box;
+            stands = still;
         }
         if (best != null) {
-            boolean here = best.at(dimension, pos);
+            boolean at = best.at(dimension, pos), here = at && best.stood(now.as);
             for (int i = 0; i < Math.min(items.size(), best.items.length); i++) now.items[i] = here ? best.items[i] : turned(best.items[i], best.front, front);
-            if (here || !stands.test(best.dimension, best.pos)) boxes.remove(best);
+            if (at || !stands) boxes.remove(best);
         }
         boxes.removeIf(box -> box.at(dimension, pos) && Arrays.stream(box.items).allMatch(Objects::isNull)); // asked of here before, and never laid out: one is enough
         add(now); // also one not known: what is heard of this place from now on is of this box, not of one that was there before
@@ -75,12 +101,13 @@ final class Boxes {
 
     /** That they lie so in it now. */
     void keep(String dimension, BlockPos pos, Direction front, Layouts.Saved[] items) {
+        Standing as = null;
         for (int i = boxes.size() - 1; i >= 0; i--) {
             if (!boxes.get(i).at(dimension, pos)) continue;
-            boxes.remove(i);
+            as = boxes.remove(i).as;
             break;
         }
-        add(new Box(dimension, pos, front, items));
+        add(new Box(dimension, pos, front, items, as));
     }
 
     private void add(Box box) {
@@ -124,7 +151,7 @@ final class Boxes {
     void read(ListTag list) {
         for (Tag tag : list) {
             CompoundTag t = (CompoundTag) tag;
-            add(new Box(t.getString("dimension"), new BlockPos(t.getInt("x"), t.getInt("y"), t.getInt("z")), Direction.from2DDataValue(t.getInt("front")), Layouts.readChest(t)));
+            add(new Box(t.getString("dimension"), new BlockPos(t.getInt("x"), t.getInt("y"), t.getInt("z")), Direction.from2DDataValue(t.getInt("front")), Layouts.readChest(t), null));
         }
     }
 
@@ -133,19 +160,42 @@ final class Boxes {
         ItemStack a = new ItemStack(net.minecraft.world.item.Items.APPLE), b = new ItemStack(net.minecraft.world.item.Items.STONE), c = new ItemStack(net.minecraft.world.item.Items.STICK);
         BlockPos one = new BlockPos(1, 2, 3), two = one.east(5);
         Boxes boxes = new Boxes();
-        java.util.Set<BlockPos> standing = new java.util.HashSet<>(List.of(one));
-        BiPredicate<String, BlockPos> stands = (d, pos) -> standing.contains(pos);
+        java.util.Map<BlockPos, Standing> standing = new java.util.HashMap<>(); // (string constants are never collected)
+        BiFunction<String, BlockPos, Standing> stands = (d, pos) -> standing.get(pos);
+        standing.put(one, new Standing("chunk", "first"));
         must(boxes.open("w o", one, Direction.SOUTH, List.of(a, b), stands) == null, "one never seen is known");
         boxes.keep("w o", one, Direction.SOUTH, new Layouts.Saved[]{lies(a, 0.2, 0.9), lies(b, 0.5, 0.5)});
         must(boxes.open("x o", one, Direction.SOUTH, List.of(a, b), stands) == null, "one of another world is known");
         // another with the same in it is laid as the first, which keeps its own
+        standing.put(two, new Standing("chunk", "second"));
         must(boxes.open("w o", two, Direction.SOUTH, List.of(a, b), stands)[0].pos().x == 0.2, "one like it is not laid as it is");
         boxes.keep("w o", two, Direction.SOUTH, new Layouts.Saved[]{lies(a, 0.7, 0.7), lies(b, 0.5, 0.5)});
         must(boxes.open("w o", one, Direction.SOUTH, List.of(a, b), stands)[0].pos().x == 0.2, "the first has lost its own to one like it");
+        // opened from another side, its items lie as they lie; broken and put down there again, as they were seen last
+        Vec3 was = new Vec3(0.2, 0, 0.9), turned = new Vec3(0.9, 0, 0.8);
+        must(boxes.open("w o", one, Direction.EAST, List.of(a, b), stands)[0].pos().distanceTo(was) < 1e-9, "one that has stood there is turned after who opens it");
+        boxes.open("w o", one, Direction.SOUTH, List.of(a, b), stands);
+        standing.put(one, new Standing("chunk", "first put down again"));
+        must(boxes.open("w o", one, Direction.EAST, List.of(a, b), stands)[0].pos().distanceTo(turned) < 1e-9, "put down where it was broken, it is not as it was seen");
+        // the second one laid out and taken up since, the first one unloaded and loaded again: it goes by its own way, as it was seen
+        boxes.open("w o", two, Direction.SOUTH, List.of(a, b), stands);
+        Standing second = standing.remove(two);
+        standing.put(one, new Standing("chunk loaded again", "first loaded again"));
+        must(boxes.open("w o", one, Direction.SOUTH, List.of(a, b), stands)[0].pos().distanceTo(was) < 1e-9, "unloaded and loaded, the first goes by the way of one like it");
+        // the second one in the first one's place: by its own too
+        standing.put(two, second);
+        boxes.open("w o", two, Direction.SOUTH, List.of(a, b), stands);
+        standing.remove(two);
+        standing.put(one, new Standing("chunk loaded again", "second"));
+        must(boxes.open("w o", one, Direction.SOUTH, List.of(a, b), stands)[0].pos().x == 0.7, "the second in the first one's place goes by that one's way");
+        boxes = new Boxes();
+        standing.put(two, second);
+        boxes.open("w o", two, Direction.SOUTH, List.of(a, b), stands);
+        boxes.keep("w o", two, Direction.SOUTH, new Layouts.Saved[]{lies(a, 0.2, 0.9), lies(b, 0.5, 0.5)});
         // taken to another dimension and opened from the east: what was at its front on the left is so still
         standing.clear();
-        Vec3 turned = boxes.open("w n", two, Direction.EAST, List.of(a, b), stands)[0].pos();
-        must(turned.distanceTo(new Vec3(0.9, 0, 0.8)) < 1e-9, "turned from the south to the east, what lay at 0.2, 0.9 lies at " + turned);
+        Vec3 there = boxes.open("w n", two, Direction.EAST, List.of(a, b), stands)[0].pos();
+        must(there.distanceTo(turned) < 1e-9, "turned from the south to the east, what lay at 0.2, 0.9 lies at " + there);
         // another box where it was, and then this one there again
         must(boxes.open("w o", one, Direction.SOUTH, List.of(c, c), stands) == null, "one with other things in it is taken for it");
         boxes.keep("w o", one, Direction.SOUTH, new Layouts.Saved[]{lies(c, 0.3, 0.3), lies(c, 0.6, 0.6)});

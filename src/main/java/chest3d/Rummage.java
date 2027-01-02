@@ -137,7 +137,7 @@ public final class Rummage {
             boolean own = menu.getSlot(0).container instanceof PlayerEnderChestContainer;
             int slots = own ? 0 : Math.min(MOST, menu.slots.size() - 36);
             ServerLevel level = player.serverLevel();
-            boolean box = boxAt(level, r.pos);
+            boolean box = boxAt(level, r.pos) != null;
             BlockPos[] blocks = blocks(level.getBlockState(r.pos), r.pos, slots);
             LayoutData kept = LayoutData.of(level), boxes = LayoutData.of(level.getServer().overworld());
             if (r.ask) {
@@ -145,7 +145,7 @@ public final class Rummage {
                 Layouts.Saved[] lay = own ? new Layouts.Saved[0] : !box ? null
                         : boxes.layouts.boxes.open(dimension(level), r.pos, r.facing, items, (name, pos) -> {
                             for (ServerLevel l : level.getServer().getAllLevels()) if (dimension(l).equals(name)) return boxAt(l, pos);
-                            return false;
+                            return null;
                         });
                 if (box) boxes.setDirty();
                 Layouts.tell(lay != null ? lay : kept.layouts.known(blocks, slots), items, places, stacks);
@@ -181,9 +181,9 @@ public final class Rummage {
                 : new BlockPos[]{pos, pos.relative(ChestBlock.getConnectedDirection(state))};
     }
 
-    /** Whether a shulker box is known to stand there: not where the level is not loaded. */
-    static boolean boxAt(Level level, BlockPos pos) {
-        return level.isLoaded(pos) && level.getBlockState(pos).getBlock() instanceof ShulkerBoxBlock;
+    /** The shulker box that stands there; null: none, or the level is not loaded there. */
+    static Boxes.Standing boxAt(Level level, BlockPos pos) {
+        return level.isLoaded(pos) && level.getBlockState(pos).getBlock() instanceof ShulkerBoxBlock ? new Boxes.Standing(level.getChunkAt(pos), level.getBlockEntity(pos)) : null;
     }
 
     static String dimension(Level level) {

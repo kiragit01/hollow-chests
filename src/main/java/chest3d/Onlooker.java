@@ -99,7 +99,7 @@ final class Onlooker {
             Platform.tellServer(new Rummage.Report(tellingOf.blocks[0], tellingOf.facing, false, false, false, new java.util.BitSet(), null, List.of()));
             tellingOf = null;
         }
-        if (view == null || !view.pile.answered) return; // (told with nobody near too: the server keeps how the items lie)
+        if (view == null || view.pile.asLeft == null) return; // (told with nobody near too: the server keeps how the items lie. Not before they do: it would forget)
         boolean whole = tellingOf == null || ticks % WHOLE == 0;
         if (!whole && ticks % EVERY != 0) return;
         tellingOf = view;

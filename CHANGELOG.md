@@ -10,7 +10,10 @@
 - Setting "Deeper chests everywhere": the lower floor for every chest and barrel, not only under a block. Off by default.
 - A double chest is seen straight when you come to it from its front, slantwise from a little to the side, along it from its end.
 - Under a corner of stairs the camera is a little lower: their edge hid a part of the chest.
-- A shulker box keeps the way you laid it out when you break it and put it down elsewhere. It went by the place before.
+- A shulker box keeps the way you laid it out when you break it and put it down, elsewhere or at the same place: you see it as you saw it last, whichever side you come from. It went by the place before.
+- Fixed: at a shulker box in a row of them the camera went straight in, then back and in again from the side. It goes to its place at once.
+- Fixed: an item put down on a heap beside the wall could stay lying half over the wall, and lay elsewhere the next time you opened the chest.
+- Fixed: on servers without the mod some items of a chest you had laid out could fall over as you opened it, now and then.
 - Fixed: a shulker box's walls: pointed at, the item was not put down or went through them, and the hand jumped to the lid. Now the item lies down by that wall.
 - Fixed: with half of a double chest broken, what had lain over there hung beyond the wall of the other half. It comes back inside. Each half keeps its own layout, also when it gets another half.
 - Fixed: items dealt out by dragging (with the middle button in creative mode too) came to lie in each other. Now they lie side by side.

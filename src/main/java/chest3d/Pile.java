@@ -449,8 +449,8 @@ final class Pile {
     private Layouts.Saved[] shared;
     /** As it is remembered here ({@link #left}); null: not looked up yet. */
     private Layouts.Saved[] left;
-    /** The chest holds just what it held when it was closed (null: not looked at yet). */
-    @Nullable private Boolean asLeft;
+    /** The chest holds just what it held when it was closed (null: not looked at yet, nothing lies there). */
+    @Nullable Boolean asLeft;
     /** By the chest's place: opened afresh, a chest's items fall in the same way every time. */
     private final RandomSource random;
     /** Set by {@link #step}: the thrown item as it came to rest, or that it left the chest. */
@@ -506,7 +506,7 @@ final class Pile {
     /** As {@link Boxes#open}, in the world's coordinates. */
     private static Layouts.Saved[] open(ChestView view, List<ItemStack> items) {
         String here = here();
-        return moved(boxes.open(here, view.blocks[0], view.facing, items, (dimension, pos) -> dimension.equals(here) && Rummage.boxAt(Minecraft.getInstance().level, pos)),
+        return moved(boxes.open(here, view.blocks[0], view.facing, items, (dimension, pos) -> dimension.equals(here) ? Rummage.boxAt(Minecraft.getInstance().level, pos) : null),
                 Vec3.atLowerCornerOf(view.blocks[0]));
     }
 
@@ -572,8 +572,9 @@ final class Pile {
         for (Direction d : Direction.Plane.HORIZONTAL) {
             boolean alongX = d.getAxis() == Direction.Axis.X;
             double x = cx + d.getStepX() * (hx - WALL / 2), z = cz + d.getStepZ() * (hz - WALL / 2), bx = alongX ? WALL / 2 : hx, bz = alongX ? hz : WALL / 2;
-            (d == open ? keeping : real).add(new Rigid.Box(x, in.minY + hy, z, bx, hy, bz));
-            if (open == Direction.UP) keeping.add(new Rigid.Box(x, in.maxY + 4, z, bx, 4, bz));
+            if (d != open) real.add(new Rigid.Box(x, in.minY + hy, z, bx, hy, bz));
+            // (from far below the floor: what is put down half over a wall is pushed back in, not down onto the wall's top to stay there)
+            if (d == open || open == Direction.UP) keeping.add(new Rigid.Box(x, in.minY + hy, z, bx, 8, bz));
         }
         world.add(new Rigid.Body(real));
         Rigid.Body keeper = new Rigid.Body(keeping);
@@ -617,7 +618,9 @@ final class Pile {
         flights.removeIf(f -> now >= f.start + FLIGHT_MS);
         if (!loaded) load();
         Layouts.Saved[] known = now - createdAt < REMEMBER_MS ? left(view) : null, saved = known != null && shared != null ? shared : known;
-        if (asLeft == null) {
+        boolean told = view.menu.getStateId() != 0; // the server has told what is in it: that may come a frame after the screen has opened
+        for (int i = 0; i < bodies.length && !told; i++) told = view.menu.getSlot(i).hasItem(); // (a server of an older version, behind a proxy, counts nothing)
+        if (asLeft == null && told) {
             // Everything as it was left: what lay at rest sleeps on. Else something may be gone from under it.
             asLeft = saved != null && saved.length == bodies.length;
             for (int i = 0; asLeft && i < bodies.length; i++) {
@@ -658,7 +661,7 @@ final class Pile {
                     fresh.put(i, b);
                     continue;
                 }
-                b.rigid.asleep = physics && asLeft && grown == 1 && saved[i].still(); // as it lay: nothing moves until something comes to it
+                b.rigid.asleep = physics && asLeft != null && asLeft && grown == 1 && saved[i].still(); // as it lay: nothing moves until something comes to it
             } else if (spot != null && spot.from != null && physics && !java.util.Arrays.asList(bodies).contains(spot.from)) { // not one that lies in a slot by now
                 if (spot.from == held && !carried.isEmpty()) {
                     // one of the carried ones put down: a body like the held one, where that is; the two part as this one falls
